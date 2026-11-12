@@ -1,0 +1,160 @@
+import 'dotenv/config';
+import bcrypt from 'bcrypt';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient, user_role } from '@prisma/client';
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const adapter = new PrismaPg(pool);
+const prisma = new PrismaClient({ adapter });
+
+async function main() {
+  console.log('Seeding initial data into db_reg...');
+
+  // 1. Departments (7 ส่วนงานหลัก)
+  const defaultDepartments = [
+    { code: 'รป.', name: 'ฝ่ายปฏิบัติการ' },
+    { code: 'ทข.', name: 'ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร' },
+    { code: 'ตล.', name: 'ฝ่ายตลาดและการขาย' },
+    { code: 'อบ.', name: 'ฝ่ายอำนวยการและบริการ' },
+    { code: 'บค.', name: 'ฝ่ายบริหารทรัพยากรบุคคล' },
+    { code: 'ทพ.', name: 'ฝ่ายทรัพย์สินและพัสดุ' },
+    { code: 'กง.', name: 'ฝ่ายการเงินและการบัญชี' },
+  ];
+
+  const deptMap: Record<string, number> = {};
+  for (const dept of defaultDepartments) {
+    const record = await prisma.departments.upsert({
+      where: { code: dept.code },
+      update: { name: dept.name, is_active: true },
+      create: { code: dept.code, name: dept.name, is_active: true },
+    });
+    deptMap[dept.code] = record.id;
+  }
+  console.log('Departments seeded.');
+
+  // 2. Document Types
+  const defaultDocTypes = ['คำสั่ง', 'บันทึกข้อความ', 'หนังสือเวียน'];
+  for (const typeName of defaultDocTypes) {
+    const existing = await prisma.document_types.findFirst({ where: { name: typeName } });
+    if (!existing) {
+      await prisma.document_types.create({ data: { name: typeName, is_active: true } });
+    }
+  }
+  console.log('Document types seeded.');
+
+  // 3. Local POs (ที่ทำการไปรษณีย์)
+  const defaultLocalPos = [
+    { po_code: '65000', name: 'ปณ.พิษณุโลก', province: 'พิษณุโลก', postcode: '65000', contact_info: '055-258-001' },
+    { po_code: '63110', name: 'ปณ.แม่สอด', province: 'ตาก', postcode: '63110', contact_info: '055-531-100' },
+    { po_code: '60000', name: 'ปณ.นครสวรรค์', province: 'นครสวรรค์', postcode: '60000', contact_info: '056-221-001' },
+    { po_code: '62000', name: 'ปณ.กำแพงเพชร', province: 'กำแพงเพชร', postcode: '62000', contact_info: '055-711-001' },
+    { po_code: '66000', name: 'ปณ.พิจิตร', province: 'พิจิตร', postcode: '66000', contact_info: '056-611-001' },
+    { po_code: '64000', name: 'ปณ.สุโขทัย', province: 'สุโขทัย', postcode: '64000', contact_info: '055-611-001' },
+    { po_code: '63000', name: 'ปณ.ตาก', province: 'ตาก', postcode: '63000', contact_info: '055-511-001' },
+    { po_code: '53000', name: 'ปณ.อุตรดิตถ์', province: 'อุตรดิตถ์', postcode: '53000', contact_info: '055-411-001' },
+    { po_code: '67000', name: 'ปณ.เพชรบูรณ์', province: 'เพชรบูรณ์', postcode: '67000', contact_info: '056-711-001' },
+    { po_code: '61000', name: 'ปณ.อุทัยธานี', province: 'อุทัยธานี', postcode: '61000', contact_info: '056-511-001' },
+  ];
+
+  const poMap: Record<string, number> = {};
+  for (const po of defaultLocalPos) {
+    const record = await prisma.local_pos.upsert({
+      where: { po_code: po.po_code },
+      update: {
+        name: po.name,
+        province: po.province,
+        postcode: po.postcode,
+        contact_info: po.contact_info,
+        is_active: true,
+      },
+      create: {
+        po_code: po.po_code,
+        name: po.name,
+        province: po.province,
+        postcode: po.postcode,
+        contact_info: po.contact_info,
+        is_active: true,
+      },
+    });
+    poMap[po.po_code] = record.id;
+  }
+  console.log('Local POs seeded.');
+
+  // 4. System Configs
+  const defaultConfigs = [
+    { config_key: 'max_file_size_mb', config_value: '20', description: 'ขนาดไฟล์แนบสูงสุด (MB)' },
+    { config_key: 'allowed_file_types', config_value: 'pdf,doc,docx,xls,xlsx,zip,jpg,png', description: 'ประเภทไฟล์แนบที่อนุญาต' },
+  ];
+
+  for (const cfg of defaultConfigs) {
+    await prisma.system_configs.upsert({
+      where: { config_key: cfg.config_key },
+      update: { config_value: cfg.config_value, description: cfg.description },
+      create: cfg,
+    });
+  }
+  console.log('System configs seeded.');
+
+  // 5. Default Users
+  const passwordHash = await bcrypt.hash('123456', 10);
+
+  // Admin
+  await prisma.users.upsert({
+    where: { username: 'admin' },
+    update: {},
+    create: {
+      username: 'admin',
+      password_hash: passwordHash,
+      full_name: 'ผู้ดูแลระบบ ปณภ.6',
+      phone_number: '055-245-001',
+      role: user_role.admin,
+      is_active: true,
+      theme_preference: 'light',
+    },
+  });
+
+  // Department User (รป.)
+  await prisma.users.upsert({
+    where: { username: 'user_rp' },
+    update: {},
+    create: {
+      username: 'user_rp',
+      password_hash: passwordHash,
+      full_name: 'สมชาย ปฏิบัติการ',
+      phone_number: '055-245-010',
+      role: user_role.department_user,
+      department_id: deptMap['รป.'],
+      is_active: true,
+      theme_preference: 'light',
+    },
+  });
+
+  // Local PO User (แม่สอด)
+  await prisma.users.upsert({
+    where: { username: 'user_maesod' },
+    update: {},
+    create: {
+      username: 'user_maesod',
+      password_hash: passwordHash,
+      full_name: 'สมศรี ประจำ ปณ.แม่สอด',
+      phone_number: '055-531-100',
+      role: user_role.local_po_user,
+      local_po_id: poMap['63110'],
+      is_active: true,
+      theme_preference: 'light',
+    },
+  });
+
+  console.log('Users seeded.');
+  console.log('All initial seeding completed successfully!');
+}
+
+main()
+  .catch((e) => {
+    console.error('Error seeding data:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await pool.end();
+  });

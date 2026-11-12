@@ -1,0 +1,843 @@
+'use server';
+
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import bcrypt from 'bcrypt';
+import { user_role } from '@prisma/client';
+import { revalidatePath } from 'next/cache';
+import { logAudit } from '@/lib/audit';
+import fs from 'fs/promises';
+import path from 'path';
+
+async function checkAdmin() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id || session.user.role !== user_role.admin) {
+    throw new Error('สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+  }
+  return parseInt(session.user.id, 10);
+}
+
+export async function getUsersAdmin() {
+  await checkAdmin();
+  return prisma.users.findMany({
+    orderBy: { id: 'asc' },
+    include: {
+      departments: true,
+      local_pos: true,
+    },
+  });
+}
+
+export interface CreateUserInput {
+  username: string;
+  password: string;
+  full_name: string;
+  phone_number?: string;
+  role: user_role;
+  department_id?: number;
+  local_po_id?: number;
+}
+
+export async function createUserAdmin(input: CreateUserInput) {
+  const adminId = await checkAdmin();
+
+  if (!input.username || !input.password || !input.full_name) {
+    throw new Error('กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน');
+  }
+
+  const existing = await prisma.users.findUnique({
+    where: { username: input.username },
+  });
+
+  if (existing) {
+    throw new Error(`ชื่อผู้ใช้งาน "${input.username}" มีอยู่ในระบบแล้ว`);
+  }
+
+  // Validate affiliation strictly by role
+  let deptId: number | null = null;
+  let localPoId: number | null = null;
+
+  if (input.role === 'department_user') {
+    if (!input.department_id) {
+      throw new Error('กรุณาเลือกสังกัดส่วนงานสำหรับผู้ใช้งานส่วนงาน');
+    }
+    deptId = input.department_id;
+  } else if (input.role === 'local_po_user') {
+    if (!input.local_po_id) {
+      throw new Error('กรุณาเลือกที่ทำการไปรษณีย์ปลายทาง');
+    }
+    localPoId = input.local_po_id;
+  }
+
+  const password_hash = await bcrypt.hash(input.password, 10);
+
+  const newUser = await prisma.users.create({
+    data: {
+      username: input.username,
+      password_hash,
+      full_name: input.full_name,
+      phone_number: input.phone_number,
+      role: input.role,
+      department_id: deptId,
+      local_po_id: localPoId,
+      is_active: true,
+    },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'CREATE_USER',
+    tableName: 'users',
+    recordId: newUser.id,
+    details: { username: newUser.username, role: newUser.role },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function toggleUserStatusAdmin(userId: number, isActive: boolean) {
+  const adminId = await checkAdmin();
+
+  await prisma.users.update({
+    where: { id: userId },
+    data: { is_active: isActive },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: isActive ? 'ENABLE_USER' : 'DISABLE_USER',
+    tableName: 'users',
+    recordId: userId,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function deleteUserAdmin(userId: number) {
+  const adminId = await checkAdmin();
+
+  if (userId === adminId) {
+    throw new Error('ไม่สามารถลบบัญชีผู้ใช้งานของตนเองที่กำลังเข้าสู่ระบบอยู่ได้');
+  }
+
+  const targetUser = await prisma.users.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, full_name: true, role: true },
+  });
+
+  if (!targetUser) {
+    throw new Error('ไม่พบข้อมูลผู้ใช้งานที่ต้องการลบ');
+  }
+
+  if (targetUser.username === 'admin') {
+    throw new Error('ไม่สามารถลบบัญชีผู้ดูแลระบบหลัก (@admin) ได้');
+  }
+
+  await prisma.$transaction([
+    prisma.documents.updateMany({
+      where: { created_by: userId },
+      data: { created_by: null },
+    }),
+    prisma.news.updateMany({
+      where: { created_by: userId },
+      data: { created_by: null },
+    }),
+    prisma.systems_manuals.updateMany({
+      where: { created_by: userId },
+      data: { created_by: null },
+    }),
+    prisma.document_acknowledgements.updateMany({
+      where: { acknowledged_by: userId },
+      data: { acknowledged_by: null },
+    }),
+    prisma.users.delete({
+      where: { id: userId },
+    }),
+  ]);
+
+  await logAudit({
+    userId: adminId,
+    action: 'DELETE_USER',
+    tableName: 'users',
+    recordId: userId,
+    details: {
+      username: targetUser.username,
+      full_name: targetUser.full_name,
+      role: targetUser.role,
+    },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function createDepartmentAdmin(code: string, name: string) {
+  const adminId = await checkAdmin();
+
+  const dept = await prisma.departments.create({
+    data: { code, name, is_active: true },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'CREATE_DEPARTMENT',
+    tableName: 'departments',
+    recordId: dept.id,
+    details: { code, name },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function resetUserPasswordAdmin(userId: number, newPassword: string) {
+  const adminId = await checkAdmin();
+
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+  }
+
+  const password_hash = await bcrypt.hash(newPassword, 10);
+  await prisma.users.update({
+    where: { id: userId },
+    data: { password_hash },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'RESET_PASSWORD',
+    tableName: 'users',
+    recordId: userId,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function updateUserAdmin(
+  userId: number,
+  data: {
+    full_name: string;
+    phone_number?: string;
+    role: user_role;
+    department_id?: number | null;
+    local_po_id?: number | null;
+  }
+) {
+  const adminId = await checkAdmin();
+
+  // Validate affiliation strictly by role
+  let deptId: number | null = null;
+  let localPoId: number | null = null;
+
+  if (data.role === 'department_user') {
+    if (!data.department_id) {
+      throw new Error('กรุณาเลือกสังกัดส่วนงานสำหรับผู้ใช้งานส่วนงาน');
+    }
+    deptId = data.department_id;
+  } else if (data.role === 'local_po_user') {
+    if (!data.local_po_id) {
+      throw new Error('กรุณาเลือกที่ทำการไปรษณีย์ปลายทาง');
+    }
+    localPoId = data.local_po_id;
+  }
+
+  await prisma.users.update({
+    where: { id: userId },
+    data: {
+      full_name: data.full_name,
+      phone_number: data.phone_number || null,
+      role: data.role,
+      department_id: deptId,
+      local_po_id: localPoId,
+    },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_USER',
+    tableName: 'users',
+    recordId: userId,
+    details: data,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function updateDepartmentAdmin(deptId: number, code: string, name: string) {
+  const adminId = await checkAdmin();
+
+  await prisma.departments.update({
+    where: { id: deptId },
+    data: { code, name },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_DEPARTMENT',
+    tableName: 'departments',
+    recordId: deptId,
+    details: { code, name },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function deleteDepartmentAdmin(deptId: number) {
+  const adminId = await checkAdmin();
+
+  const target = await prisma.departments.findUnique({
+    where: { id: deptId },
+    select: { id: true, code: true, name: true },
+  });
+
+  if (!target) {
+    throw new Error('ไม่พบข้อมูลส่วนงานที่ต้องการลบ');
+  }
+
+  await prisma.$transaction([
+    prisma.documents.updateMany({
+      where: { department_id: deptId },
+      data: { department_id: null },
+    }),
+    prisma.news.updateMany({
+      where: { department_id: deptId },
+      data: { department_id: null },
+    }),
+    prisma.users.updateMany({
+      where: { department_id: deptId },
+      data: { department_id: null },
+    }),
+    prisma.system_categories.updateMany({
+      where: { department_id: deptId },
+      data: { department_id: null },
+    }),
+    prisma.departments.delete({
+      where: { id: deptId },
+    }),
+  ]);
+
+  await logAudit({
+    userId: adminId,
+    action: 'DELETE_DEPARTMENT',
+    tableName: 'departments',
+    recordId: deptId,
+    details: { code: target.code, name: target.name },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function createDocTypeAdmin(name: string) {
+  const adminId = await checkAdmin();
+
+  const docType = await prisma.document_types.create({
+    data: { name, is_active: true },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'CREATE_DOC_TYPE',
+    tableName: 'document_types',
+    recordId: docType.id,
+    details: { name },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function createSystemCategoryAdmin(name: string, departmentId: number) {
+  const adminId = await checkAdmin();
+
+  const category = await prisma.system_categories.create({
+    data: { name, department_id: departmentId },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'CREATE_SYSTEM_CATEGORY',
+    tableName: 'system_categories',
+    recordId: category.id,
+    details: { name, departmentId },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/systems');
+  return { success: true };
+}
+
+export async function updateSystemConfigAdmin(key: string, value: string) {
+  const adminId = await checkAdmin();
+
+  await prisma.system_configs.upsert({
+    where: { config_key: key },
+    update: { config_value: value },
+    create: { config_key: key, config_value: value },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_CONFIG',
+    tableName: 'system_configs',
+    details: { key, value },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+// -------------------------------------------------------------
+// Local Post Office (local_pos) Management (function.md 6.1)
+// -------------------------------------------------------------
+export interface CreateLocalPoInput {
+  po_code: string;
+  name: string;
+  province?: string;
+  postcode?: string;
+  contact_info?: string;
+}
+
+export async function createLocalPoAdmin(input: CreateLocalPoInput) {
+  const adminId = await checkAdmin();
+
+  if (!input.po_code?.trim() || !input.name?.trim()) {
+    throw new Error('กรุณาระบุรหัส ปณ. และชื่อที่ทำการไปรษณีย์');
+  }
+
+  const existing = await prisma.local_pos.findUnique({
+    where: { po_code: input.po_code.trim() },
+  });
+
+  if (existing) {
+    throw new Error(`รหัสไปรษณีย์ "${input.po_code}" มีอยู่ในระบบแล้ว`);
+  }
+
+  const newPo = await prisma.local_pos.create({
+    data: {
+      po_code: input.po_code.trim(),
+      name: input.name.trim(),
+      province: input.province?.trim() || null,
+      postcode: input.postcode?.trim() || input.po_code.trim(),
+      contact_info: input.contact_info?.trim() || null,
+      is_active: true,
+    },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'CREATE_LOCAL_PO',
+    tableName: 'local_pos',
+    recordId: newPo.id,
+    details: { po_code: newPo.po_code, name: newPo.name, province: newPo.province },
+  });
+
+  revalidatePath('/admin');
+  return { success: true, id: newPo.id };
+}
+
+export interface UpdateLocalPoInput {
+  id: number;
+  po_code: string;
+  name: string;
+  province?: string;
+  postcode?: string;
+  contact_info?: string;
+}
+
+export async function updateLocalPoAdmin(input: UpdateLocalPoInput) {
+  const adminId = await checkAdmin();
+
+  await prisma.local_pos.update({
+    where: { id: input.id },
+    data: {
+      po_code: input.po_code.trim(),
+      name: input.name.trim(),
+      province: input.province?.trim() || null,
+      postcode: input.postcode?.trim() || input.po_code.trim(),
+      contact_info: input.contact_info?.trim() || null,
+    },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_LOCAL_PO',
+    tableName: 'local_pos',
+    recordId: input.id,
+    details: { po_code: input.po_code, name: input.name, province: input.province },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function toggleLocalPoStatusAdmin(id: number, isActive: boolean) {
+  const adminId = await checkAdmin();
+
+  await prisma.local_pos.update({
+    where: { id },
+    data: { is_active: isActive },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: isActive ? 'ENABLE_LOCAL_PO' : 'DISABLE_LOCAL_PO',
+    tableName: 'local_pos',
+    recordId: id,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function deleteLocalPoAdmin(id: number) {
+  const adminId = await checkAdmin();
+
+  const target = await prisma.local_pos.findUnique({
+    where: { id },
+    select: { id: true, po_code: true, name: true },
+  });
+
+  if (!target) {
+    throw new Error('ไม่พบข้อมูลที่ทำการไปรษณีย์ที่ต้องการลบ');
+  }
+
+  await prisma.$transaction([
+    prisma.users.updateMany({
+      where: { local_po_id: id },
+      data: { local_po_id: null },
+    }),
+    prisma.document_acknowledgements.deleteMany({
+      where: { local_po_id: id },
+    }),
+    prisma.local_pos.delete({
+      where: { id },
+    }),
+  ]);
+
+  await logAudit({
+    userId: adminId,
+    action: 'DELETE_LOCAL_PO',
+    tableName: 'local_pos',
+    recordId: id,
+    details: { po_code: target.po_code, name: target.name },
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function getAuditLogsAdmin(limit: number = 50, action?: string) {
+  await checkAdmin();
+  return prisma.audit_logs.findMany({
+    where: action && action !== 'ALL' ? { action } : undefined,
+    take: limit,
+    orderBy: { created_at: 'desc' },
+    include: {
+      users: {
+        select: {
+          id: true,
+          username: true,
+          full_name: true,
+        },
+      },
+    },
+  });
+}
+
+// -------------------------------------------------------------
+// Document Types Control (function.md 6.3)
+// -------------------------------------------------------------
+export async function toggleDocTypeStatusAdmin(id: number, isActive: boolean) {
+  const adminId = await checkAdmin();
+
+  await prisma.document_types.update({
+    where: { id },
+    data: { is_active: isActive },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: isActive ? 'ENABLE_DOC_TYPE' : 'DISABLE_DOC_TYPE',
+    tableName: 'document_types',
+    recordId: id,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+export async function deleteDocTypeAdmin(id: number) {
+  const adminId = await checkAdmin();
+
+  // Check if any documents use this type
+  const count = await prisma.documents.count({
+    where: { doc_type_id: id },
+  });
+
+  if (count > 0) {
+    throw new Error(`ไม่สามารถลบประเภทเอกสารนี้ได้ เนื่องจากมีเอกสารในระบบใช้งานอยู่ ${count} ฉบับ (แนะนำให้เลือก 'ระงับการใช้งาน' แทน)`);
+  }
+
+  await prisma.document_types.delete({
+    where: { id },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'DELETE_DOC_TYPE',
+    tableName: 'document_types',
+    recordId: id,
+  });
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+// -------------------------------------------------------------
+// Data Lifecycle & Trash Maintenance (function.md 6.2)
+// -------------------------------------------------------------
+export async function restoreNewsAdmin(id: number) {
+  const adminId = await checkAdmin();
+
+  await prisma.news.update({
+    where: { id },
+    data: { deleted_at: null },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'RESTORE_NEWS',
+    tableName: 'news',
+    recordId: id,
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/news');
+  return { success: true };
+}
+
+export async function hardDeleteNewsAdmin(id: number) {
+  const adminId = await checkAdmin();
+
+  const newsItem = await prisma.news.findUnique({
+    where: { id },
+  });
+
+  if (newsItem?.cover_image_url) {
+    try {
+      const filePath = path.join(process.cwd(), 'public', newsItem.cover_image_url);
+      await fs.unlink(filePath).catch(() => {});
+    } catch {}
+  }
+
+  await prisma.news.delete({
+    where: { id },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'HARD_DELETE_NEWS',
+    tableName: 'news',
+    recordId: id,
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/news');
+  return { success: true };
+}
+
+export async function emptyTrashAdmin() {
+  const adminId = await checkAdmin();
+
+  // 1. Get all soft-deleted documents
+  const deletedDocs = await prisma.documents.findMany({
+    where: { deleted_at: { not: null } },
+    include: { document_files: true },
+  });
+
+  // 2. Unlink all document files from disk
+  for (const doc of deletedDocs) {
+    for (const f of doc.document_files) {
+      if (f.file_url) {
+        try {
+          const filePath = path.join(process.cwd(), 'public', f.file_url);
+          await fs.unlink(filePath).catch(() => {});
+        } catch {}
+      }
+    }
+  }
+
+  // 3. Delete deleted documents
+  const docDeleteResult = await prisma.documents.deleteMany({
+    where: { deleted_at: { not: null } },
+  });
+
+  // 4. Get and delete all soft-deleted news
+  const deletedNews = await prisma.news.findMany({
+    where: { deleted_at: { not: null } },
+  });
+
+  for (const n of deletedNews) {
+    if (n.cover_image_url) {
+      try {
+        const filePath = path.join(process.cwd(), 'public', n.cover_image_url);
+        await fs.unlink(filePath).catch(() => {});
+      } catch {}
+    }
+  }
+
+  const newsDeleteResult = await prisma.news.deleteMany({
+    where: { deleted_at: { not: null } },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'EMPTY_TRASH',
+    tableName: 'system',
+    details: {
+      deletedDocumentsCount: docDeleteResult.count,
+      deletedNewsCount: newsDeleteResult.count,
+    },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/documents');
+  revalidatePath('/news');
+  return {
+    success: true,
+    deletedDocsCount: docDeleteResult.count,
+    deletedNewsCount: newsDeleteResult.count,
+  };
+}
+
+// -------------------------------------------------------------
+// Storage Maintenance: Orphan File Cleaner (function.md 6.2)
+// -------------------------------------------------------------
+export async function scanOrphanFilesAdmin() {
+  await checkAdmin();
+
+  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'documents');
+  let diskFiles: string[] = [];
+
+  try {
+    diskFiles = await fs.readdir(uploadDir);
+  } catch (err) {
+    return { orphanFiles: [], totalSizeKb: 0 };
+  }
+
+  // Query all active and soft-deleted file urls in database
+  const dbFiles = await prisma.document_files.findMany({
+    select: { file_url: true },
+  });
+
+  const dbFilenames = new Set(
+    dbFiles.map((f) => path.basename(f.file_url))
+  );
+
+  const orphanFiles: { name: string; sizeKb: number; path: string }[] = [];
+  let totalSizeKb = 0;
+
+  for (const filename of diskFiles) {
+    if (!dbFilenames.has(filename)) {
+      try {
+        const filePath = path.join(uploadDir, filename);
+        const stats = await fs.stat(filePath);
+        if (stats.isFile()) {
+          const sizeKb = Math.round(stats.size / 1024);
+          totalSizeKb += sizeKb;
+          orphanFiles.push({
+            name: filename,
+            sizeKb,
+            path: `/uploads/documents/${filename}`,
+          });
+        }
+      } catch {}
+    }
+  }
+
+  return {
+    orphanFiles,
+    totalSizeKb,
+  };
+}
+
+export async function cleanOrphanFilesAdmin() {
+  const adminId = await checkAdmin();
+
+  const scan = await scanOrphanFilesAdmin();
+  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'documents');
+  let cleanedCount = 0;
+  let freedKb = 0;
+
+  for (const f of scan.orphanFiles) {
+    try {
+      const fullPath = path.join(uploadDir, f.name);
+      await fs.unlink(fullPath);
+      cleanedCount++;
+      freedKb += f.sizeKb;
+    } catch {}
+  }
+
+  await logAudit({
+    userId: adminId,
+    action: 'CLEAN_ORPHAN_FILES',
+    tableName: 'storage',
+    details: { cleanedCount, freedKb },
+  });
+
+  return { success: true, cleanedCount, freedKb };
+}
+
+// -------------------------------------------------------------
+// Acknowledgement Export Data (function.md 6.4)
+// -------------------------------------------------------------
+export async function getAcknowledgementExportDataAdmin() {
+  await checkAdmin();
+
+  const documents = await prisma.documents.findMany({
+    where: { deleted_at: null },
+    orderBy: { created_at: 'desc' },
+    include: {
+      departments: true,
+      document_types: true,
+      users: { select: { full_name: true } },
+      document_acknowledgements: {
+        include: {
+          local_pos: true,
+          users: { select: { full_name: true } },
+        },
+      },
+    },
+  });
+
+  return documents.map((doc) => {
+    const total = doc.document_acknowledgements.length;
+    const acked = doc.document_acknowledgements.filter((a) => a.is_acknowledged);
+    const pending = doc.document_acknowledgements.filter((a) => !a.is_acknowledged);
+    const percentage = total > 0 ? Math.round((acked.length / total) * 100) : 100;
+
+    return {
+      id: doc.id,
+      doc_no: doc.doc_no || '-',
+      title: doc.title,
+      doc_date: doc.doc_date ? new Date(doc.doc_date).toLocaleDateString('th-TH') : '-',
+      department: doc.departments ? `${doc.departments.code} (${doc.departments.name})` : '-',
+      doc_type: doc.document_types?.name || '-',
+      creator: doc.users?.full_name || '-',
+      priority: doc.priority,
+      target_count: total,
+      ack_count: acked.length,
+      pending_count: pending.length,
+      percentage: `${percentage}%`,
+      acknowledged_pos: acked.map((a) => a.local_pos?.name || `ปณ.${a.local_po_id}`).join(', '),
+      pending_pos: pending.map((a) => a.local_pos?.name || `ปณ.${a.local_po_id}`).join(', '),
+    };
+  });
+}

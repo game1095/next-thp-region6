@@ -6,21 +6,41 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.5.0",
+    "@mui/material": "^9.5.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@tanstack/react-query": "^5.107.1",
+    "@tanstack/react-table": "^9.3.1",
+    "bcrypt": "^6.0.0",
+    "cmdk": "^1.1.1",
+    "framer-motion": "^14.12.0",
+    "lucide-react": "^1.69.0",
     "next": "16.4.6",
+    "next-auth": "^4.24.15",
+    "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "sweetalert2": "^11.26.25"
   },
   "devDependencies": {
+    "@prisma/client": "^7.10.1",
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/bcrypt": "^6.0.0",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }
