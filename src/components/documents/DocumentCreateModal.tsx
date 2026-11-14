@@ -28,6 +28,7 @@ import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertToast } from "@/lib/sweetalert";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
+import LocalPoSelector from "@/components/documents/LocalPoSelector";
 
 interface Department {
   id: number;
@@ -103,19 +104,6 @@ export default function DocumentCreateModal({
 
   // Target POs for Acknowledgement
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
-  const [poSearch, setPoSearch] = useState("");
-
-  // Filtered POs by search keyword
-  const filteredLocalPos = useMemo(() => {
-    if (!poSearch.trim()) return localPos;
-    const q = poSearch.toLowerCase();
-    return localPos.filter(
-      (po) =>
-        po.name.toLowerCase().includes(q) ||
-        (po.po_code && po.po_code.toLowerCase().includes(q)) ||
-        (po.province && po.province.toLowerCase().includes(q)),
-    );
-  }, [localPos, poSearch]);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -135,7 +123,6 @@ export default function DocumentCreateModal({
       setLinkTitleInput("");
       setLinkUrlInput("");
       setSelectedPos([]);
-      setPoSearch("");
       setError(null);
     }
   }, [isOpen, currentUser, departments, docTypes]);
@@ -268,21 +255,6 @@ export default function DocumentCreateModal({
     setLinks((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // PO Selection Handlers
-  const handleTogglePo = (id: number) => {
-    setSelectedPos((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const handleSelectAllPos = () => {
-    if (selectedPos.length === localPos.length) {
-      setSelectedPos([]);
-    } else {
-      setSelectedPos(localPos.map((p) => p.id));
-    }
-  };
-
   // Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -397,7 +369,7 @@ export default function DocumentCreateModal({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="relative w-full max-w-5xl xl:max-w-6xl h-[92vh] max-h-[900px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
+            className="relative w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[94vh] max-h-[960px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
           >
             {/* Sticky Header */}
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
@@ -437,7 +409,7 @@ export default function DocumentCreateModal({
               {/* ========================================================= */}
               {/* LEFT COLUMN: Main Document Details & Writing Workspace   */}
               {/* ========================================================= */}
-              <div className="lg:col-span-7 xl:col-span-7 flex flex-col p-5 sm:p-6 overflow-y-auto space-y-4 border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-800 min-h-0">
+              <div className="lg:col-span-6 xl:col-span-6 flex flex-col p-5 sm:p-6 overflow-y-auto space-y-4 border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-800 min-h-0">
                 {error && (
                   <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2 shrink-0">
                     <AlertTriangle
@@ -637,7 +609,7 @@ export default function DocumentCreateModal({
               {/* ========================================================= */}
               {/* RIGHT COLUMN: Attachments, Links & Distribution Sidebar   */}
               {/* ========================================================= */}
-              <div className="lg:col-span-5 xl:col-span-5 p-5 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50 dark:bg-slate-900/40 min-h-0">
+              <div className="lg:col-span-6 xl:col-span-6 p-5 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50 dark:bg-slate-900/40 min-h-0">
                 {/* 1. ไฟล์แนบเอกสาร (อัปโหลดได้หลายไฟล์) */}
                 <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
                   <div className="flex items-center justify-between">
@@ -839,84 +811,12 @@ export default function DocumentCreateModal({
                 </div>
 
                 {/* 3. กำหนดที่ทำการไปรษณีย์ปลายทางที่ต้องรับทราบ (Acknowledgement) */}
-                <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <CheckCircle2 size={14} strokeWidth={1.75} />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                          4. ที่ทำการไปรษณีย์รับทราบ
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          เลือกที่ทำการที่ต้องเปิดอ่านและรับทราบ
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
-                        {selectedPos.length} / {localPos.length} แห่ง
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleSelectAllPos}
-                        className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
-                      >
-                        {selectedPos.length === localPos.length
-                          ? "ยกเลิกทั้งหมด"
-                          : "เลือกทั้งหมด"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Search PO */}
-                  <div className="relative">
-                    <Search
-                      size={13}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      placeholder="ค้นหาชื่อ ปณ. หรือจังหวัด..."
-                      value={poSearch}
-                      onChange={(e) => setPoSearch(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500 placeholder:text-slate-400"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto p-1.5 border border-slate-200/80 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-900/40">
-                    {filteredLocalPos.length === 0 ? (
-                      <div className="col-span-2 py-4 text-center text-[11px] text-slate-400">
-                        ไม่พบที่ทำการไปรษณีย์ที่ค้นหา
-                      </div>
-                    ) : (
-                      filteredLocalPos.map((po) => {
-                        const checked = selectedPos.includes(po.id);
-                        return (
-                          <label
-                            key={po.id}
-                            className={`flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer transition-colors ${
-                              checked
-                                ? "bg-sky-50 dark:bg-sky-950/60 font-medium text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800"
-                                : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-transparent"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => handleTogglePo(po.id)}
-                              className="w-3.5 h-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 shrink-0"
-                            />
-                            <span className="truncate text-[11px]">
-                              {po.name} {po.province ? `(${po.province})` : ""}
-                            </span>
-                          </label>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
+                <LocalPoSelector
+                  localPos={localPos}
+                  selectedPos={selectedPos}
+                  onChange={setSelectedPos}
+                  disabled={submitting}
+                />
               </div>
             </form>
 

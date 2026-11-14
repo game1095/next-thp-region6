@@ -1,5 +1,7 @@
 import React from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { getDocumentById } from '@/actions/documents';
 import DocumentDetailsClient from './DocumentDetailsClient';
@@ -11,6 +13,12 @@ export default async function DocumentPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user?.id) {
+    redirect('/login');
+  }
+
   const resolvedParams = await params;
   const docId = parseInt(resolvedParams.id, 10);
 

@@ -179,14 +179,15 @@ export async function getDashboardData() {
           documents: { deleted_at: null, is_published: true },
         },
       }),
-      // All documents targeted to this PO
+      // All documents targeted to this PO or not specifying recipient
       prisma.documents.findMany({
         where: {
           deleted_at: null,
           is_published: true,
-          document_acknowledgements: {
-            some: { local_po_id: localPoId },
-          },
+          OR: [
+            { document_acknowledgements: { some: { local_po_id: localPoId } } },
+            { document_acknowledgements: { none: {} } },
+          ],
         },
         take: 15,
         orderBy: [{ is_pinned: 'desc' }, { doc_date: 'desc' }, { id: 'desc' }],
@@ -250,15 +251,23 @@ export async function searchDashboardDocuments(
     where.department_id = deptId;
   } else if (role === user_role.local_po_user && localPoId) {
     where.is_published = true;
-    where.document_acknowledgements = {
-      some: {
-        local_po_id: localPoId,
-        ...(filterTab === 'pending' ? { is_acknowledged: false } : {}),
-      },
-    };
+    if (filterTab === 'pending') {
+      where.document_acknowledgements = {
+        some: {
+          local_po_id: localPoId,
+          is_acknowledged: false,
+        },
+      };
+    } else {
+      const poConditions: Prisma.documentsWhereInput[] = [
+        { document_acknowledgements: { some: { local_po_id: localPoId } } },
+        { document_acknowledgements: { none: {} } },
+      ];
+      where.AND = [{ OR: poConditions }];
+    }
   }
 
-  // Department filter (for admin or users with access)
+  // Department filter (usable by all roles)
   if (deptCode && deptCode !== 'ALL') {
     where.departments = {
       code: deptCode,

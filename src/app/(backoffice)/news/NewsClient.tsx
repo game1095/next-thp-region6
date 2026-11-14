@@ -68,7 +68,7 @@ export default function NewsClient({
   const [detailModalNews, setDetailModalNews] = useState<NewsItem | null>(null);
   const [editingNews, setEditingNews] = useState<NewsItem | null>(null);
 
-  const canCreate = !!session?.user;
+  const canCreate = !!session?.user && session?.user?.role !== "local_po_user";
   const userRole = session?.user?.role;
 
   const deptFilterOptions: SelectOption[] = [
@@ -199,10 +199,12 @@ export default function NewsClient({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredNews.map((news) => {
-            const canDelete =
+            const isCreator =
+              (news as any).created_by === Number(session?.user?.id) ||
+              news.users?.id === Number(session?.user?.id);
+            const canManage =
               userRole === "admin" ||
-              (userRole === "department_user" &&
-                session?.user?.department_id === news.department_id);
+              (userRole === "department_user" && isCreator);
 
             const imageCount =
               news.news_images?.length || (news.cover_image_url ? 1 : 0);
@@ -287,7 +289,7 @@ export default function NewsClient({
                       <Eye size={13} strokeWidth={1.75} />
                     </span>
 
-                    {canDelete && (
+                    {canManage && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -301,7 +303,7 @@ export default function NewsClient({
                       </button>
                     )}
 
-                    {canDelete && (
+                    {canManage && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -342,13 +344,15 @@ export default function NewsClient({
         canEdit={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            session?.user?.department_id === detailModalNews?.department_id)
+            ((detailModalNews as any)?.created_by === Number(session?.user?.id) ||
+              detailModalNews?.users?.id === Number(session?.user?.id)))
         }
         onDelete={handleDeleteNews}
         canDelete={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            session?.user?.department_id === detailModalNews?.department_id)
+            ((detailModalNews as any)?.created_by === Number(session?.user?.id) ||
+              detailModalNews?.users?.id === Number(session?.user?.id)))
         }
       />
 

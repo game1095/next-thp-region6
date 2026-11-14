@@ -48,6 +48,7 @@ export default function ManagementSidebar({
 
   const user = session?.user;
   const isAdmin = user?.role === "admin";
+  const canAccessNews = user?.role !== "local_po_user";
 
   // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
   useEffect(() => {
@@ -85,11 +86,15 @@ export default function ManagementSidebar({
     {
       title: "คลังข้อมูล & บริการ",
       items: [
-        {
-          label: "ข่าวประชาสัมพันธ์",
-          href: "/news",
-          icon: <Megaphone size={18} strokeWidth={1.75} />,
-        },
+        ...(canAccessNews
+          ? [
+              {
+                label: "ข่าวประชาสัมพันธ์",
+                href: "/news",
+                icon: <Megaphone size={18} strokeWidth={1.75} />,
+              },
+            ]
+          : []),
         {
           label: "ระบบงานและคู่มือ (SOP)",
           href: "/systems",

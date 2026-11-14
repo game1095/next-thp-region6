@@ -1,10 +1,24 @@
 import React from 'react';
+import { getServerSession } from 'next-auth';
+import { redirect } from 'next/navigation';
+import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import DocumentForm from './DocumentForm';
+import { user_role } from '@prisma/client';
 
 export const revalidate = 0;
 
 export default async function NewDocumentPage() {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user?.id) {
+    redirect('/login?callbackUrl=/documents/new');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    redirect('/documents');
+  }
+
   const [departments, docTypes, localPos] = await Promise.all([
     prisma.departments.findMany({
       where: { is_active: true },

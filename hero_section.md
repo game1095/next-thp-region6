@@ -1,165 +1,85 @@
 ---
-version: 1.1.0
+version: 2.3.0-hero-only
 name: Thailand-Post-Region-6-Design-System
 description: |
-  A high-impact, minimalist public-service and internal portal anchored on a pure white canvas (`#ffffff`) and Thailand Post Red (`#da291c`). Modeled after clean white-canvas architectural clarity, the system strips away visual clutter in the Hero Section to create a commanding spatial stage: a dense, high-visibility `Floating 3D Particles` field (120–160 floating 3D geometric forms) paired with a monumental, vertically-centered `Morphing Text` display headline ("สำนักงานไปรษณีย์เขต 6" at `76px`) and a signature red geometric accent bar. Top navigation is streamlined to three core organizational portals: ระบบงาน/คู่มือ, หมายเลขโทรศัพท์ ปข.6, and ทำเนียบผู้บริหาร.
+  Focused Hero-only design specification for the Thailand Post Region 6 (สำนักงานไปรษณีย์เขต 6) landing page. Features an upper-sky Hero Section built around `hero.png` with a symmetrical 3-column translucent adaptive navbar, multi-layered Ken Burns & 3D parallax artwork animations, an axis-locked Kinetic + Morphing Text centerpiece ("สำนักงานไปรษณีย์เขต 6"), a vivid Red-to-Cyan pulse beam, a frosted-white scroll bridge pill, and a clean, empty pure-white canvas area (`#ffffff`) reserved directly below the hero.
+
+assets:
+  hero-background:
+    filename: "hero.png"
+    publicPath: "/images/hero.png"
+    aspectRatio: "16:9"
+    focalPoint: "center 62%"
 
 dependencies:
   icon-pack: "lucide-react"
-  magicui-particles: "npx shadcn@latest add @magicui/floating-3d-particles"
+  motion-engine: "framer-motion"
   magicui-morphing-text: "npx shadcn@latest add @magicui/morphing-text"
+  magicui-text-animate: "npx shadcn@latest add @magicui/text-animate"
+  magicui-sparkles-text: "npx shadcn@latest add @magicui/sparkles-text"
+  magicui-shimmer-button: "npx shadcn@latest add @magicui/shimmer-button"
 
 colors:
+  # Brand & Cyber Accents
   primary: "#da291c"
   primary-active: "#b01e0a"
-  primary-disabled: "#fad2cf"
-  primary-error-text: "#c13515"
-  primary-error-text-hover: "#b32505"
-  accent-gold: "#d97706"
-  accent-navy: "#1e3a8a"
-  ink: "#222222"
-  body: "#3f3f3f"
-  muted: "#6a6a6a"
-  muted-soft: "#929292"
-  hairline: "#dddddd"
-  hairline-soft: "#ebebeb"
-  border-strong: "#c1c1c1"
+  primary-glow: "rgba(218, 41, 28, 0.72)"
+  cyber-cyan: "#38bdf8"
+  cyber-cyan-glow: "rgba(56, 189, 248, 0.65)"
+
+  # Hero Twilight Sky Overlay (Restricted strictly to top sky readability)
+  hero-backdrop-base: "#0b112e"
+  hero-top-scrim: "linear-gradient(180deg, rgba(8, 13, 38, 0.74) 0%, rgba(11, 17, 46, 0.32) 30%, rgba(11, 17, 46, 0.00) 54%)"
+  hero-light-sweep: "linear-gradient(115deg, transparent 30%, rgba(56, 189, 248, 0.16) 48%, rgba(255, 255, 255, 0.22) 50%, rgba(218, 41, 28, 0.14) 52%, transparent 70%)"
+  hero-bottom-divider: "linear-gradient(90deg, #da291c 0%, #38bdf8 50%, #da291c 100%)"
+
+  # Translucent Navbar States (Transparent over Hero -> Bright White Glass on Scroll)
+  nav-transparent-bg: "rgba(255, 255, 255, 0.06)"
+  nav-transparent-border: "rgba(255, 255, 255, 0.18)"
+  nav-scrolled-light-bg: "rgba(255, 255, 255, 0.92)"
+  nav-scrolled-light-border: "#ebebeb"
+
+  # Reserved White Canvas Below Hero
   canvas: "#ffffff"
-  surface-soft: "#f7f7f7"
-  surface-card: "#ffffff"
-  surface-strong: "#f2f2f2"
+
+  # Text Tokens
+  ink-on-hero: "#ffffff"
+  ink: "#222222"
   on-primary: "#ffffff"
-  on-dark: "#ffffff"
-  legal-link: "#428bff"
-  status-success: "#03904a"
-  scrim: "#000000"
-  particle-primary: "rgba(218, 41, 28, 0.55)"
-  particle-soft-red: "rgba(218, 41, 28, 0.24)"
-  particle-ink: "rgba(34, 34, 34, 0.28)"
-  particle-muted: "rgba(120, 120, 120, 0.30)"
 
 typography:
-  hero-morph-display:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', -apple-system, system-ui, Roboto, sans-serif"
-    fontSize: 76px
-    fontWeight: 700
-    lineHeight: 1.18
-    letterSpacing: -1.2px
-  display-xl:
+  hero-kinetic-display:
     fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', -apple-system, system-ui, sans-serif"
-    fontSize: 28px
+    fontSize: 64px
     fontWeight: 700
-    lineHeight: 1.43
-    letterSpacing: 0
-  display-lg:
+    lineHeight: 1.24
+    letterSpacing: -0.5px
+  nav-link:
     fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 22px
-    fontWeight: 500
-    lineHeight: 1.18
-    letterSpacing: -0.44px
-  display-md:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 21px
-    fontWeight: 700
-    lineHeight: 1.43
-    letterSpacing: 0
-  display-sm:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 20px
-    fontWeight: 600
-    lineHeight: 1.20
-    letterSpacing: -0.18px
-  title-md:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 16px
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: 0
-  title-sm:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 16px
-    fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: 0
-  body-md:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 16px
-    fontWeight: 400
-    lineHeight: 1.50
-    letterSpacing: 0
-  body-sm:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.43
-    letterSpacing: 0
-  caption:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 14px
-    fontWeight: 500
-    lineHeight: 1.29
-    letterSpacing: 0
-  caption-sm:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 13px
-    fontWeight: 400
-    lineHeight: 1.23
-    letterSpacing: 0
-  badge:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 11px
-    fontWeight: 600
-    lineHeight: 1.18
-    letterSpacing: 0
-  micro-label:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 12px
-    fontWeight: 700
-    lineHeight: 1.33
-    letterSpacing: 0
-  uppercase-tag:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 9px
-    fontWeight: 700
-    lineHeight: 1.25
-    letterSpacing: 0.32px
-    textTransform: uppercase
-  button-md:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 16px
+    fontSize: 15px
     fontWeight: 500
     lineHeight: 1.25
     letterSpacing: 0
   button-sm:
     fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
     fontSize: 14px
-    fontWeight: 500
-    lineHeight: 1.29
-    letterSpacing: 0
-  link:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.43
-    letterSpacing: 0
-  nav-link:
-    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
-    fontSize: 16px
     fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: 0
+  caption-sm:
+    fontFamily: "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', sans-serif"
+    fontSize: 13px
+    fontWeight: 500
     lineHeight: 1.25
     letterSpacing: 0
 
 rounded:
   none: 0px
-  xs: 4px
   sm: 8px
   md: 14px
-  lg: 20px
-  xl: 32px
   full: 9999px
 
 spacing:
-  xxs: 2px
   xs: 4px
   sm: 8px
   md: 12px
@@ -169,327 +89,249 @@ spacing:
   xxl: 48px
   section: 64px
 
+animations:
+  hero-image-ken-burns:
+    engine: "framer-motion"
+    keyframes:
+      scale: [1.04, 1.09, 1.04]
+      x: [0, -8, 0]
+      y: [0, -5, 0]
+    durationSec: 18
+    ease: "easeInOut"
+    repeat: "Infinity"
+  hero-image-parallax:
+    engine: "framer-motion"
+    maxOffsetPx: 14
+    spring: { stiffness: 120, damping: 24 }
+  hero-hologram-light-sweep:
+    blendMode: "screen"
+    background: "{colors.hero-light-sweep}"
+    durationSec: 7
+    repeatDelaySec: 3
+  kinetic-text-entrance:
+    engine: "framer-motion + @magicui/text-animate"
+    initial: { opacity: 0, y: 26, letterSpacing: "0.04em", filter: "blur(6px)" }
+    animate: { opacity: 1, y: 0, letterSpacing: "-0.01em", filter: "blur(0px)" }
+    spring: { type: "spring", stiffness: 240, damping: 22 }
+  kinetic-scroll-drift:
+    engine: "framer-motion (useScroll + useTransform)"
+    scrollRange: [0, 420]
+    yOutput: [0, 48]
+    scaleOutput: [1, 0.96]
+    opacityOutput: [1, 0.85]
+  hero-pulse-beam-shimmer:
+    engine: "framer-motion"
+    keyframes:
+      scaleX: [0.88, 1.08, 0.88]
+      opacity: [0.85, 1, 0.85]
+    durationSec: 3.2
+    ease: "easeInOut"
+    repeat: "Infinity"
+
 components:
+  # --- 1. Symmetrical 3-Column Translucent Adaptive Navbar ---
+  top-nav-transparent:
+    position: "fixed"
+    top: 0
+    width: "100%"
+    height: 76px
+    zIndex: 50
+    layoutGrid: "grid-cols-[1fr_auto_1fr] items-center"
+    showBrandLogo: false
+    defaultOverHero:
+      backgroundColor: "{colors.nav-transparent-bg}"
+      backdropFilter: "blur(10px)"
+      borderBottom: "1px solid {colors.nav-transparent-border}"
+      textColor: "{colors.ink-on-hero}"
+      iconColor: "{colors.cyber-cyan}"
+    scrolledOverWhiteSpace:
+      triggerScrollY: 48
+      backgroundColor: "{colors.nav-scrolled-light-bg}"
+      backdropFilter: "blur(16px)"
+      borderBottom: "1px solid {colors.nav-scrolled-light-border}"
+      textColor: "{colors.ink}"
+      iconColor: "{colors.primary}"
+    centerMenuGroup:
+      gridColumn: "col-start-2 justify-self-center"
+      items:
+        - label: "ระบบงาน/คู่มือ"
+          icon: "BookOpenCheck"
+          href: "#systems-manuals"
+        - label: "หมายเลขโทรศัพท์ ปข.6"
+          icon: "PhoneCall"
+          href: "#directory"
+        - label: "ทำเนียบผู้บริหาร"
+          icon: "Users"
+          href: "#executives"
+    rightUtilities:
+      gridColumn: "col-start-3 justify-self-end"
+      items:
+        - type: "adaptive-pill"
+          label: "THP 1545"
+          icon: "Headphones"
+        - type: "shimmer-cta"
+          component: "@magicui/shimmer-button"
+          label: "เข้าสู่ระบบเจ้าหน้าที่"
+          backgroundColor: "{colors.primary}"
+          shimmerColor: "#ffffff"
+          rounded: "{rounded.full}"
+
+  # --- 2. Hero Section (Upper-Sky Kinetic Stage) ---
   hero-section-shell:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    minHeight: 720px
-    padding: 80px 24px
-  hero-particles-layer:
-    component: "@magicui/floating-3d-particles"
-    particleCount: 140
-    sizeRange: [6, 28]
-    opacityRange: [0.25, 0.65]
-    colors: ["{colors.particle-primary}", "{colors.particle-soft-red}", "{colors.particle-ink}", "{colors.particle-muted}"]
+    backgroundColor: "{colors.hero-backdrop-base}"
+    minHeight: "86vh"
+    maxHeight: "900px"
+    overflow: "hidden"
+    position: "relative"
+
+  hero-artwork-layer:
+    src: "{assets.hero-background.publicPath}"
+    objectFit: "cover"
+    objectPosition: "{assets.hero-background.focalPoint}"
+    animation: "{animations.hero-image-ken-burns}"
+    parallax: "{animations.hero-image-parallax}"
     zIndex: 0
+
+  hero-light-sweep-layer:
+    background: "{colors.hero-light-sweep}"
+    mixBlendMode: "screen"
+    zIndex: 1
     pointerEvents: "none"
-  hero-morphing-heading:
-    component: "@magicui/morphing-text"
+
+  hero-top-readability-scrim:
+    background: "{colors.hero-top-scrim}"
+    zIndex: 2
+    pointerEvents: "none"
+
+  hero-upper-sky-stage:
+    position: "relative"
+    zIndex: 10
+    paddingTop: "112px"
+    width: "100%"
+    maxWidth: "1024px"
+    margin: "0 auto"
+    display: "flex flex-col items-center justify-center text-center"
+
+  hero-kinetic-heading:
+    components:
+      - "@magicui/text-animate"
+      - "@magicui/morphing-text"
+      - "@magicui/sparkles-text"
+    axisAlignment: "w-full flex justify-center items-center text-center"
     primaryText: "สำนักงานไปรษณีย์เขต 6"
     morphTexts:
       - "สำนักงานไปรษณีย์เขต 6"
       - "เครือข่ายบริการภาคเหนือตอนล่าง"
       - "เชื่อมโยงทุกพื้นที่ ฉับไว ทันสมัย"
-    textColor: "{colors.ink}"
-    typography: "{typography.hero-morph-display}"
+    textColor: "{colors.ink-on-hero}"
+    typography: "{typography.hero-kinetic-display}"
+    textShadow: "0 4px 24px rgba(8, 13, 38, 0.85), 0 0 32px {colors.cyber-cyan-glow}"
+    sparklesCount: 6
+    sparklesColors:
+      first: "{colors.cyber-cyan}"
+      second: "#ff6b6b"
+
+  hero-cyber-pulse-beam:
+    width: "156px"
+    height: "4px"
+    rounded: "{rounded.full}"
+    background: "linear-gradient(90deg, transparent 0%, {colors.primary} 28%, #ffffff 50%, {colors.cyber-cyan} 72%, transparent 100%)"
+    boxShadow: "0 0 16px {colors.primary-glow}, 0 0 24px {colors.cyber-cyan-glow}"
+    animation: "{animations.hero-pulse-beam-shimmer}"
+    marginTop: "14px"
+
+  hero-scroll-bridge-pill:
+    position: "bottom-center"
+    bottom: "24px"
     zIndex: 10
-  hero-accent-bar:
-    backgroundColor: "{colors.primary}"
-    width: 64px
-    height: 5px
-    rounded: "{rounded.full}"
-  top-nav:
-    backgroundColor: "{colors.canvas}"
+    backgroundColor: "rgba(255, 255, 255, 0.92)"
+    backdropFilter: "blur(12px)"
+    border: "1px solid #ffffff"
     textColor: "{colors.ink}"
-    typography: "{typography.nav-link}"
-    height: 80px
-    menuItems:
-      - label: "ระบบงาน/คู่มือ"
-        icon: "FolderKanban"
-      - label: "หมายเลขโทรศัพท์ ปข.6"
-        icon: "PhoneCall"
-      - label: "ทำเนียบผู้บริหาร"
-        icon: "Users"
-  product-tab-active:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.nav-link}"
-    rounded: "{rounded.none}"
-  product-tab-inactive:
-    backgroundColor: transparent
-    textColor: "{colors.muted}"
-    typography: "{typography.nav-link}"
-  button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.button-md}"
-    rounded: "{rounded.sm}"
-    padding: 14px 24px
-    height: 48px
-  button-primary-active:
-    backgroundColor: "{colors.primary-active}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.sm}"
-  button-primary-disabled:
-    backgroundColor: "{colors.primary-disabled}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.sm}"
-  button-secondary:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.button-md}"
-    rounded: "{rounded.sm}"
-    padding: 13px 23px
-    height: 48px
-  button-tertiary-text:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.button-md}"
-  button-pill-red:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.button-sm}"
-    rounded: "{rounded.full}"
-    padding: 10px 20px
-  icon-button-circle:
-    backgroundColor: "{colors.surface-strong}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.full}"
-    height: 32px
-  icon-button-outline:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.full}"
-    height: 40px
-  category-strip:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.muted}"
-    typography: "{typography.button-sm}"
-  category-tab-active:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.button-sm}"
-    rounded: "{rounded.none}"
-  service-card:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.md}"
-  service-card-photo:
-    rounded: "{rounded.md}"
-  news-card:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.title-md}"
-    rounded: "{rounded.md}"
-  branch-link-block:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.title-sm}"
-  highlight-badge:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.badge}"
-    rounded: "{rounded.full}"
-    padding: 4px 10px
-  announcement-row:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.body-md}"
-    padding: 12px 0
-  contact-card:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.md}"
-    padding: 24px
-  text-input:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-md}"
-    rounded: "{rounded.sm}"
-    padding: 14px 12px
-    height: 56px
-  footer-light:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    padding: 48px 80px
-  footer-link:
-    backgroundColor: transparent
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-  legal-band:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.muted}"
+    accentDotColor: "{colors.primary}"
     typography: "{typography.caption-sm}"
+    rounded: "{rounded.full}"
+    padding: "8px 18px"
+    boxShadow: "0 4px 16px rgba(8, 13, 38, 0.24)"
+    label: "เลื่อนดูบริการ"
+
+  # --- 3. Reserved Empty White Space Below Hero ---
+  below-hero-white-canvas:
+    backgroundColor: "{colors.canvas}"
+    borderTop: "2px solid transparent"
+    topAccentGradient: "{colors.hero-bottom-divider}"
+    minHeight: "360px"
+    width: "100%"
+    contentState: "empty-placeholder"
 ---
 
 ## Overview
 
-**Thailand Post Region 6 (สำนักงานไปรษณีย์เขต 6)** uses a clean, modern white-canvas architecture (`#ffffff`) paired with deep near-black ink (`#222222`) and **Thailand Post Red** (`#da291c`) as the single brand voltage.
+This specification defines the **Hero Section** and **Top Navigation** for the **Thailand Post Region 6 (สำนักงานไปรษณีย์เขต 6)** landing page, paired with a clean, **empty pure-white canvas (`#ffffff`)** directly below the fold so subsequent Light Theme sections can be added incrementally:
 
-To achieve a bold, uncluttered visual identity, all secondary hero widgets (eyebrow pills, descriptive paragraphs, search bars, quick-action chips, and metric rows) have been stripped from the fold. Instead, the **Hero Section** acts as a pure, monumental spatial centerpiece:
-
-1. **Rich 3D Particle Field (`z-0`):** `@magicui/floating-3d-particles` populates the entire hero viewport with **120–160 tactile 3D floating spheres and geometric forms** in multi-tonal Thailand Post Red and warm charcoal grays, creating unmistakable 3D depth across the white floor.
-2. **Monumental Morphing Typography (`z-10`):** `@magicui/morphing-text` commands the center of the stage at **`76px`** (`{typography.hero-morph-display}`), displaying **"สำนักงานไปรษณีย์เขต 6"** anchored above a crisp `{colors.primary}` red geometric accent bar (`{component.hero-accent-bar}`).
-3. **Focused Top Navigation:** The top header organizes access into three clear organizational menus: **ระบบงาน/คู่มือ**, **หมายเลขโทรศัพท์ ปข.6**, and **ทำเนียบผู้บริหาร**.
-
-**Key Characteristics:**
-- **Zero-Clutter Hero Stage:** Removing extra badges, subtitles, search inputs, and KPI strips elevates the `MorphingText` headline into an unmistakable focal point.
-- **High-Density 3D Particles:** `140` particles with larger radii (`6px–28px`) and higher contrast opacity (`0.25–0.65`) ensure the floating 3D objects are prominently visible across desktop and mobile viewports.
-- **Streamlined 3-Menu Header:** Direct navigation to `ระบบงาน/คู่มือ`, `หมายเลขโทรศัพท์ ปข.6`, and `ทำเนียบผู้บริหาร` paired with `lucide-react` icons.
-- **Thai-Optimized Typography:** `IBM Plex Sans Thai` with `1.18` line-height and generous vertical padding so upper Thai vowels and tone marks (`ิ ี ึ ื ่ ้ ๊ ๋`) remain crisp during morphing transitions.
+1. **Symmetrical Translucent Adaptive Navbar (`top-nav-transparent`):** Uses a `grid-cols-[1fr_auto_1fr]` layout with no left brand logo—keeping the three navigation items (`ระบบงาน/คู่มือ`, `หมายเลขโทรศัพท์ ปข.6`, `ทำเนียบผู้บริหาร`) locked to the **exact horizontal center** (`col-start-2`) while utility pills sit flush right (`col-start-3`). Over the Hero Section, it renders as ultra-clean translucent glass (`rgba(255, 255, 255, 0.06)` + `blur(10px)`). When scrolled into the white canvas area below (`scrollY > 48px`), it transitions into **frosted white glass (`rgba(255, 255, 255, 0.92)`) with `#222222` ink and `#da291c` red accents**.
+2. **Axis-Locked Kinetic Hero Typography (`hero-kinetic-heading`):** Positioned in the open upper-sky corridor (`padding-top: 112px`) with a full-width symmetrical centering wrapper (`w-full flex justify-center text-center`) so every morphing phrase aligns directly above the red building sign (`สำนักงานไปรษณีย์ เขต 6`) without shifting horizontally. Combines **Kinetic Text** spring physics, `@magicui/morphing-text`, `@magicui/sparkles-text`, and a **Red-to-Cyan Pulse Beam**.
+3. **Living Hero Artwork (`hero.png`):** Enhanced with a subtle continuous **Ken Burns breathing zoom**, **3D mouse parallax**, and an additive **`screen`-blended holographic light sweep** that highlights the cyber lines in `hero.png` without darkening the building.
+4. **Reserved Blank White Space (`below-hero-white-canvas`):** Immediately beneath the hero's `2px` gradient accent edge, the page renders a clean, empty `#ffffff` canvas (`min-height: 360px`) with no cards, directories, or footer elements—ready for future Light Theme content blocks.
 
 ---
 
 ## Setup & Dependencies
 
-Install the required icon library and Magic UI components via CLI:
-
-### 1. Icon Pack (`lucide-react`)
+### 1. Install Required Packages
 ```bash
-npm install lucide-react
-```
-**Standard Icon Mapping:**
-- **Top Navigation Menus:**
-  - `FolderKanban` (or `BookOpenCheck`): **ระบบงาน/คู่มือ**
-  - `PhoneCall`: **หมายเลขโทรศัพท์ ปข.6**
-  - `Users`: **ทำเนียบผู้บริหาร**
-- **Header Utilities:** `Phone` (THP 1545), `ArrowRight` (เข้าสู่ระบบเจ้าหน้าที่), `Menu` (Mobile drawer)
-- **Hero Scroll Indicator:** `ChevronDown`
-
-### 2. Magic UI — Floating 3D Particles (Hero Background)
-```bash
-npx shadcn@latest add @magicui/floating-3d-particles
-```
-- **Placement:** `absolute inset-0 z-0 pointer-events-none` inside `{component.hero-section-shell}`.
-- **High-Density Configuration:**
-  - **Particle Count:** `140` particles on desktop (`85` on mobile) so floating 3D shapes are visibly abundant across the entire canvas.
-  - **Size & Depth:** Mix small (`6px–10px`), medium (`12px–18px`), and foreground (`20px–28px`) 3D spheres/particles with varied Z-depth parallax and mouse-repel/tilt responsiveness.
-  - **Color Distribution:** ~45% `{colors.particle-primary}` (`rgba(218, 41, 28, 0.55)`), ~25% `{colors.particle-soft-red}` (`rgba(218, 41, 28, 0.24)`), and ~30% `{colors.particle-ink}` / `{colors.particle-muted}` for balanced red-and-charcoal spatial contrast.
-
-### 3. Magic UI — Morphing Text (Hero Headline)
-```bash
+npm install lucide-react framer-motion
 npx shadcn@latest add @magicui/morphing-text
+npx shadcn@latest add @magicui/text-animate
+npx shadcn@latest add @magicui/sparkles-text
+npx shadcn@latest add @magicui/shimmer-button
 ```
-- **Placement:** Centered both vertically and horizontally (`z-10`) inside `{component.hero-section-shell}`.
-- **Text Sequence:** Anchored on `"สำนักงานไปรษณีย์เขต 6"` and cycling smoothly with `"เครือข่ายบริการภาคเหนือตอนล่าง"` and `"เชื่อมโยงทุกพื้นที่ ฉับไว ทันสมัย"`.
+
+### 2. Asset & Font Setup
+- Save the twilight headquarters image as **`public/images/hero.png`** (`/images/hero.png`).
+- Configure **`IBM Plex Sans Thai`** (`400`, `500`, `600`, `700`) with `Inter` fallback in your root layout.
 
 ---
 
-## Hero Section Specification (Monumental Redesign)
+## Hero Layer Stack & Animation Choreography
 
-Because all secondary hero components (eyebrow pill, subtitle text, search bar, action chips, and stat counters) are intentionally excluded, the Hero Section relies on **scale, spatial depth, and precision alignment** to command attention:
-
-1. **Full-Viewport Stage (`{component.hero-section-shell}`):**
-   - `min-height: 720px` (or `calc(100vh - 80px)`), `display: flex`, `flex-direction: column`, `align-items: center`, `justify-content: center`, on a pure `{colors.canvas}` (`#ffffff`) floor.
-2. **Dense 3D Particle Layer (`z-0` — `{component.hero-particles-layer}`):**
-   - Renders `140` floating 3D shapes across the full width and height of the section.
-   - Instead of a heavy white gradient that hides the particles, use only a **tight, subtle text-halo mask** (`radial-gradient(ellipse 52% 28% at center, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.25) 65%, rgba(255,255,255,0) 100%)`) at `z-[1]`. This keeps the letters razor-sharp while allowing abundant 3D red and charcoal shapes to float visibly around and near the headline.
-3. **Monumental Centerpiece (`z-10` — `{component.hero-morphing-heading}`):**
-   - `<MorphingText />` scaled up to **`76px`** on desktop (`56px` on tablet, `40px` on mobile) in bold `{colors.ink}` (`#222222`) with tight `-1.2px` tracking.
-   - Container enforces `min-h-[96px] md:min-h-[120px] w-full max-w-[1120px] px-4 py-3 overflow-visible` so wide Thai phrases fit comfortably on a single line on desktop without clipping upper vowels or tone marks.
-4. **Signature Red Geometric Anchor (`z-10` — `{component.hero-accent-bar}`):**
-   - Placed `20px` beneath the `MorphingText` headline: a crisp `64px × 5px` pill bar (`{rounded.full}`) in `{colors.primary}` (`#da291c`), giving the floating typography a strong visual anchor without adding extra text.
+| Z-Index | Layer Name | Animation & Visual Specification |
+|---|---|---|
+| **`z-0`** | `hero-artwork-layer` (`/images/hero.png`) | **Dual Motion:** (1) Continuous Ken Burns ambient breathe (`scale: 1.04 → 1.09 → 1.04`, `18s` ease-in-out infinite) + (2) Framer Motion cursor parallax (`±14px` X/Y inverse spring). Framed at `object-position: center 62%`. |
+| **`z-[1]`** | `hero-light-sweep-layer` | Diagonal holographic light sheen (`mix-blend-mode: screen`) sweeping across the sky and roofline every `10s`, echoing the cyan and red cyber beams in `hero.png`. |
+| **`z-[2]`** | `hero-top-readability-scrim` | Top-only directional gradient (`rgba(8, 13, 38, 0.74)` → `0%` at `54%` height). Ensures crisp contrast for the translucent navbar and white kinetic text while keeping the building brightly lit. |
+| **`z-10`** | `hero-upper-sky-stage` | Centered flex column at `pt-[112px]` in the upper sky gap. Runs **Kinetic Text** entrance (`blur(6px) → blur(0)`, `y: 26 → 0`, letter-spacing settle), scroll-linked kinetic drift (`useScroll` + `useTransform`), axis-locked `@magicui/morphing-text` inside `@magicui/sparkles-text`, and `{components.hero-cyber-pulse-beam}`. |
+| **`z-10`** | `hero-scroll-bridge-pill` | High-contrast frosted white capsule (`rgba(255, 255, 255, 0.92)`, `blur(12px)`, `#222222` ink, `#da291c` animated dot) anchored at `bottom: 24px` over the courtyard pavement to guide smoothly into the white canvas below. |
+| **`z-50`** | `top-nav-transparent` | Fixed `76px` symmetrical 3-column translucent glass header (`grid-cols-[1fr_auto_1fr]`). Smoothly flips to bright white frosted glass (`rgba(255, 255, 255, 0.92)`) when `scrollY > 48px`. |
 
 ---
 
-## Colors
+## Reserved White Canvas Below Hero
 
-### Brand & Accent
-- **Thailand Post Red** (`{colors.primary}` — `#da291c`): Primary brand voltage — hero accent bar, primary CTAs, active nav highlights, and dominant 3D particles.
-- **Thailand Post Red Active** (`{colors.primary-active}` — `#b01e0a`): Pressed state for `{component.button-primary-active}`.
-- **Thailand Post Red Disabled** (`{colors.primary-disabled}` — `#fad2cf`): Disabled action fill.
-
-### Particle Palette (High-Visibility 3D Forms)
-- **Particle Primary** (`{colors.particle-primary}` — `rgba(218, 41, 28, 0.55)`): Bold translucent Thailand Post Red for foreground and mid-ground 3D particles.
-- **Particle Soft Red** (`{colors.particle-soft-red}` — `rgba(218, 41, 28, 0.24)`): Softer red tint for background depth particles.
-- **Particle Ink** (`{colors.particle-ink}` — `rgba(34, 34, 34, 0.28)`): Crisp charcoal tint providing architectural contrast against the white canvas.
-- **Particle Muted** (`{colors.particle-muted}` — `rgba(120, 120, 120, 0.30)`): Mid-gray tint for distant depth layering.
-
-### Surface & Text
-- **Canvas** (`{colors.canvas}` — `#ffffff`): Pure white floor across the hero and body sections.
-- **Surface Soft** (`{colors.surface-soft}` — `#f7f7f7`): Light neutral fill for secondary surfaces.
-- **Surface Strong** (`{colors.surface-strong}` — `#f2f2f2`): Circular icon-button surface.
-- **Hairline** (`{colors.hairline}` — `#dddddd`): `1px` border tone for nav bottom rule and cards.
-- **Hairline Soft** (`{colors.hairline-soft}` — `#ebebeb`): Subtle bottom divider at the base of the Hero Section.
-- **Ink** (`{colors.ink}` — `#222222`): Primary display headline, active nav items, and card titles.
-- **Body** (`{colors.body}` — `#3f3f3f`): Standard running body copy below the fold.
-- **Muted** (`{colors.muted}` — `#6a6a6a`): Inactive nav labels and secondary metadata.
-- **On Primary** (`{colors.on-primary}` — `#ffffff`): White text/icons on `{colors.primary}`.
-
----
-
-## Typography
-
-### Font Family
-**IBM Plex Sans Thai** paired with `'Noto Sans Thai', 'Inter', -apple-system, system-ui, Roboto, sans-serif`.
-
-### Hierarchy
-
-| Token | Size | Weight | Line Height | Letter Spacing | Use |
-|---|---|---|---|---|---|
-| `{typography.hero-morph-display}` | 76px (Desktop) / 40px (Mobile) | 700 | 1.18 | -1.2px | Hero `@magicui/morphing-text` ("สำนักงานไปรษณีย์เขต 6") |
-| `{typography.display-xl}` | 28px | 700 | 1.43 | 0 | Major section headings below the fold |
-| `{typography.display-lg}` | 22px | 500 | 1.18 | -0.44px | Detail page headings |
-| `{typography.display-md}` | 21px | 700 | 1.43 | 0 | Sub-section headings |
-| `{typography.display-sm}` | 20px | 600 | 1.20 | -0.18px | Modal titles & directory headings |
-| `{typography.title-md}` | 16px | 600 | 1.25 | 0 | Card titles, executive names, branch names |
-| `{typography.title-sm}` | 16px | 500 | 1.25 | 0 | Footer column heads |
-| `{typography.body-md}` | 16px | 400 | 1.50 | 0 | Default running body text |
-| `{typography.body-sm}` | 14px | 400 | 1.43 | 0 | Card metadata, phone numbers, positions |
-| `{typography.nav-link}` | 16px | 600 | 1.25 | 0 | Top nav items (`ระบบงาน/คู่มือ`, `หมายเลขโทรศัพท์ ปข.6`, `ทำเนียบผู้บริหาร`) |
-| `{typography.button-md}` | 16px | 500 | 1.25 | 0 | Primary & secondary button labels |
-| `{typography.button-sm}` | 14px | 500 | 1.29 | 0 | Compact pill & filter labels |
-| `{typography.caption-sm}` | 13px | 400 | 1.23 | 0 | Footer copyright line |
-
----
-
-## Components
-
-### Top Navigation (`{component.top-nav}`)
-- **Structure:** White surface (`{colors.canvas}`), `80px` height, `1px` bottom `{colors.hairline}`.
-- **Left:** Thailand Post Region 6 logo (`ปณ.6` red rounded badge + `"สำนักงานไปรษณีย์เขต 6"` / `"Thailand Post Region 6 Portal"`).
-- **Center Menu Tabs (Exact 3 Items):**
-  1. **`ระบบงาน/คู่มือ`** (`FolderKanban` icon) — Portal to internal operational systems, SOPs, and user manuals.
-  2. **`หมายเลขโทรศัพท์ ปข.6`** (`PhoneCall` icon) — Quick directory of internal extensions, divisions, and provincial post office phone numbers.
-  3. **`ทำเนียบผู้บริหาร`** (`Users` icon) — Organizational leadership directory of Region 6 executives and heads of divisions.
-- **Right Utilities:** `THP 1545` outline pill (`{rounded.full}`) + `"เข้าสู่ระบบเจ้าหน้าที่"` primary red button (`{colors.primary}`, `{rounded.full}`).
-
-### Hero Components
-- **`hero-section-shell`** — Full-width relative flex container (`min-height: 720px`), pure `{colors.canvas}` (`#ffffff`), `overflow-hidden`.
-- **`hero-particles-layer`** — `@magicui/floating-3d-particles` configured with `140` particles, `6px–28px` size range, and `0.25–0.65` opacity using `{colors.particle-primary}`, `{colors.particle-soft-red}`, `{colors.particle-ink}`, and `{colors.particle-muted}`.
-- **`hero-morphing-heading`** — `@magicui/morphing-text` centered at `z-10` displaying `"สำนักงานไปรษณีย์เขต 6"` in `{typography.hero-morph-display}` (`76px` / `700`).
-- **`hero-accent-bar`** — `64px × 5px` rounded pill bar in `{colors.primary}` (`#da291c`) centered `20px` below the morphing headline.
-
-### Content & Directory Components (Below the Fold)
-- **`service-card` & `news-card`** — Clean white cards with `{rounded.md}` (`14px`) clipping and `1px` `{colors.hairline}` borders for systems/manuals, phone lists, and executive profiles.
-- **`branch-link-block`** — Clean typographic directory cells for provincial offices and phone extensions.
-- **`footer-light` & `legal-band`** — Pure white footer with `1px` top `{colors.hairline}` rule.
+- **Container (`below-hero-white-canvas`):** Renders directly beneath `hero-section-shell` as a pure `#ffffff` (`{colors.canvas}`) full-width area with `min-height: 360px` (`~45vh`) and a crisp `2px` red-to-cyan-to-red gradient top edge (`{colors.hero-bottom-divider}`).
+- **Intentional Blank State:** Contains **no cards, search bars, directories, or footer elements** in this phase—preserving clean white breathing room so the user can test the scroll transition (including the navbar's transition from translucent glass to frosted white glass) and build upcoming sections step by step.
 
 ---
 
 ## Do's and Don'ts
 
 ### Do
-- Keep the Hero Section strictly focused on the **`Morphing Text` headline**, the **red accent bar**, and the **dense `Floating 3D Particles` background** — do not re-introduce eyebrow pills, subtitles, search bars, or stat rows into the hero fold.
-- Render at least `120–140` 3D particles with varied sizes (`6px–28px`) and `0.25–0.65` opacity so the floating 3D shapes are clearly visible against the white canvas.
-- Keep the center navigation menu strictly limited to the three specified items: **`ระบบงาน/คู่มือ`**, **`หมายเลขโทรศัพท์ ปข.6`**, and **`ทำเนียบผู้บริหาร`**.
-- Maintain generous vertical padding (`py-4`) inside `@magicui/morphing-text` so Thai upper vowels and tone marks never clip at `76px`.
+- Render **only** the `top-nav-transparent`, `hero-section-shell`, and the empty `below-hero-white-canvas` (`#ffffff`, `min-height: 360px`).
+- Align the top navbar using a **symmetrical 3-column grid (`grid-cols-[1fr_auto_1fr]`)** so the 3 center navigation links (`ระบบงาน/คู่มือ`, `หมายเลขโทรศัพท์ ปข.6`, `ทำเนียบผู้บริหาร`) sit dead-center directly above the hero headline.
+- Keep the Hero **Kinetic Text** locked on the horizontal center axis (`w-full flex justify-center text-center`) inside the **upper-sky safe zone** (`pt-[112px]`) with `line-height: 1.24` so Thai upper tone marks (`ิ ี ึ ื ่ ้ ๊ ๋`) never clip and the Region 6 building remains 100% visible.
 
 ### Don't
-- Don't apply an overly wide or opaque white radial mask over the particles; keep the text-halo tight so 3D particles remain visible across the hero canvas.
-- Don't add extra marketing badges (`NEW`), hero search bars, or KPI counter grids inside the Hero Section.
-- Don't use pure `#000000` for display text; always use `{colors.ink}` (`#222222`).
+- **Don't** generate any content sections, service cards, phone directories, executive grids, or footers inside the white space below the hero—keep that space clean and empty (`#ffffff`).
+- **Don't** use dark backgrounds below the hero section or in the scrolled navbar state.
+- **Don't** restore the top-left brand logo block in the navbar.
 
 ---
 
 ## Responsive Behavior
 
-| Breakpoint | Width | Key Changes |
+| Breakpoint | Width | Key Adaptations |
 |---|---|---|
-| **Mobile** | `< 744px` | Top nav collapses to Region 6 logo + hamburger menu drawer containing the 3 items (`ระบบงาน/คู่มือ`, `หมายเลขโทรศัพท์ ปข.6`, `ทำเนียบผู้บริหาร`); `hero-section-shell` at `min-height: 560px`; `hero-morph-display` scales `76px → 40px`; `Floating3DParticles` renders `85` particles (`5px–20px`) for smooth 60fps mobile GPU performance. |
-| **Tablet** | `744px – 1128px` | Top nav displays the 3 menu items cleanly centered; `hero-morph-display` at `56px`; `Floating3DParticles` renders `115` particles. |
-| **Desktop** | `1128px – 1440px` | Full `80px` top nav with all 3 menus; full `76px` `MorphingText` ("สำนักงานไปรษณีย์เขต 6") + red accent bar; `Floating3DParticles` at full `140` particles (`6px–28px`). |
-| **Wide** | `> 1440px` | `Floating3DParticles` stretches edge-to-edge (`100vw`) with `160` particles; foreground container caps at `1280px`. |
+| **Mobile** | `< 744px` | Hero height `76vh` (`min-h-[580px]`), `object-position: center 68%`; `hero-kinetic-display` scales `64px → 32px`; translucent navbar opens a **bright white frosted drawer** (`#ffffff`) with the 3 menus; empty `#ffffff` canvas below holds `min-h-[280px]`. |
+| **Tablet** | `744px – 1128px` | `hero-kinetic-display` at `48px`; `pt-[104px]`; empty `#ffffff` canvas below holds `min-h-[320px]`. |
+| **Desktop** | `1128px – 1440px` | Full `64px` axis-locked Kinetic + Morphing Text in upper sky; symmetrical 3-column translucent navbar; Ken Burns + 3D parallax + holographic light sweep on `hero.png`; empty `#ffffff` canvas below holds `min-h-[360px]`. |
+| **Wide** | `> 1440px` | `hero.png` spans `100vw` (`max-h-[900px]`); empty `#ffffff` canvas spans `100vw` beneath. |

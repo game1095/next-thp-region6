@@ -25,6 +25,7 @@ import Link from "next/link";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import LocalPoSelector from "@/components/documents/LocalPoSelector";
 
 interface Department {
   id: number;
@@ -184,22 +185,6 @@ export default function DocumentForm({
 
   const handleRemoveLink = (index: number) => {
     setLinks(links.filter((_, i) => i !== index));
-  };
-
-  const handleTogglePo = (id: number) => {
-    if (selectedPos.includes(id)) {
-      setSelectedPos(selectedPos.filter((p) => p !== id));
-    } else {
-      setSelectedPos([...selectedPos, id]);
-    }
-  };
-
-  const handleSelectAllPos = () => {
-    if (selectedPos.length === localPos.length) {
-      setSelectedPos([]);
-    } else {
-      setSelectedPos(localPos.map((p) => p.id));
-    }
   };
 
   const priorityOptions: SelectOption[] = [
@@ -388,6 +373,7 @@ export default function DocumentForm({
                 ส่วนงานเจ้าของเรื่อง <span className="text-red-500">*</span>
               </label>
               <CustomSelect
+                disabled={session?.user?.role !== 'admin'}
                 value={deptId}
                 onChange={(val) => setDeptId(Number(val))}
                 options={departmentOptions}
@@ -661,53 +647,15 @@ export default function DocumentForm({
           </div>
 
           {/* Section: Target Local POs for Acknowledgement */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  ส่งถึงที่ทำการไปรษณีย์เพื่อรับทราบ (Acknowledgement)
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  เลือกที่ทำการที่ต้องกดรับทราบเอกสารฉบับนี้ (
-                  {selectedPos.length} แห่ง)
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleSelectAllPos}
-                className="text-xs font-medium text-sky-600 hover:underline cursor-pointer"
-              >
-                {selectedPos.length === localPos.length
-                  ? "ยกเลิกทั้งหมด"
-                  : "เลือกทั้งหมด"}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 max-h-48 overflow-y-auto p-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/50 dark:bg-slate-800/30">
-              {localPos.map((po) => {
-                const checked = selectedPos.includes(po.id);
-                return (
-                  <label
-                    key={po.id}
-                    className={`flex items-center gap-2 p-2 rounded text-xs cursor-pointer transition-colors ${
-                      checked
-                        ? "bg-sky-50 dark:bg-sky-950/60 font-medium text-sky-700 dark:text-sky-300"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => handleTogglePo(po.id)}
-                      className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                    />
-                    <span className="truncate">
-                      {po.name} {po.province ? `(${po.province})` : ""}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+            <LocalPoSelector
+              localPos={localPos}
+              selectedPos={selectedPos}
+              onChange={setSelectedPos}
+              title="ส่งถึงที่ทำการไปรษณีย์เพื่อรับทราบ (Acknowledgement)"
+              subtitle="เลือกที่ทำการที่ต้องกดรับทราบเอกสารฉบับนี้"
+              disabled={loading}
+            />
           </div>
 
           {/* Form Actions */}

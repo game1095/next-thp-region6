@@ -28,6 +28,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { motion, AnimatePresence } from 'framer-motion';
 import { modalBackdropVariants, modalDialogVariants } from '@/lib/animations';
 import { sweetAlertSuccess, sweetAlertError } from '@/lib/sweetalert';
+import LocalPoAckViewer from '@/components/documents/LocalPoAckViewer';
 
 interface DocumentDetailModalProps {
   document: any | null;
@@ -54,7 +55,6 @@ export default function DocumentDetailModal({
 }: DocumentDetailModalProps) {
   const [acknowledging, setAcknowledging] = useState(false);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
-  const [poSearch, setPoSearch] = useState('');
 
   // Close on Escape key
   useEffect(() => {
@@ -76,7 +76,6 @@ export default function DocumentDetailModal({
   // Reset state when modal opens or document changes
   useEffect(() => {
     if (isOpen) {
-      setPoSearch('');
       setPdfPreviewUrl(null);
     }
   }, [isOpen, doc]);
@@ -86,24 +85,8 @@ export default function DocumentDetailModal({
   const userAck = userPoId && doc
     ? acks.find((a: any) => a.local_po_id === userPoId)
     : null;
-
   const ackCount = acks.filter((a: any) => a.is_acknowledged).length;
   const totalTarget = acks.length;
-
-  const filteredAcks = useMemo(() => {
-    if (!poSearch.trim()) return acks;
-    const q = poSearch.toLowerCase();
-    return acks.filter((ack: any) => {
-      const poName = ack.local_pos?.name || '';
-      const poCode = ack.local_pos?.po_code || '';
-      const province = ack.local_pos?.province || '';
-      return (
-        poName.toLowerCase().includes(q) ||
-        poCode.toLowerCase().includes(q) ||
-        province.toLowerCase().includes(q)
-      );
-    });
-  }, [acks, poSearch]);
 
   const canManage =
     currentUser?.role === 'admin' ||
@@ -150,7 +133,7 @@ export default function DocumentDetailModal({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="relative w-full max-w-5xl xl:max-w-6xl h-[92vh] max-h-[900px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
+            className="relative w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[94vh] max-h-[960px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
           >
             {/* Sticky Header */}
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
@@ -194,7 +177,7 @@ export default function DocumentDetailModal({
               {/* ========================================================= */}
               {/* LEFT COLUMN: Main Document Details & Content Workspace   */}
               {/* ========================================================= */}
-              <div className="lg:col-span-7 xl:col-span-7 flex flex-col p-5 sm:p-6 overflow-y-auto space-y-4 border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-800 min-h-0">
+              <div className="lg:col-span-6 xl:col-span-6 flex flex-col p-5 sm:p-6 overflow-y-auto space-y-4 border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-800 min-h-0">
                 {/* 1. ข้อมูลสารบรรณและชั้นความเร็ว */}
                 <div className="space-y-3 shrink-0">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -340,7 +323,7 @@ export default function DocumentDetailModal({
               {/* ========================================================= */}
               {/* RIGHT COLUMN: Attachments, Links & Distribution Sidebar   */}
               {/* ========================================================= */}
-              <div className="lg:col-span-5 xl:col-span-5 p-5 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50 dark:bg-slate-900/40 min-h-0">
+              <div className="lg:col-span-6 xl:col-span-6 p-5 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50 dark:bg-slate-900/40 min-h-0">
                 {/* 1. ไฟล์แนบเอกสาร (PDF, เอกสารประกอบ) */}
                 <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
                   <div className="flex items-center justify-between">
@@ -480,122 +463,13 @@ export default function DocumentDetailModal({
                 </div>
 
                 {/* 3. สถานะการรับทราบของที่ทำการไปรษณีย์ (Acknowledgement) */}
-                <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <CheckCircle2 size={14} strokeWidth={1.75} />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                          4. ที่ทำการไปรษณีย์รับทราบ
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          ตรวจสอบการรับทราบคำสั่งการ
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
-                      {ackCount} / {totalTarget} แห่ง
-                    </span>
-                  </div>
-
-                  {/* Action button for logged-in Local PO User */}
-                  {userPoId && userAck && !userAck.is_acknowledged && (
-                    <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 flex items-center justify-between gap-2">
-                      <div className="text-xs text-amber-800 dark:text-amber-300">
-                        <span className="font-bold block">รอการรับทราบคำสั่ง</span>
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400">ที่ทำการของท่านยังไม่ได้กดรับทราบ</span>
-                      </div>
-                      <button
-                        onClick={handleAcknowledge}
-                        disabled={acknowledging}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-                      >
-                        {acknowledging ? (
-                          <CircularProgress size={12} color="inherit" />
-                        ) : (
-                          <CheckCircle2 size={13} strokeWidth={2} />
-                        )}
-                        <span>{acknowledging ? 'กำลังบันทึก...' : 'กดรับทราบ'}</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {userPoId && userAck && userAck.is_acknowledged && (
-                    <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                      <CheckCircle2 size={15} strokeWidth={2} className="shrink-0" />
-                      <span>ที่ทำการของท่านรับทราบคำสั่งการนี้แล้ว</span>
-                    </div>
-                  )}
-
-                  {totalTarget > 0 ? (
-                    <>
-                      {/* Search PO */}
-                      <div className="relative">
-                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          placeholder="ค้นหาชื่อ ปณ. หรือจังหวัด..."
-                          value={poSearch}
-                          onChange={(e) => setPoSearch(e.target.value)}
-                          className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500 placeholder:text-slate-400"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto p-1.5 border border-slate-200/80 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-900/40">
-                        {filteredAcks.length === 0 ? (
-                          <div className="col-span-2 py-4 text-center text-[11px] text-slate-400">
-                            ไม่พบที่ทำการไปรษณีย์ที่ค้นหา
-                          </div>
-                        ) : (
-                          filteredAcks.map((ack: any) => (
-                            <div
-                              key={ack.id}
-                              className={`p-1.5 rounded-md text-xs border flex items-center justify-between gap-1.5 transition-colors ${
-                                ack.is_acknowledged
-                                  ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-                                  : 'bg-white dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <span className="font-medium truncate block text-[11px]">
-                                  {ack.local_pos?.name || `ปณ. ID ${ack.local_po_id}`}
-                                </span>
-                                {ack.acknowledged_at ? (
-                                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block font-mono">
-                                    {new Date(ack.acknowledged_at).toLocaleDateString('th-TH', {
-                                      day: 'numeric',
-                                      month: 'short',
-                                    })}
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-slate-400 block">ยังไม่รับทราบ</span>
-                                )}
-                              </div>
-
-                              <div className="shrink-0">
-                                {ack.is_acknowledged ? (
-                                  <span className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                                    <CheckCircle2 size={11} strokeWidth={2.2} />
-                                  </span>
-                                ) : (
-                                  <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-400 flex items-center justify-center">
-                                    <Clock3 size={10} strokeWidth={2} />
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="py-4 text-center text-xs text-slate-400 bg-slate-50/50 dark:bg-slate-900/40 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
-                      ไม่ได้ระบุที่ทำการไปรษณีย์ปลายทางที่ต้องรับทราบ
-                    </div>
-                  )}
-                </div>
+                <LocalPoAckViewer
+                  acknowledgements={acks}
+                  userPoId={userPoId}
+                  userAck={userAck}
+                  onAcknowledge={handleAcknowledge}
+                  acknowledging={acknowledging}
+                />
               </div>
             </div>
 

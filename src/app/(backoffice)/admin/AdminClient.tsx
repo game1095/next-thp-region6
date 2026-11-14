@@ -307,7 +307,9 @@ export default function AdminClient({
       value: "admin",
       label: "ผู้ดูแลระบบ (Admin)",
       dotColor: "#dc2626",
-      icon: <ShieldCheck size={13} className="text-rose-600 dark:text-rose-400" />,
+      icon: (
+        <ShieldCheck size={13} className="text-rose-600 dark:text-rose-400" />
+      ),
       badge: (
         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
           Admin
@@ -329,7 +331,9 @@ export default function AdminClient({
       value: "local_po_user",
       label: "เจ้าหน้าที่ ปณ. ปลายทาง",
       dotColor: "#10b981",
-      icon: <Mail size={13} className="text-emerald-600 dark:text-emerald-400" />,
+      icon: (
+        <Mail size={13} className="text-emerald-600 dark:text-emerald-400" />
+      ),
       badge: (
         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300">
           ปณ. ปลายทาง
@@ -356,7 +360,9 @@ export default function AdminClient({
       label: "เจ้าหน้าที่ ปณ. ปลายทาง (Local PO User)",
       subLabel: "ลงนามรับทราบคำสั่งการและเปิดอ่านคู่มือ",
       dotColor: "#10b981",
-      icon: <Mail size={14} className="text-emerald-600 dark:text-emerald-400" />,
+      icon: (
+        <Mail size={14} className="text-emerald-600 dark:text-emerald-400" />
+      ),
       badge: (
         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
           ปณ. ปลายทาง
@@ -368,7 +374,9 @@ export default function AdminClient({
       label: "ผู้ดูแลระบบ (Admin)",
       subLabel: "สิทธิ์สูงสุดในการจัดการระบบทั้งหมด",
       dotColor: "#dc2626",
-      icon: <ShieldCheck size={14} className="text-rose-600 dark:text-rose-400" />,
+      icon: (
+        <ShieldCheck size={14} className="text-rose-600 dark:text-rose-400" />
+      ),
       badge: (
         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
           ผู้ดูแลระบบ
@@ -2515,9 +2523,7 @@ export default function AdminClient({
                     size={16}
                     className="text-sky-600 dark:text-sky-400 shrink-0"
                   />
-                  <span>
-                    ทำเนียบที่ทำการไปรษณีย์ปลายทาง (Local PO Directory)
-                  </span>
+                  <span>ทำเนียบที่ทำการไปรษณีย์ปลายทาง</span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-semibold font-mono">
                     {localPos.length} แห่ง
                   </span>
@@ -3757,7 +3763,8 @@ export default function AdminClient({
                     {/* Username */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        ชื่อผู้ใช้งาน (Username) <span className="text-rose-500">*</span>
+                        ชื่อผู้ใช้งาน (Username){" "}
+                        <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
                         <AtSign
@@ -3779,7 +3786,8 @@ export default function AdminClient({
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          รหัสผ่านเริ่มต้น <span className="text-rose-500">*</span>
+                          รหัสผ่านเริ่มต้น{" "}
+                          <span className="text-rose-500">*</span>
                         </label>
                         <button
                           type="button"
@@ -3811,7 +3819,11 @@ export default function AdminClient({
                           tabIndex={-1}
                           title={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
                         >
-                          {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                          {showPassword ? (
+                            <EyeOff size={14} />
+                          ) : (
+                            <Eye size={14} />
+                          )}
                         </button>
                       </div>
                     </div>
@@ -3873,14 +3885,17 @@ export default function AdminClient({
                 <div className="space-y-2.5 pt-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <ShieldCheck size={12} className="text-sky-500" />
-                    <span>สิทธิ์การเข้าถึงและหน่วยงานสังกัด (Role & Scope)</span>
+                    <span>
+                      สิทธิ์การเข้าถึงและหน่วยงานสังกัด (Role & Scope)
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
                     {/* Role Selection */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        ระดับสิทธิ์ (Role) <span className="text-rose-500">*</span>
+                        ระดับสิทธิ์ (Role){" "}
+                        <span className="text-rose-500">*</span>
                       </label>
                       <CustomSelect
                         value={role}
@@ -3909,7 +3924,8 @@ export default function AdminClient({
                       {role === "department_user" && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            สังกัดส่วนงาน <span className="text-rose-500">*</span>
+                            สังกัดส่วนงาน{" "}
+                            <span className="text-rose-500">*</span>
                           </label>
                           <CustomSelect
                             value={deptId}
@@ -3926,7 +3942,8 @@ export default function AdminClient({
                       {role === "local_po_user" && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            สังกัดที่ทำการไปรษณีย์ปลายทาง <span className="text-rose-500">*</span>
+                            สังกัดที่ทำการไปรษณีย์ปลายทาง{" "}
+                            <span className="text-rose-500">*</span>
                           </label>
                           <CustomSelect
                             value={localPoId}
@@ -3946,12 +3963,16 @@ export default function AdminClient({
                             ขอบเขตสิทธิ์
                           </label>
                           <div className="rounded-[10px] p-2.5 bg-sky-50/70 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/50 flex items-start gap-2">
-                            <ShieldCheck size={15} className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                            <ShieldCheck
+                              size={15}
+                              className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5"
+                            />
                             <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                               <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-0.5">
                                 ผู้ดูแลระบบส่วนกลาง
                               </span>
-                              บริหารจัดการทุกข้อมูลใน ปข.6 โดยไม่ต้องเลือกสังกัดเฉพาะ
+                              บริหารจัดการทุกข้อมูลใน ปข.6
+                              โดยไม่ต้องเลือกสังกัดเฉพาะ
                             </div>
                           </div>
                         </div>
@@ -3964,7 +3985,9 @@ export default function AdminClient({
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
                     <Info size={13} className="text-slate-400 shrink-0" />
-                    <span>เจ้าหน้าที่สามารถเปลี่ยนรหัสผ่านได้หลังเข้าสู่ระบบครั้งแรก</span>
+                    <span>
+                      เจ้าหน้าที่สามารถเปลี่ยนรหัสผ่านได้หลังเข้าสู่ระบบครั้งแรก
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-end gap-2 shrink-0">
@@ -3980,8 +4003,12 @@ export default function AdminClient({
                       disabled={loading}
                       className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
-                      {loading && <CircularProgress size={12} color="inherit" />}
-                      <span>{loading ? "กำลังสร้าง..." : "สร้างผู้ใช้งาน"}</span>
+                      {loading && (
+                        <CircularProgress size={12} color="inherit" />
+                      )}
+                      <span>
+                        {loading ? "กำลังสร้าง..." : "สร้างผู้ใช้งาน"}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -4019,7 +4046,10 @@ export default function AdminClient({
                       แก้ไขข้อมูลผู้ใช้งาน
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      บัญชี: <span className="font-mono font-semibold text-sky-600 dark:text-sky-400">@{selectedUserForEdit.username}</span>
+                      บัญชี:{" "}
+                      <span className="font-mono font-semibold text-sky-600 dark:text-sky-400">
+                        @{selectedUserForEdit.username}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -4092,14 +4122,17 @@ export default function AdminClient({
                 <div className="space-y-2.5 pt-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <ShieldCheck size={12} className="text-sky-500" />
-                    <span>สิทธิ์การเข้าถึงและหน่วยงานสังกัด (Role & Scope)</span>
+                    <span>
+                      สิทธิ์การเข้าถึงและหน่วยงานสังกัด (Role & Scope)
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
                     {/* Role Selection */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        ระดับสิทธิ์ (Role) <span className="text-rose-500">*</span>
+                        ระดับสิทธิ์ (Role){" "}
+                        <span className="text-rose-500">*</span>
                       </label>
                       <CustomSelect
                         value={role}
@@ -4128,7 +4161,8 @@ export default function AdminClient({
                       {role === "department_user" && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            สังกัดส่วนงาน <span className="text-rose-500">*</span>
+                            สังกัดส่วนงาน{" "}
+                            <span className="text-rose-500">*</span>
                           </label>
                           <CustomSelect
                             value={deptId}
@@ -4145,7 +4179,8 @@ export default function AdminClient({
                       {role === "local_po_user" && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            สังกัดที่ทำการไปรษณีย์ปลายทาง <span className="text-rose-500">*</span>
+                            สังกัดที่ทำการไปรษณีย์ปลายทาง{" "}
+                            <span className="text-rose-500">*</span>
                           </label>
                           <CustomSelect
                             value={localPoId}
@@ -4165,12 +4200,16 @@ export default function AdminClient({
                             ขอบเขตสิทธิ์
                           </label>
                           <div className="rounded-[10px] p-2.5 bg-sky-50/70 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/50 flex items-start gap-2">
-                            <ShieldCheck size={15} className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                            <ShieldCheck
+                              size={15}
+                              className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5"
+                            />
                             <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                               <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-0.5">
                                 ผู้ดูแลระบบส่วนกลาง
                               </span>
-                              บริหารจัดการทุกข้อมูลใน ปข.6 โดยไม่ต้องเลือกสังกัดเฉพาะ
+                              บริหารจัดการทุกข้อมูลใน ปข.6
+                              โดยไม่ต้องเลือกสังกัดเฉพาะ
                             </div>
                           </div>
                         </div>
@@ -4183,7 +4222,10 @@ export default function AdminClient({
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
                     <Info size={13} className="text-slate-400 shrink-0" />
-                    <span>หากต้องการเปลี่ยนรหัสผ่าน ให้ใช้ฟังก์ชัน &quot;รีเซ็ตรหัสผ่าน&quot; ในตาราง</span>
+                    <span>
+                      หากต้องการเปลี่ยนรหัสผ่าน ให้ใช้ฟังก์ชัน
+                      &quot;รีเซ็ตรหัสผ่าน&quot; ในตาราง
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-end gap-2 shrink-0">
@@ -4202,8 +4244,12 @@ export default function AdminClient({
                       disabled={loading}
                       className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
-                      {loading && <CircularProgress size={12} color="inherit" />}
-                      <span>{loading ? "กำลังบันทึก..." : "บันทึกการแก้ไข"}</span>
+                      {loading && (
+                        <CircularProgress size={12} color="inherit" />
+                      )}
+                      <span>
+                        {loading ? "กำลังบันทึก..." : "บันทึกการแก้ไข"}
+                      </span>
                     </button>
                   </div>
                 </div>

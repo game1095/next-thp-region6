@@ -43,12 +43,20 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  FileText,
+  ExternalLink,
+  ArrowDownToLine,
 } from "lucide-react";
 import CircularProgress from "@mui/material/CircularProgress";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
-import { motion } from "framer-motion";
-import { iconButtonTapProps, buttonTapProps } from "@/lib/animations";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  iconButtonTapProps,
+  buttonTapProps,
+  modalBackdropVariants,
+  modalDialogVariants,
+} from "@/lib/animations";
 import {
   sweetAlertSuccess,
   sweetAlertError,
@@ -143,6 +151,42 @@ export default function DocumentTable({
   const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<any | null>(null);
   const [editingDoc, setEditingDoc] = useState<any | null>(null);
+
+  // In-App PDF Preview State
+  const [pdfModalDoc, setPdfModalDoc] = useState<any | null>(null);
+  const [activePdfIndex, setActivePdfIndex] = useState<number>(0);
+
+  const activeDocPdfFiles = useMemo(() => {
+    if (!pdfModalDoc?.document_files) return [];
+    return pdfModalDoc.document_files.filter(
+      (f: any) =>
+        f.file_name?.toLowerCase().endsWith(".pdf") ||
+        f.file_url?.toLowerCase().endsWith(".pdf"),
+    );
+  }, [pdfModalDoc]);
+
+  const activePdf = activeDocPdfFiles[activePdfIndex] || activeDocPdfFiles[0];
+
+  const handleOpenPdf = (doc: any, pdfIndex = 0) => {
+    setPdfModalDoc(doc);
+    setActivePdfIndex(pdfIndex);
+  };
+
+  const handleClosePdf = () => {
+    setPdfModalDoc(null);
+    setActivePdfIndex(0);
+  };
+
+  // Close PDF modal on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && pdfModalDoc) {
+        handleClosePdf();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pdfModalDoc]);
 
   // Department Dropdown Options
   const departmentOptions: SelectOption[] = [
@@ -516,6 +560,12 @@ export default function DocumentTable({
         accessorFn: (row) => row.title,
         cell: ({ row }) => {
           const doc = row.original;
+          const rowPdfFiles = doc.document_files.filter(
+            (f) =>
+              f.file_name?.toLowerCase().endsWith(".pdf") ||
+              f.file_url?.toLowerCase().endsWith(".pdf"),
+          );
+
           return (
             <div className="flex flex-col gap-0.5">
               {doc.doc_no && (
@@ -657,11 +707,40 @@ export default function DocumentTable({
             (userRole === "department_user" &&
               doc.department_id === userDeptId);
 
+          const rowPdfFiles = doc.document_files.filter(
+            (f) =>
+              f.file_name?.toLowerCase().endsWith(".pdf") ||
+              f.file_url?.toLowerCase().endsWith(".pdf"),
+          );
+
           return (
             <div
               className="inline-flex items-center justify-center gap-1"
               onClick={(e) => e.stopPropagation()}
             >
+              {/* PDF Preview Ghost Pill */}
+              {rowPdfFiles.length > 0 && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={() => handleOpenPdf(doc)}
+                  title={
+                    rowPdfFiles.length === 1
+                      ? `เปิดดูไฟล์ PDF (${rowPdfFiles[0].file_name})`
+                      : `เปิดดูไฟล์ PDF (${rowPdfFiles.length} ไฟล์)`
+                  }
+                  aria-label="เปิดดูไฟล์ PDF"
+                  className="w-8 h-8 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer relative"
+                >
+                  <FileText size={15} strokeWidth={1.75} />
+                  {rowPdfFiles.length > 1 && (
+                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
+                      {rowPdfFiles.length}
+                    </span>
+                  )}
+                </motion.button>
+              )}
+
               {/* View Ghost Pill */}
               <motion.button
                 type="button"
@@ -1135,6 +1214,173 @@ export default function DocumentTable({
           currentUser={session?.user}
         />
       )}
+
+      {/* In-App PDF Viewer Modal (design.md & ux.md compliant) */}
+      <AnimatePresence>
+        {pdfModalDoc && activePdf && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+            {/* Backdrop */}
+            <motion.div
+              variants={modalBackdropVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+              onClick={handleClosePdf}
+            />
+
+            {/* Modal Dialog */}
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="relative w-full max-w-5xl h-[90vh] max-h-[900px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-slate-200/90 dark:border-slate-800 z-10 my-auto"
+            >
+              {/* Header */}
+              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                    <FileText size={18} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                        {pdfModalDoc.doc_no || "ไม่ระบุเลขที่"}
+                      </span>
+                      {pdfModalDoc.departments && (
+                        <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-sky-950 text-sky-300 border border-sky-800/60 shrink-0">
+                          {pdfModalDoc.departments.code}
+                        </span>
+                      )}
+                      <h3 className="text-xs sm:text-sm font-semibold truncate text-white">
+                        {pdfModalDoc.title}
+                      </h3>
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-mono">
+                      <span>{activePdf.file_name}</span>
+                      {activePdf.file_size_kb && (
+                        <>
+                          <span>•</span>
+                          <span>{activePdf.file_size_kb} KB</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Right Actions */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {/* Open in new tab */}
+                  <a
+                    href={activePdf.file_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors"
+                    title="เปิดไฟล์ในแท็บใหม่"
+                  >
+                    <ExternalLink size={14} strokeWidth={1.75} />
+                    <span>เปิดแท็บใหม่</span>
+                  </a>
+
+                  {/* Download */}
+                  <a
+                    href={activePdf.file_url}
+                    download={activePdf.file_name}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition-colors shadow-2xs"
+                    title="ดาวน์โหลดไฟล์ PDF"
+                  >
+                    <ArrowDownToLine size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">ดาวน์โหลด</span>
+                  </a>
+
+                  {/* Close button */}
+                  <button
+                    type="button"
+                    onClick={handleClosePdf}
+                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer ml-1"
+                    title="ปิดหน้าต่าง (Esc)"
+                    aria-label="Close PDF Viewer"
+                  >
+                    <X size={18} strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Multi-PDF Tabs if more than 1 PDF file */}
+              {activeDocPdfFiles.length > 1 && (
+                <div className="px-4 py-2 bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 mr-1">
+                    ไฟล์ PDF ({activeDocPdfFiles.length}):
+                  </span>
+                  {activeDocPdfFiles.map((f: any, idx: number) => (
+                    <button
+                      key={f.id || idx}
+                      type="button"
+                      onClick={() => setActivePdfIndex(idx)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                        activePdfIndex === idx
+                          ? "bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-2xs border border-rose-200 dark:border-rose-900 font-semibold"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <FileText size={13} strokeWidth={1.75} />
+                      <span className="max-w-[180px] truncate">
+                        {f.file_name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* PDF Preview Iframe */}
+              <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0 relative">
+                <iframe
+                  src={activePdf.file_url}
+                  className="w-full h-full border-0"
+                  title={`PDF Preview - ${activePdf.file_name}`}
+                />
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                <div className="flex items-center gap-2 truncate">
+                  <span className="inline-flex items-center gap-1 text-[11px]">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>THP In-App PDF Viewer</span>
+                  </span>
+                  <span>•</span>
+                  <span className="truncate text-slate-600 dark:text-slate-300 font-medium">
+                    {activePdf.file_name}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const docToOpen = pdfModalDoc;
+                      handleClosePdf();
+                      setSelectedDoc(docToOpen);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
+                  >
+                    <Eye size={13} strokeWidth={1.75} />
+                    <span>ดูรายละเอียดเอกสารเต็ม</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClosePdf}
+                    className="px-3 py-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    ปิด
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

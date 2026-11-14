@@ -9,16 +9,21 @@ import fs from 'fs/promises';
 import path from 'path';
 
 export async function getSystemsAndManuals() {
-  return prisma.system_categories.findMany({
-    orderBy: { display_order: 'asc' },
-    include: {
-      departments: true,
-      systems_manuals: {
-        where: { is_active: true },
-        orderBy: { created_at: 'desc' },
+  try {
+    return await prisma.system_categories.findMany({
+      orderBy: { display_order: 'asc' },
+      include: {
+        departments: true,
+        systems_manuals: {
+          where: { is_active: true },
+          orderBy: { created_at: 'desc' },
+        },
       },
-    },
-  });
+    });
+  } catch (error) {
+    console.error('Failed to get systems and manuals:', error);
+    return [];
+  }
 }
 
 export interface CreateSystemManualInput {

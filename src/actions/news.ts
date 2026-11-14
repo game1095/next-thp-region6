@@ -37,6 +37,16 @@ export async function getLatestNews(limit: number = 6) {
 }
 
 export async function getAllNews(departmentId?: number) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return [];
+  }
+
+  // Local PO users cannot access news
+  if (session.user.role === user_role.local_po_user) {
+    return [];
+  }
+
   return prisma.news.findMany({
     where: {
       deleted_at: null,
@@ -66,6 +76,10 @@ export async function uploadNewsImages(formData: FormData) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนอัปโหลดรูปภาพ');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์อัปโหลดรูปภาพข่าวสาร');
   }
 
   const files = formData.getAll('files') as File[];
@@ -143,10 +157,18 @@ export async function createNews(input: CreateNewsInput) {
   const userId = parseInt(session.user.id, 10);
   const userRole = session.user.role;
 
+  // Local PO users cannot create news
+  if (userRole === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์สร้างข่าวสาร');
+  }
+
   // Department Isolation check: if department_user, must belong to that department
   if (userRole === user_role.department_user && session.user.department_id !== input.department_id) {
     throw new Error('ท่านไม่มีสิทธิ์สร้างข่าวสารในส่วนงานอื่น');
   }
+
+  const targetDeptId =
+    userRole === user_role.admin ? input.department_id : session.user.department_id;
 
   // Determine cover image URL for fast shortcut caching
   let coverUrl = input.cover_image_url || null;
@@ -160,7 +182,7 @@ export async function createNews(input: CreateNewsInput) {
       title: input.title,
       content: input.content,
       cover_image_url: coverUrl,
-      department_id: input.department_id,
+      department_id: targetDeptId,
       is_published: input.is_published ?? true,
       created_by: userId,
       news_images: input.images?.length
@@ -213,6 +235,10 @@ export async function updateNews(input: UpdateNewsInput) {
   const userId = parseInt(session.user.id, 10);
   const userRole = session.user.role;
 
+  if (userRole === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์แก้ไขข่าวสาร');
+  }
+
   const existingNews = await prisma.news.findUnique({
     where: { id: input.id },
     include: { news_images: true },
@@ -222,12 +248,15 @@ export async function updateNews(input: UpdateNewsInput) {
     throw new Error('ไม่พบข้อมูลข่าวสารที่ต้องการแก้ไข');
   }
 
-  // Permission check
-  if (
-    userRole !== user_role.admin &&
-    existingNews.department_id !== session.user.department_id
-  ) {
-    throw new Error('ท่านไม่มีสิทธิ์แก้ไขข่าวสารของส่วนงานอื่น');
+  // Permission check:
+  // Admin can edit all
+  // department_user can ONLY edit their OWN news (เฉพาะของตัวเองเท่านั้น)
+  if (userRole === user_role.department_user) {
+    if (existingNews.created_by !== userId) {
+      throw new Error('ท่านสามารถแก้ไขได้เฉพาะข่าวสารของตัวเองเท่านั้น');
+    }
+  } else if (userRole !== user_role.admin) {
+    throw new Error('ท่านไม่มีสิทธิ์แก้ไขข่าวสาร');
   }
 
   if (
@@ -301,14 +330,24 @@ export async function softDeleteNews(id: number) {
   }
 
   const userId = parseInt(session.user.id, 10);
+  const userRole = session.user.role;
+
+  if (userRole === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์ลบข่าวสาร');
+  }
+
   const newsItem = await prisma.news.findUnique({ where: { id } });
   if (!newsItem) throw new Error('ไม่พบข้อมูลข่าวสาร');
 
-  if (
-    session.user.role !== user_role.admin &&
-    newsItem.department_id !== session.user.department_id
-  ) {
-    throw new Error('ท่านไม่มีสิทธิ์ลบข่าวสารของส่วนงานอื่น');
+  // Permission check:
+  // Admin can delete all
+  // department_user can ONLY delete their OWN news (เฉพาะของตัวเองเท่านั้น)
+  if (userRole === user_role.department_user) {
+    if (newsItem.created_by !== userId) {
+      throw new Error('ท่านสามารถลบได้เฉพาะข่าวสารของตัวเองเท่านั้น');
+    }
+  } else if (userRole !== user_role.admin) {
+    throw new Error('ท่านไม่มีสิทธิ์ลบข่าวสาร');
   }
 
   await prisma.news.update({

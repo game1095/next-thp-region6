@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   Search,
   FileText,
@@ -25,9 +26,13 @@ export default function OmniSearch({
   open: controlledOpen,
   onOpenChange,
 }: OmniSearchProps) {
+  const { data: session } = useSession();
   const [internalOpen, setInternalOpen] = useState(false);
   const [query, setQuery] = useState("");
   const router = useRouter();
+
+  const isAdmin = session?.user?.role === "admin";
+  const canAccessNews = session?.user?.role !== "local_po_user";
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setIsOpen = onOpenChange || setInternalOpen;
@@ -140,17 +145,19 @@ export default function OmniSearch({
                     />
                     <span>บันทึกข้อความและคำสั่ง (Documents)</span>
                   </Command.Item>
-                  <Command.Item
-                    onSelect={() => navigate("/news")}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <Megaphone
-                      size={16}
-                      strokeWidth={1.75}
-                      className="text-sky-600"
-                    />
-                    <span>ข่าวประชาสัมพันธ์ (News)</span>
-                  </Command.Item>
+                  {canAccessNews && (
+                    <Command.Item
+                      onSelect={() => navigate("/news")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Megaphone
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ข่าวประชาสัมพันธ์ (News)</span>
+                    </Command.Item>
+                  )}
                   <Command.Item
                     onSelect={() => navigate("/systems")}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -164,22 +171,24 @@ export default function OmniSearch({
                   </Command.Item>
                 </Command.Group>
 
-                <Command.Group
-                  heading="การตั้งค่าและดูแลระบบ"
-                  className="mt-2 px-2 py-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider"
-                >
-                  <Command.Item
-                    onSelect={() => navigate("/admin")}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                {isAdmin && (
+                  <Command.Group
+                    heading="การตั้งค่าและดูแลระบบ"
+                    className="mt-2 px-2 py-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider"
                   >
-                    <ShieldCheck
-                      size={16}
-                      strokeWidth={1.75}
-                      className="text-slate-500"
-                    />
-                    <span>จัดการระบบส่วนกลาง (Admin Panel)</span>
-                  </Command.Item>
-                </Command.Group>
+                    <Command.Item
+                      onSelect={() => navigate("/admin")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <ShieldCheck
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-slate-500"
+                      />
+                      <span>จัดการระบบส่วนกลาง (Admin Panel)</span>
+                    </Command.Item>
+                  </Command.Group>
+                )}
               </Command.List>
 
               <div className="flex items-center justify-between px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">

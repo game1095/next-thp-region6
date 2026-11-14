@@ -40,18 +40,19 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
 
   const session = await getServerSession(authOptions);
 
+  if (!session?.user?.id) {
+    return {
+      documents: [],
+      pagination: { page, limit, total: 0, totalPages: 0 },
+    };
+  }
+
   const where: Prisma.documentsWhereInput = {
     deleted_at: status === 'trash' ? { not: null } : null,
   };
 
   // RBAC & Department Isolation for Recycle Bin (Trash)
   if (status === 'trash') {
-    if (!session?.user) {
-      return {
-        documents: [],
-        pagination: { page, limit, total: 0, totalPages: 0 },
-      };
-    }
     // Local PO users cannot access soft-deleted documents
     if (session.user.role === user_role.local_po_user) {
       return {
@@ -62,25 +63,66 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     // Department users can only see their department's soft-deleted documents
     if (session.user.role === user_role.department_user) {
       where.department_id = session.user.department_id || -1;
+    } else if (session.user.role === user_role.admin) {
+      if (departmentId && departmentId > 0) {
+        where.department_id = departmentId;
+      } else if (departmentCode && departmentCode !== 'ALL') {
+        where.departments = { code: departmentCode };
+      }
+    }
+  } else {
+    // Active documents RBAC:
+    // Department user: can only see their own department's documents
+    if (session.user.role === user_role.department_user) {
+      const userDeptId = session.user.department_id || -1;
+      where.department_id = userDeptId;
+      if (departmentId && departmentId > 0 && departmentId !== userDeptId) {
+        where.department_id = -1;
+      } else if (departmentCode && departmentCode !== 'ALL') {
+        where.departments = { code: departmentCode };
+      }
+    }
+    // Local PO user: can only see documents delivered to self OR documents with no specific recipient
+    else if (session.user.role === user_role.local_po_user) {
+      const userPoId = session.user.local_po_id;
+      const poConditions: Prisma.documentsWhereInput[] = [
+        { document_acknowledgements: { none: {} } },
+      ];
+      if (userPoId) {
+        poConditions.push({
+          document_acknowledgements: {
+            some: { local_po_id: userPoId },
+          },
+        });
+      }
+
+      if (!where.AND) {
+        where.AND = [{ OR: poConditions }];
+      } else if (Array.isArray(where.AND)) {
+        where.AND.push({ OR: poConditions });
+      } else {
+        where.AND = [where.AND, { OR: poConditions }];
+      }
+
+      // Allow local_po_user to filter by department
+      if (departmentId && departmentId > 0) {
+        where.department_id = departmentId;
+      } else if (departmentCode && departmentCode !== 'ALL') {
+        where.departments = { code: departmentCode };
+      }
+    }
+    // Admin: can filter by any department or view all
+    else if (session.user.role === user_role.admin) {
+      if (departmentId && departmentId > 0) {
+        where.department_id = departmentId;
+      } else if (departmentCode && departmentCode !== 'ALL') {
+        where.departments = { code: departmentCode };
+      }
     }
   }
 
   if (onlyPublished) {
     where.is_published = true;
-  }
-
-  if (departmentId && departmentId > 0) {
-    if (status !== 'trash') {
-      where.department_id = departmentId;
-    } else if (session?.user?.role === user_role.admin) {
-      where.department_id = departmentId;
-    }
-  } else if (departmentCode && departmentCode !== 'ALL') {
-    if (status !== 'trash') {
-      where.departments = { code: departmentCode };
-    } else if (session?.user?.role === user_role.admin) {
-      where.departments = { code: departmentCode };
-    }
   }
 
   if (docTypeId !== undefined && !isNaN(docTypeId) && docTypeId > 0) {
@@ -171,7 +213,12 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
 }
 
 export async function getDocumentById(id: number) {
-  return prisma.documents.findFirst({
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return null;
+  }
+
+  const doc = await prisma.documents.findFirst({
     where: { id, deleted_at: null },
     include: {
       departments: true,
@@ -198,6 +245,38 @@ export async function getDocumentById(id: number) {
       },
     },
   });
+
+  if (!doc) return null;
+
+  // RBAC checks:
+  // 1. Admin can view all
+  if (session.user.role === user_role.admin) {
+    return doc;
+  }
+
+  // 2. Department User: only their own department
+  if (session.user.role === user_role.department_user) {
+    if (doc.department_id !== session.user.department_id) {
+      return null;
+    }
+    return doc;
+  }
+
+  // 3. Local PO User: only documents targeted to their local_po_id OR documents not specifying any recipient
+  if (session.user.role === user_role.local_po_user) {
+    const acks = doc.document_acknowledgements || [];
+    const isTargetedToSelf = acks.some(
+      (a) => a.local_po_id === session.user.local_po_id
+    );
+    const isNoRecipientSpecified = acks.length === 0;
+
+    if (!isTargetedToSelf && !isNoRecipientSpecified) {
+      return null;
+    }
+    return doc;
+  }
+
+  return doc;
 }
 
 export interface CreateDocumentInput {
@@ -220,6 +299,10 @@ export async function uploadDocumentFiles(formData: FormData) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนอัปโหลดไฟล์');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์อัปโหลดไฟล์เอกสาร');
   }
 
   // Get system configs for limits
@@ -292,17 +375,26 @@ export async function createDocument(input: CreateDocumentInput) {
   const userId = parseInt(session.user.id, 10);
   const userRole = session.user.role;
 
-  // Department Isolation check: if department_user, must belong to that department
-  if (userRole === user_role.department_user && session.user.department_id !== input.department_id) {
-    throw new Error('ท่านไม่มีสิทธิ์สร้างเอกสารในส่วนงานอื่น');
+  if (userRole === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์สร้างเอกสาร');
   }
+
+  // Department Isolation check: if department_user, must belong to that department
+  if (userRole === user_role.department_user) {
+    if (session.user.department_id !== input.department_id) {
+      throw new Error('ท่านไม่มีสิทธิ์สร้างเอกสารในส่วนงานอื่น');
+    }
+  }
+
+  const targetDeptId =
+    userRole === user_role.admin ? input.department_id : session.user.department_id!;
 
   const document = await prisma.documents.create({
     data: {
       doc_no: input.doc_no,
       title: input.title,
       doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
-      department_id: input.department_id,
+      department_id: targetDeptId,
       doc_type_id: input.doc_type_id,
       content: input.content,
       contact_phone: input.contact_phone,
@@ -388,6 +480,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
 
   if (!doc) {
     throw new Error('ไม่พบเอกสาร หรือเอกสารถูกลบไปแล้ว');
+  }
+
+  if (userRole === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์แก้ไขเอกสาร');
   }
 
   // RBAC check: Admin or same department user
@@ -502,6 +598,10 @@ export async function softDeleteDocument(id: number) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์ลบเอกสาร');
   }
 
   const userId = parseInt(session.user.id, 10);
@@ -722,4 +822,322 @@ export async function acknowledgeDocument(documentId: number) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   return { success: true };
+}
+
+// =========================================================================
+// Public Documents (Landing Page: Published & No Target Recipient Only)
+// =========================================================================
+
+export interface GetPublicDocumentsFilter {
+  keyword?: string;
+  departmentId?: number;
+  departmentCode?: string;
+  docTypeId?: number;
+  priority?: doc_priority;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: 'doc_date' | 'doc_no' | 'title' | 'priority';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface PublicDocumentItem {
+  id: number;
+  doc_no: string | null;
+  title: string;
+  doc_date: string | null;
+  department_id: number | null;
+  doc_type_id: number | null;
+  content: string | null;
+  contact_phone: string | null;
+  is_published: boolean | null;
+  priority: doc_priority | null;
+  is_pinned: boolean | null;
+  created_at: string | null;
+  updated_at: string | null;
+  departments: {
+    id: number;
+    code: string;
+    name: string;
+  } | null;
+  document_types: {
+    id: number;
+    name: string;
+  } | null;
+  document_files: {
+    id: number;
+    file_name: string;
+    file_url: string;
+    file_size_kb: number | null;
+  }[];
+  document_links: {
+    id: number;
+    link_title: string | null;
+    link_url: string;
+  }[];
+  users: {
+    id: number;
+    full_name: string;
+  } | null;
+}
+
+export interface PublicDocumentsQueryResult {
+  documents: PublicDocumentItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+/**
+ * Fetches public documents for the Landing Page.
+ * Strictly filters:
+ * 1. is_published: true
+ * 2. document_acknowledgements: { none: {} } (documents with NO destination/recipient specified)
+ * 3. deleted_at: null
+ */
+export async function getPublicDocuments(
+  filter: GetPublicDocumentsFilter = {}
+): Promise<PublicDocumentsQueryResult> {
+  const {
+    keyword,
+    departmentId,
+    departmentCode,
+    docTypeId,
+    priority,
+    startDate,
+    endDate,
+    page = 1,
+    limit = 10,
+    sortBy,
+    sortOrder = 'desc',
+  } = filter;
+
+  const where: Prisma.documentsWhereInput = {
+    deleted_at: null,
+    is_published: true,
+    document_acknowledgements: { none: {} },
+  };
+
+  if (departmentId && departmentId > 0) {
+    where.department_id = departmentId;
+  } else if (departmentCode && departmentCode !== 'ALL') {
+    where.departments = { code: departmentCode };
+  }
+
+  if (docTypeId && docTypeId > 0) {
+    where.doc_type_id = docTypeId;
+  }
+
+  if (priority && (priority as any) !== 'ALL') {
+    where.priority = priority;
+  }
+
+  if (keyword && keyword.trim() !== '') {
+    const q = keyword.trim();
+    where.OR = [
+      { doc_no: { contains: q, mode: 'insensitive' } },
+      { title: { contains: q, mode: 'insensitive' } },
+      { content: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
+  if ((startDate && startDate.trim()) || (endDate && endDate.trim())) {
+    where.doc_date = {};
+    if (startDate && startDate.trim()) {
+      const s = new Date(`${startDate.trim()}T00:00:00.000Z`);
+      if (!isNaN(s.getTime())) {
+        where.doc_date.gte = s;
+      }
+    }
+    if (endDate && endDate.trim()) {
+      const e = new Date(`${endDate.trim()}T23:59:59.999Z`);
+      if (!isNaN(e.getTime())) {
+        where.doc_date.lte = e;
+      }
+    }
+    if (Object.keys(where.doc_date).length === 0) {
+      delete where.doc_date;
+    }
+  }
+
+  const safePage = Math.max(1, page);
+  const safeLimit = Math.max(1, Math.min(100, limit));
+  const skip = (safePage - 1) * safeLimit;
+
+  // Ordering: Pinned always on top, then user sort or doc_date desc
+  const orderBy: Prisma.documentsOrderByWithRelationInput[] = [{ is_pinned: 'desc' }];
+  if (sortBy && ['doc_date', 'doc_no', 'title', 'priority'].includes(sortBy)) {
+    orderBy.push({ [sortBy]: sortOrder === 'asc' ? 'asc' : 'desc' });
+  } else {
+    orderBy.push({ doc_date: 'desc' });
+    orderBy.push({ id: 'desc' });
+  }
+
+  try {
+    const [total, rawDocuments] = await Promise.all([
+      prisma.documents.count({ where }),
+      prisma.documents.findMany({
+        where,
+        skip,
+        take: safeLimit,
+        orderBy,
+        include: {
+          departments: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+            },
+          },
+          document_types: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          document_files: {
+            select: {
+              id: true,
+              file_name: true,
+              file_url: true,
+              file_size_kb: true,
+            },
+          },
+          document_links: {
+            select: {
+              id: true,
+              link_title: true,
+              link_url: true,
+            },
+          },
+          users: {
+            select: {
+              id: true,
+              full_name: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const documents: PublicDocumentItem[] = rawDocuments.map((doc) => ({
+      ...doc,
+      doc_date: doc.doc_date ? doc.doc_date.toISOString() : null,
+      created_at: doc.created_at ? doc.created_at.toISOString() : null,
+      updated_at: doc.updated_at ? doc.updated_at.toISOString() : null,
+    }));
+
+    return {
+      documents,
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages: Math.ceil(total / safeLimit) || 1,
+      },
+    };
+  } catch (error) {
+    console.error('Error fetching public documents:', error);
+    return {
+      documents: [],
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total: 0,
+        totalPages: 0,
+      },
+    };
+  }
+}
+
+/**
+ * Filter options for the public Landing Page (active departments and document types).
+ */
+export async function getPublicDocumentFilterOptions() {
+  try {
+    const [departments, docTypes] = await Promise.all([
+      prisma.departments.findMany({
+        where: { is_active: true },
+        select: { id: true, code: true, name: true },
+        orderBy: { code: 'asc' },
+      }),
+      prisma.document_types.findMany({
+        where: { is_active: true },
+        select: { id: true, name: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    return { departments, docTypes };
+  } catch (error) {
+    console.error('Error fetching public document filter options:', error);
+    return { departments: [], docTypes: [] };
+  }
+}
+
+/**
+ * Fetches a single public document by ID.
+ */
+export async function getPublicDocumentById(id: number): Promise<PublicDocumentItem | null> {
+  try {
+    const doc = await prisma.documents.findFirst({
+      where: {
+        id,
+        deleted_at: null,
+        is_published: true,
+        document_acknowledgements: { none: {} },
+      },
+      include: {
+        departments: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+          },
+        },
+        document_types: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        document_files: {
+          select: {
+            id: true,
+            file_name: true,
+            file_url: true,
+            file_size_kb: true,
+          },
+        },
+        document_links: {
+          select: {
+            id: true,
+            link_title: true,
+            link_url: true,
+          },
+        },
+        users: {
+          select: {
+            id: true,
+            full_name: true,
+          },
+        },
+      },
+    });
+
+    if (!doc) return null;
+
+    return {
+      ...doc,
+      doc_date: doc.doc_date ? doc.doc_date.toISOString() : null,
+      created_at: doc.created_at ? doc.created_at.toISOString() : null,
+      updated_at: doc.updated_at ? doc.updated_at.toISOString() : null,
+    };
+  } catch (error) {
+    console.error('Error fetching public document by id:', error);
+    return null;
+  }
 }

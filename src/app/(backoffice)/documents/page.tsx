@@ -1,9 +1,11 @@
 import React from 'react';
 import { getServerSession } from 'next-auth';
+import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { getDocuments } from '@/actions/documents';
 import DocumentsClient from './DocumentsClient';
+import { user_role } from '@prisma/client';
 
 export const revalidate = 0;
 
@@ -12,12 +14,20 @@ export default async function DocumentsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user?.id) {
+    redirect('/login?callbackUrl=/documents');
+  }
+
   const resolvedParams = await searchParams;
   const page = typeof resolvedParams.page === 'string' ? parseInt(resolvedParams.page, 10) : 1;
   const keyword = typeof resolvedParams.q === 'string' ? resolvedParams.q : undefined;
   
   let departmentId: number | undefined = undefined;
   let departmentCode: string | undefined = undefined;
+
+  // Resolve department filter for all user roles
   if (typeof resolvedParams.dept === 'string' && resolvedParams.dept !== 'ALL') {
     const parsed = parseInt(resolvedParams.dept, 10);
     if (!isNaN(parsed)) {
@@ -54,8 +64,7 @@ export default async function DocumentsPage({
       ? resolvedParams.endDate.trim()
       : undefined;
 
-  const [session, docResult, departments, docTypes, localPos] = await Promise.all([
-    getServerSession(authOptions),
+  const [docResult, departments, docTypes, localPos] = await Promise.all([
     getDocuments({
       page: isNaN(page) || page < 1 ? 1 : page,
       limit: 15,
@@ -82,6 +91,11 @@ export default async function DocumentsPage({
     }),
   ]);
 
+  const currentDept =
+    typeof resolvedParams.dept === 'string'
+      ? resolvedParams.dept
+      : 'ALL';
+
   return (
     <DocumentsClient
       initialDocuments={docResult.documents as any}
@@ -91,9 +105,9 @@ export default async function DocumentsPage({
       total={docResult.pagination.total}
       totalPages={docResult.pagination.totalPages}
       currentPage={docResult.pagination.page}
-      currentUser={session?.user}
+      currentUser={session.user}
       currentQuery={keyword || ''}
-      currentDept={typeof resolvedParams.dept === 'string' ? resolvedParams.dept : 'ALL'}
+      currentDept={currentDept}
       currentDocType={typeof resolvedParams.docType === 'string' ? resolvedParams.docType : 'ALL'}
       currentPriority={typeof resolvedParams.priority === 'string' ? resolvedParams.priority : 'ALL'}
       currentStartDate={startDateParam || ''}
