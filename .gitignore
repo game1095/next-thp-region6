@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# uploads (prevent local user uploads from polluting git repository)
+/public/uploads/*
+!/public/uploads/**/.gitkeep

@@ -314,4 +314,37 @@ body {
   animation: border-beam linear infinite;
 }
 
+/* Hero Title Shimmer & Ambient Radiant Pulse */
+@keyframes title-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-title-shimmer {
+  background-size: 200% 200%;
+  animation: title-shimmer 5s ease-in-out infinite;
+}
+
+@keyframes pulse-subtle-glow {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulse-subtle-glow 4s ease-in-out infinite;
+}
+
 

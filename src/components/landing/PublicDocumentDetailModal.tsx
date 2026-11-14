@@ -35,19 +35,6 @@ interface PublicDocumentDetailModalProps {
   initialPdfUrl?: string | null;
 }
 
-/**
- * Public Document Detail Modal (Landing Page)
- * Replicates the exact 2-column workspace layout and functionality of DocumentDetailModal in /documents:
- * - Left Column:
- *   1. ข้อมูลสารบรรณและชั้นความเร็ว (เลขที่, ลงวันที่, ชั้นความเร็ว, ส่วนงาน, ประเภท, เบอร์โทร, ชื่อเรื่อง, ผู้ออกเอกสาร)
- *   2. รายละเอียดเนื้อหา / คำสั่ง หรือข้อความแจ้งเวียน (พร้อมตัวเลขนับจำนวนตัวอักษร)
- * - Right Column:
- *   2. ไฟล์แนบเอกสาร (PDF, Word, Excel, ZIP) พร้อมปุ่ม "ดู PDF" (เปิด In-App Viewer Sub-Modal) และ "โหลด"
- *   3. ลิงก์ที่เกี่ยวข้อง (Website / ระบบภายนอก)
- *   4. ขอบเขตการเผยแพร่คำสั่งการ (เผยแพร่ทั่วไป ไม่ได้ระบุปลายทางเฉพาะเจาะจง)
- * - In-App PDF Viewer Sub-Modal
- * - 100% Light Theme adhering to news.md (#ffffff, #f8fafc, #da291c accents, #222222 ink)
- */
 export default function PublicDocumentDetailModal({
   document: doc,
   isOpen,
@@ -55,7 +42,9 @@ export default function PublicDocumentDetailModal({
   initialPdfUrl = null,
 }: PublicDocumentDetailModalProps) {
   const [mounted, setMounted] = useState(false);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(initialPdfUrl);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(
+    initialPdfUrl,
+  );
   const [copiedDocNo, setCopiedDocNo] = useState(false);
 
   useEffect(() => {
@@ -115,31 +104,31 @@ export default function PublicDocumentDetailModal({
     <AnimatePresence>
       {isOpen && doc && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:p-6 font-sans">
-        {/* Modal Backdrop - Full Viewport & Above Navbar */}
-        <motion.div
-          variants={modalBackdropVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          className="fixed inset-0 bg-[#0f172a]/60 backdrop-blur-md"
-          onClick={() => {
-            if (pdfPreviewUrl) {
-              setPdfPreviewUrl(null);
-            } else {
-              onClose();
-            }
-          }}
-        />
+          {/* Modal Backdrop - Full Viewport & Above Navbar */}
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="fixed inset-0 bg-[#0f172a]/60 backdrop-blur-md"
+            onClick={() => {
+              if (pdfPreviewUrl) {
+                setPdfPreviewUrl(null);
+              } else {
+                onClose();
+              }
+            }}
+          />
 
-        {/* Modal Container: 2-Column Split Workspace (Matching DocumentDetailModal) */}
-        <motion.div
-          variants={modalDialogVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[92vh] max-h-[960px] bg-white rounded-2xl border border-[#e5e7eb] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.22)] flex flex-col z-10 overflow-hidden my-auto select-text"
-        >
+          {/* Modal Container: 2-Column Split Workspace (Matching DocumentDetailModal) */}
+          <motion.div
+            variants={modalDialogVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[92vh] max-h-[960px] bg-white rounded-2xl border border-[#e5e7eb] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.22)] flex flex-col z-10 overflow-hidden my-auto select-text"
+          >
             {/* Sticky Header */}
             <div className="px-6 py-4 border-b border-[#f1f5f9] flex items-center justify-between gap-3 bg-[#fbfbfc] shrink-0">
               <div className="flex items-center gap-3 min-w-0">
@@ -155,7 +144,8 @@ export default function PublicDocumentDetailModal({
                   </h2>
                   <p className="text-[12px] text-[#6a6a6a] truncate">
                     {doc.doc_no ? `${doc.doc_no} • ` : ""}
-                    ตรวจสอบข้อมูลสารบรรณ ไฟล์แนบ ลิงก์ และขอบเขตการเผยแพร่คำสั่งการ
+                    ตรวจสอบข้อมูลสารบรรณ ไฟล์แนบ ลิงก์
+                    และขอบเขตการเผยแพร่คำสั่งการ
                   </p>
                 </div>
               </div>
@@ -171,7 +161,9 @@ export default function PublicDocumentDetailModal({
                     {copiedDocNo ? (
                       <>
                         <Check size={14} className="text-emerald-600" />
-                        <span className="text-emerald-600 font-semibold">คัดลอกแล้ว</span>
+                        <span className="text-emerald-600 font-semibold">
+                          คัดลอกแล้ว
+                        </span>
                       </>
                     ) : (
                       <>
@@ -237,7 +229,10 @@ export default function PublicDocumentDetailModal({
                         ลงวันที่
                       </span>
                       <div className="flex items-center gap-1 text-xs font-semibold text-[#222222] truncate">
-                        <Calendar size={13} className="text-[#da291c] shrink-0" />
+                        <Calendar
+                          size={13}
+                          className="text-[#da291c] shrink-0"
+                        />
                         <span className="truncate">
                           {doc.doc_date ? formatThaiDate(doc.doc_date) : "-"}
                         </span>
@@ -344,7 +339,8 @@ export default function PublicDocumentDetailModal({
                     <div className="w-full h-full min-h-[220px] p-4 bg-[#fbfbfc] border border-[#e5e7eb] rounded-xl text-xs sm:text-sm text-[#3f3f3f] leading-relaxed overflow-y-auto whitespace-pre-wrap font-normal select-text">
                       {doc.content || (
                         <span className="text-[#929292] italic">
-                          ไม่มีรายละเอียดเนื้อหาเพิ่มเติม กรุณาตรวจสอบไฟล์แนบหรือลิงก์เอกสาร
+                          ไม่มีรายละเอียดเนื้อหาเพิ่มเติม
+                          กรุณาตรวจสอบไฟล์แนบหรือลิงก์เอกสาร
                         </span>
                       )}
                     </div>
@@ -422,7 +418,9 @@ export default function PublicDocumentDetailModal({
                               {isPdf && (
                                 <button
                                   type="button"
-                                  onClick={() => setPdfPreviewUrl(file.file_url)}
+                                  onClick={() =>
+                                    setPdfPreviewUrl(file.file_url)
+                                  }
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#da291c] text-xs font-semibold transition-colors cursor-pointer border border-[#fecaca]"
                                   title="เปิดดูตัวอย่าง PDF"
                                 >
@@ -512,43 +510,6 @@ export default function PublicDocumentDetailModal({
                     </div>
                   )}
                 </div>
-
-                {/* 3. ขอบเขตการเผยแพร่คำสั่งการ (Distribution Scope) */}
-                <div className="p-4 rounded-xl bg-white border border-[#e5e7eb] shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0 border border-[#a7f3d0]">
-                        <Globe size={16} strokeWidth={1.75} />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-[#222222] block">
-                          4. ขอบเขตการเผยแพร่คำสั่งการ
-                        </span>
-                        <span className="text-[10px] text-[#6a6a6a] block">
-                          สถานะปลายทางและกลุ่มเป้าหมาย
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0]">
-                      เผยแพร่ทั่วไป
-                    </span>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-[#fbfbfc] border border-[#e5e7eb] space-y-2">
-                    <div className="flex items-start gap-2.5">
-                      <Building2 size={16} className="text-[#da291c] shrink-0 mt-0.5" />
-                      <div className="space-y-1 text-xs text-[#475569] leading-relaxed">
-                        <p className="font-semibold text-[#222222]">
-                          เอกสารฉบับนี้เป็นบันทึกข้อความ / คำสั่งการเผยแพร่ทั่วไป
-                        </p>
-                        <p className="text-[#6a6a6a]">
-                          ไม่ได้ระบุที่ทำการไปรษณีย์ปลายทางเฉพาะเจาะจง
-                          (เปิดให้ทุกส่วนงาน ที่ทำการไปรษณีย์ และประชาชนสามารถเข้าถึงข้อมูลสารบรรณได้)
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -610,7 +571,11 @@ export default function PublicDocumentDetailModal({
                 >
                   <div className="px-5 py-3.5 bg-[#1e293b] text-white flex items-center justify-between border-b border-slate-700">
                     <span className="text-xs font-semibold flex items-center gap-2">
-                      <FileText size={16} strokeWidth={1.75} className="text-[#f87171]" />
+                      <FileText
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-[#f87171]"
+                      />
                       <span>ตัวอย่างเอกสาร PDF (In-App PDF Viewer)</span>
                     </span>
 
@@ -657,6 +622,6 @@ export default function PublicDocumentDetailModal({
         </div>
       )}
     </AnimatePresence>,
-    document.body
+    document.body,
   );
 }
