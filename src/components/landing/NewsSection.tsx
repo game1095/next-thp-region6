@@ -12,6 +12,8 @@ import {
   Layers,
   User,
   Sparkles,
+  LayoutGrid,
+  Table2,
 } from "lucide-react";
 import { stripHtml } from "@/lib/html-utils";
 import BlurFade from "./BlurFade";
@@ -19,6 +21,8 @@ import NewsDetailLightboxModal, {
   NewsItem,
   formatThaiDate,
 } from "./NewsDetailLightboxModal";
+import PublicNewsTable from "./PublicNewsTable";
+import { usePublicNews } from "@/hooks/usePublicNews";
 
 interface NewsSectionProps {
   initialNews: NewsItem[];
@@ -148,6 +152,8 @@ export function getDepartmentBadgeStyle(code?: string | null): {
  * - Detailed reading and photo gallery via NewsDetailLightboxModal
  */
 export default function NewsSection({ initialNews }: NewsSectionProps) {
+  const { data: liveNews = initialNews } = usePublicNews(100, initialNews);
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDeptId, setSelectedDeptId] = useState<number | null>(null);
   const [activeModalNews, setActiveModalNews] = useState<NewsItem | null>(null);
@@ -155,17 +161,17 @@ export default function NewsSection({ initialNews }: NewsSectionProps) {
   // Extract unique departments from live news items
   const liveDepartments = useMemo(() => {
     const deptMap = new Map<number, { id: number; code: string; name: string }>();
-    initialNews.forEach((item) => {
+    liveNews.forEach((item) => {
       if (item.departments) {
         deptMap.set(item.departments.id, item.departments);
       }
     });
     return Array.from(deptMap.values());
-  }, [initialNews]);
+  }, [liveNews]);
 
   // Filter items dynamically based on search term and department selection
   const displayItems = useMemo(() => {
-    return initialNews.filter((item) => {
+    return liveNews.filter((item) => {
       const matchDept =
         selectedDeptId === null || item.department_id === selectedDeptId;
       const cleanContent = stripHtml(item.content || "");
@@ -179,7 +185,7 @@ export default function NewsSection({ initialNews }: NewsSectionProps) {
           item.departments.code.toLowerCase().includes(searchTerm.toLowerCase()));
       return matchDept && matchSearch;
     });
-  }, [initialNews, selectedDeptId, searchTerm]);
+  }, [liveNews, selectedDeptId, searchTerm]);
 
   // The latest news item is always featured as the most prominent story
   const featuredItem = displayItems[0] || null;
@@ -190,16 +196,61 @@ export default function NewsSection({ initialNews }: NewsSectionProps) {
 
   return (
     <div
-      className="relative w-full space-y-8 select-text selection:bg-red-500/10 selection:text-red-600"
+      className="relative w-full space-y-6 select-text selection:bg-[#ff385c]/10 selection:text-[#ff385c]"
       style={{
         fontFamily:
           "'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
       {/* =======================================================================
-          1. CONTROLS: INSTANT SEARCH + DEPARTMENT FILTER BAR
+          0. VIEW MODE TOGGLE & QUICK OVERVIEW BAR
           ======================================================================= */}
-      <BlurFade delay={0.04} duration={0.4}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 bg-[#f7f7f7] border border-[#dddddd] rounded-xl self-start">
+          <button
+            type="button"
+            onClick={() => setViewMode("grid")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              viewMode === "grid"
+                ? "bg-white text-[#ff385c] shadow-2xs font-bold"
+                : "text-[#6a6a6a] hover:text-[#222222]"
+            }`}
+          >
+            <LayoutGrid size={13} />
+            <span>มุมมองการ์ด (Grid)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              viewMode === "table"
+                ? "bg-white text-[#ff385c] shadow-2xs font-bold"
+                : "text-[#6a6a6a] hover:text-[#222222]"
+            }`}
+          >
+            <Table2 size={13} />
+            <span>มุมมองตาราง (TanStack Table)</span>
+          </button>
+        </div>
+
+        <div className="text-xs text-[#6a6a6a] flex items-center gap-2">
+          <span className="font-mono text-[11px] bg-white border border-[#dddddd] px-2.5 py-0.5 rounded-full text-[#ff385c] font-bold">
+            TanStack Query Cached
+          </span>
+        </div>
+      </div>
+
+      {viewMode === "table" ? (
+        <PublicNewsTable
+          initialNews={liveNews}
+          onSelectNews={(item) => setActiveModalNews(item)}
+        />
+      ) : (
+        <>
+          {/* =======================================================================
+              1. CONTROLS: INSTANT SEARCH + DEPARTMENT FILTER BAR
+              ======================================================================= */}
+          <BlurFade delay={0.04} duration={0.4}>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* 1.1 Live Instant Search */}
           <div className="relative w-full md:w-80">
@@ -405,6 +456,8 @@ export default function NewsSection({ initialNews }: NewsSectionProps) {
             ))}
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* =======================================================================

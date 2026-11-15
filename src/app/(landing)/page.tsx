@@ -6,7 +6,11 @@ import {
   getPublicDocuments,
   getPublicDocumentFilterOptions,
 } from "@/actions/documents";
-import { getLandingStats } from "@/actions/landing";
+import {
+  getLandingStats,
+  getPublicPhoneDirectory,
+  type PhoneDirectoryItem,
+} from "@/actions/landing";
 import { getImageMetadata } from "@/lib/image-utils";
 
 export const metadata = {
@@ -46,15 +50,17 @@ export default async function HomePage() {
     totalNews: 0,
     totalLocalPos: 86,
   };
+  let phoneDirectory: PhoneDirectoryItem[] = [];
 
   try {
-    const [newsData, systemsData, docsData, optionsData, statsData] =
+    const [newsData, systemsData, docsData, optionsData, statsData, phoneData] =
       await Promise.all([
         getLatestNews(100),
         getSystemsAndManuals(),
         getPublicDocuments({ page: 1, limit: 10 }),
         getPublicDocumentFilterOptions(),
         getLandingStats(),
+        getPublicPhoneDirectory(),
       ]);
     liveNews = newsData || [];
     systemsCategories = systemsData || [];
@@ -73,6 +79,7 @@ export default async function HomePage() {
       totalNews: 0,
       totalLocalPos: 86,
     };
+    phoneDirectory = phoneData || [];
   } catch (err) {
     console.error("Error loading landing page data:", err);
   }
@@ -175,6 +182,7 @@ export default async function HomePage() {
       publicDocsResult={publicDocsResult}
       filterOptions={filterOptions}
       stats={finalStats}
+      initialPhoneDirectory={phoneDirectory}
     />
   );
 }

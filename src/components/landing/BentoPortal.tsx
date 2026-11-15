@@ -37,15 +37,22 @@ import {
   Monitor,
   Laptop,
   Truck,
+  Globe,
 } from "lucide-react";
 
 import PublicMemoTable from "./PublicMemoTable";
 import NewsSection from "./NewsSection";
 import SystemsSection from "./SystemsSection";
+import PublicPhoneTable from "./PublicPhoneTable";
+import { useLandingStats } from "@/hooks/useLandingStats";
+import { usePublicNews } from "@/hooks/usePublicNews";
+import { usePublicSystems } from "@/hooks/usePublicSystems";
+import { usePublicDocuments } from "@/hooks/usePublicDocuments";
+import { usePublicPhoneDirectory } from "@/hooks/usePublicPhoneDirectory";
 import type { PublicDocumentItem } from "@/actions/documents";
 import type { SystemCategoryItem } from "./SystemsSection";
 import type { NewsItem } from "./NewsDetailLightboxModal";
-import type { LandingStats } from "@/actions/landing";
+import type { LandingStats, PhoneDirectoryItem } from "@/actions/landing";
 
 // 9 Provinces Data in Region 6
 const REGION_6_PROVINCES = [
@@ -213,6 +220,7 @@ interface BentoPortalProps {
     docTypes: { id: number; name: string }[];
   };
   stats: LandingStats;
+  initialPhoneDirectory?: PhoneDirectoryItem[];
 }
 
 /**
@@ -347,22 +355,30 @@ function TiltCard3D({
 }
 
 export default function BentoPortal({
-  liveNews,
-  systemsCategories,
+  liveNews: initialNews,
+  systemsCategories: initialSystems,
   publicDocsResult,
   filterOptions,
-  stats,
+  stats: initialStats,
+  initialPhoneDirectory,
 }: BentoPortalProps) {
   const { data: session } = useSession();
+  const { data: stats = initialStats } = useLandingStats(initialStats);
+  const { data: liveNews = initialNews } = usePublicNews(100, initialNews);
+  const { data: systemsCategories = initialSystems } = usePublicSystems(initialSystems);
+  const { data: currentPublicDocs = publicDocsResult } = usePublicDocuments(
+    { page: 1, limit: 10 },
+    publicDocsResult
+  );
+  const { data: phoneDirectory = initialPhoneDirectory } = usePublicPhoneDirectory(initialPhoneDirectory);
+
   const [mounted, setMounted] = useState(false);
   const [drillDownOpen, setDrillDownOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<DrillDownTab>("memos");
   const [selectedDeptId, setSelectedDeptId] = useState<number | null>(null);
   const [memoSearchQuery, setMemoSearchQuery] = useState("");
-  const [phoneSearchText, setPhoneSearchText] = useState("");
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
-  const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -404,12 +420,6 @@ export default function BentoPortal({
     setDrillDownOpen(true);
   };
 
-  const handleCopyPhone = (num: string) => {
-    navigator.clipboard.writeText(num);
-    setCopiedPhone(num);
-    setTimeout(() => setCopiedPhone(null), 2000);
-  };
-
   // Top latest news items
   const topNews = useMemo(() => {
     return liveNews.slice(0, 4);
@@ -417,8 +427,8 @@ export default function BentoPortal({
 
   // Latest 5 public documents for the Memos card
   const latestDocs = useMemo(() => {
-    return (publicDocsResult?.documents || []).slice(0, 5);
-  }, [publicDocsResult?.documents]);
+    return (currentPublicDocs?.documents || []).slice(0, 5);
+  }, [currentPublicDocs?.documents]);
 
   // Real live systems & SOP manuals from database for the Systems & SOP card (Zero dummy data)
   const featuredSystemsList = useMemo(() => {
@@ -447,7 +457,7 @@ export default function BentoPortal({
       });
     });
 
-    return result.slice(0, 5);
+    return result.slice(0, 4);
   }, [systemsCategories]);
 
   const userName = session?.user?.name || session?.user?.username || "";
@@ -661,8 +671,16 @@ export default function BentoPortal({
                 style={{ transform: "translateZ(14px)" }}
               >
                 <div>
-                  {/* Top Integrated Staff Login / User Dropdown */}
-                  <div className="flex items-center justify-end mb-3">
+                  {/* Top Integrated Staff Login / User Dropdown with Official Hub Identity */}
+                  <div className="flex items-center justify-between mb-3">
+                    {/* Official Hub Focal Badge */}
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f4f3ef] border border-[#dddddd] text-[10.5px] font-bold text-[#222222] shadow-2xs">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="font-mono text-[#ff385c]">THP REGION 6</span>
+                      <span className="text-[#929292]">•</span>
+                      <span className="text-[#484848]">ศูนย์กลาง ปข.6</span>
+                    </div>
+
                     {/* Login or User Profile */}
                     {session?.user ? (
                       <div className="relative">
@@ -724,7 +742,7 @@ export default function BentoPortal({
                   </div>
 
                   {/* Spectacular Hero Welcome Section */}
-                  <div className="relative mb-5 my-1">
+                  <div className="relative mb-4 my-1">
                     {/* Grand Standout Title */}
                     <h1 className="relative font-black tracking-tight select-none">
                       <span className="block text-2xl sm:text-3xl lg:text-[36px] xl:text-[40px] font-black text-[#141414] tracking-tight leading-[1.12] drop-shadow-[0_2px_4px_rgba(0,0,0,0.06)]">
@@ -745,7 +763,7 @@ export default function BentoPortal({
                     </h1>
 
                     {/* Dynamic Aerodynamic Gradient Accent Bar */}
-                    <div className="w-24 h-1.5 rounded-full bg-gradient-to-r from-[#ff385c] via-[#ff758c] to-transparent my-3.5 shadow-[0_2px_8px_rgba(255,56,92,0.35)]" />
+                    <div className="w-24 h-1.5 rounded-full bg-gradient-to-r from-[#ff385c] via-[#ff758c] to-transparent my-3 shadow-[0_2px_8px_rgba(255,56,92,0.35)]" />
 
                     <p className="text-xs sm:text-[13px] text-[#555555] leading-relaxed font-normal max-w-[340px]">
                       ศูนย์กลางเครือข่ายบริการไปรษณีย์และระบบสารสนเทศภาคเหนือตอนล่าง
@@ -756,16 +774,16 @@ export default function BentoPortal({
 
                   {/* Highlights: Key Metrics (Refined 2-column stats) */}
                   <div className="grid grid-cols-2 gap-2.5 mb-3">
-                    <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#ffffff] to-[#f9f9f8] hover:to-white border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_4px_14px_rgba(255,56,92,0.08)] transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)] group/stat">
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-[#ffffff] to-[#f9f9f8] hover:to-white border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_4px_14px_rgba(255,56,92,0.08)] transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)] group/stat">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#6a6a6a] mb-1">
-                        <div className="w-5 h-5 rounded-md bg-rose-50 text-[#ff385c] flex items-center justify-center border border-rose-100 group-hover/stat:scale-105 transition-transform">
-                          <MapPin size={11} />
+                        <div className="w-6 h-6 rounded-lg bg-rose-50 text-[#ff385c] flex items-center justify-center border border-rose-100 group-hover/stat:scale-105 transition-transform shadow-2xs">
+                          <MapPin size={13} />
                         </div>
                         <span>พื้นที่บริการ</span>
                       </div>
                       <div className="flex items-baseline gap-1.5 pl-0.5">
                         <span className="text-2xl lg:text-[26px] font-black font-mono text-[#1a1a1a] tracking-tight">
-                          8
+                          9
                         </span>
                         <span className="text-xs text-[#6a6a6a] font-medium">
                           จังหวัด
@@ -773,22 +791,31 @@ export default function BentoPortal({
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#ffffff] to-[#f9f9f8] hover:to-white border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_4px_14px_rgba(255,56,92,0.08)] transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)] group/stat">
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-[#ffffff] to-[#f9f9f8] hover:to-white border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_4px_14px_rgba(255,56,92,0.08)] transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)] group/stat">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#6a6a6a] mb-1">
-                        <div className="w-5 h-5 rounded-md bg-rose-50 text-[#ff385c] flex items-center justify-center border border-rose-100 group-hover/stat:scale-105 transition-transform">
-                          <Building2 size={11} />
+                        <div className="w-6 h-6 rounded-lg bg-rose-50 text-[#ff385c] flex items-center justify-center border border-rose-100 group-hover/stat:scale-105 transition-transform shadow-2xs">
+                          <Building2 size={13} />
                         </div>
                         <span>ที่ทำการสังกัด</span>
                       </div>
                       <div className="flex items-baseline gap-1.5 pl-0.5">
                         <span className="text-2xl lg:text-[26px] font-black font-mono text-[#1a1a1a] tracking-tight">
-                          120
+                          {stats.totalLocalPos || 86}
                         </span>
                         <span className="text-xs text-[#6a6a6a] font-medium">
                           แห่ง
                         </span>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Network Online Status Pill */}
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#f7f7f7] border border-[#ebebeb] text-[10.5px] font-medium text-[#484848] mb-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="font-semibold text-[#222222]">สถานะเครือข่าย ปข.6:</span>
+                    </div>
+                    <span className="text-emerald-700 font-bold font-mono">ONLINE 100%</span>
                   </div>
                 </div>
 
@@ -826,10 +853,11 @@ export default function BentoPortal({
               >
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#ff385c] animate-ping" />
                     <Newspaper size={11} className="text-[#ff385c]" />
                     ข่าวประชาสัมพันธ์
                   </span>
-                  <span className="text-[11px] font-mono text-[#6a6a6a]">
+                  <span className="text-[10px] font-mono text-[#6a6a6a] bg-[#f4f3ef] px-2 py-0.5 rounded-md border border-[#dddddd]/60">
                     PR & ACTIVITIES
                   </span>
                 </div>
@@ -883,8 +911,8 @@ export default function BentoPortal({
 
                     {/* Floating Badge: ★ ข่าวล่าสุด */}
                     <div className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-md text-[10px] font-bold text-[#ff385c] shadow-xs border border-rose-100">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#ff385c] animate-pulse" />
-                      <span>ข่าวล่าสุด ปข.6</span>
+                      <Sparkles size={11} className="text-[#ff385c]" />
+                      <span>ข่าวเด่น ปข.6</span>
                     </div>
 
                     {/* Photo Count if any */}
@@ -1010,12 +1038,18 @@ export default function BentoPortal({
               <div>
                 {/* Top Status */}
                 <div
-                  className="flex items-center justify-between pb-3 mb-3 border-b border-[#ebebeb]"
+                  className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#ebebeb]"
                   style={{ transform: "translateZ(14px)" }}
                 >
-                  <span className="text-[11px] font-bold text-[#6a6a6a] uppercase tracking-wider">
-                    สารบรรณ ปข.6
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
+                      <FileText size={11} className="text-[#ff385c]" />
+                      สารบรรณ ปข.6
+                    </span>
+                    <span className="text-[10px] font-mono text-[#6a6a6a] bg-[#f4f3ef] px-2 py-0.5 rounded-md border border-[#dddddd]/60 hidden sm:inline">
+                      E-DOCUMENTS
+                    </span>
+                  </div>
                   <div className="flex items-center gap-1.5 text-xs font-mono">
                     <span
                       onClick={(e) => {
@@ -1039,18 +1073,33 @@ export default function BentoPortal({
                   </div>
                 </div>
 
-                {/* Big Stat Hero with 3D Emboss Depth */}
-                <div style={{ transform: "translateZ(20px)" }}>
-                  <h2 className="text-base font-bold text-[#222222] mb-1">
-                    บันทึกข้อความและคำสั่งการ
-                  </h2>
-                  <div className="flex items-baseline gap-2 mb-3">
-                    <span className="text-4xl lg:text-[52px] font-bold text-[#222222] leading-none tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.06)]">
-                      {stats.totalDocs}
-                    </span>
-                    <span className="text-xs text-[#6a6a6a] font-medium">
-                      ฉบับเผยแพร่ทั่วไป
-                    </span>
+                {/* Big Stat Hero Visual Focal Box */}
+                <div
+                  className="p-3.5 rounded-2xl bg-gradient-to-br from-[#ffffff] to-[#fff8f9] border border-[#ffd1da]/80 shadow-[0_2px_10px_rgba(255,56,92,0.06)] flex items-center justify-between mb-3 group/hero"
+                  style={{ transform: "translateZ(20px)" }}
+                >
+                  <div className="space-y-0.5">
+                    <h2 className="text-xs font-bold text-[#222222]">
+                      บันทึกข้อความและคำสั่งการ
+                    </h2>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-4xl lg:text-[44px] font-black font-mono text-[#222222] group-hover:text-[#ff385c] leading-none tracking-tight transition-colors">
+                        {stats.totalDocs}
+                      </span>
+                      <span className="text-xs text-[#6a6a6a] font-semibold">
+                        ฉบับเผยแพร่
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 pt-0.5 text-[10.5px] font-mono text-[#6a6a6a]">
+                      <span>คำสั่ง: <strong className="text-[#222222]">{stats.totalDirectives}</strong></span>
+                      <span>•</span>
+                      <span>ด่วนที่สุด: <strong className="text-[#ff385c]">{stats.totalUrgent}</strong></span>
+                    </div>
+                  </div>
+
+                  {/* Distinctive Official Document Seal Icon Badge */}
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#fff0f3] to-[#ffd1da] border border-[#ff385c]/30 text-[#ff385c] flex items-center justify-center shrink-0 shadow-xs group-hover/hero:scale-105 transition-transform">
+                    <FileText size={22} strokeWidth={2} />
                   </div>
                 </div>
 
@@ -1151,23 +1200,27 @@ export default function BentoPortal({
               <div>
                 {/* Header */}
                 <div
-                  className="flex items-center justify-between mb-1.5 pb-1.5 border-b border-[#ebebeb]"
+                  className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#ebebeb]"
                   style={{ transform: "translateZ(12px)" }}
                 >
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 border border-[#ffd1da] text-[10px] font-mono font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     <Code2 size={11} className="text-[#ff385c]" />
                     DEVELOPER & TECH STACK
                   </span>
-                  <span className="text-[10px] font-mono text-[#6a6a6a]">
+                  <span className="text-[10px] font-mono font-bold text-[#6a6a6a] bg-[#f4f3ef] px-1.5 py-0.5 rounded-md border border-[#dddddd]/70">
                     v1.0.0
                   </span>
                 </div>
 
                 {/* Developer Credits */}
-                <div className="mb-2" style={{ transform: "translateZ(14px)" }}>
+                <div className="mb-2 flex items-center justify-between" style={{ transform: "translateZ(14px)" }}>
                   <h3 className="font-bold text-xs text-[#222222] leading-tight">
                     Code & Craft by Megamind
                   </h3>
+                  <span className="text-[9.5px] font-mono text-[#ff385c] bg-[#fff0f3] px-2 py-0.5 rounded-full border border-[#ffd1da] font-semibold">
+                    10 Modules
+                  </span>
                 </div>
 
                 {/* 3D Tech Stack Chips adhering strictly to landing.md Airbnb Palette */}
@@ -1214,148 +1267,133 @@ export default function BentoPortal({
                 className="pointer-events-none absolute -right-12 -top-12 w-44 h-44 rounded-full bg-gradient-to-br from-[#ffd1da]/40 via-amber-100/20 to-transparent blur-2xl"
               />
 
-              <div>
-                {/* Header Row with CTA Link on Top Right (Same pattern as News card) */}
-                <div
-                  className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#ebebeb]/70"
-                  style={{ transform: "translateZ(12px)" }}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
-                      <BookOpenCheck size={11} className="text-[#ff385c]" />
-                      คู่มือการปฏิบัติงานและระบบงาน
-                    </span>
-                    <span className="text-[11px] font-mono text-[#6a6a6a]">
-                      SOP
-                    </span>
-                  </div>
-                  <span className="text-xs font-mono text-[#ff385c] font-bold group-hover:underline flex items-center gap-1">
-                    <span>เปิดคลังระบบงานและคู่มือ</span>
-                    <ArrowRight size={12} />
-                  </span>
-                </div>
-
-                <div
-                  className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 mb-1"
-                  style={{ transform: "translateZ(16px)" }}
-                >
-                  <h3 className="text-sm sm:text-base font-bold text-[#222222]">
-                    ระบบงานและคู่มือการปฏิบัติงาน
-                  </h3>
-                  <div className="flex items-center gap-2 text-xs text-[#6a6a6a]">
-                    <span>
-                      ระบบออนไลน์:{" "}
-                      <strong className="text-[#222222] font-mono">
-                        {stats.totalSystems ?? 0}
-                      </strong>{" "}
-                      ระบบ
-                    </span>
-                    <span>•</span>
-                    <span>
-                      คู่มือ PDF:{" "}
-                      <strong className="text-[#222222] font-mono">
-                        {stats.totalManuals ?? 0}
-                      </strong>{" "}
-                      ฉบับ
-                    </span>
-                  </div>
-                </div>
-
-                <p
-                  className="text-xs text-[#6a6a6a] leading-relaxed mb-1.5"
-                  style={{ transform: "translateZ(12px)" }}
-                >
-                  ศูนย์รวมลิงก์เข้าใช้งานระบบสารสนเทศภายใน
-                  และคู่มือมาตรฐานการปฏิบัติงาน (SOP) สังกัด ปข.6
-                </p>
-
-                {/* Real Live Systems & SOP Items from Database + Quick Access Slot (Zero Dummy Data) */}
-                {featuredSystemsList.length === 0 ? (
-                  <div className="py-4 my-2 text-center rounded-xl bg-[#f9f9f8] border border-[#ebebeb]">
-                    <p className="text-xs text-[#888888] font-medium">
-                      ยังไม่มีรายการระบบงานหรือคู่มือในระบบ
-                    </p>
-                    <p className="text-[10.5px] text-[#aaaaaa] mt-0.5">
-                      เข้าสู่ระบบเพื่อจัดการและเพิ่มรายการใหม่
-                    </p>
-                  </div>
-                ) : (
+              <div className="flex flex-col h-full justify-between">
+                <div>
+                  {/* Header Row with CTA Link on Top Right (Same pattern as News card) */}
                   <div
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 my-1.5"
+                    className="flex items-center justify-between mb-2.5 pb-2 border-b border-[#ebebeb]/70"
+                    style={{ transform: "translateZ(12px)" }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
+                        <BookOpenCheck size={11} className="text-[#ff385c]" />
+                        คลังระบบงาน & คู่มือปฏิบัติงาน
+                      </span>
+                      <span className="text-[10px] font-mono text-[#6a6a6a] bg-[#f4f3ef] px-2 py-0.5 rounded-md border border-[#dddddd]/60">
+                        SOP HUB
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono text-[#ff385c] font-bold group-hover:underline flex items-center gap-1">
+                      <span>เปิดคลังระบบงานและคู่มือ ({stats.totalSystems + stats.totalManuals})</span>
+                      <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+
+                  {/* Title and Dual Anchor Spotlight Pills */}
+                  <div
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3"
                     style={{ transform: "translateZ(16px)" }}
                   >
-                    {featuredSystemsList.map((item) => {
-                      const visual = getSystemItemVisual(item);
-                      const VisualIcon = visual.icon;
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-[#222222]">
+                        ระบบงานและคู่มือการปฏิบัติงาน
+                      </h3>
+                      <p className="text-[11px] text-[#6a6a6a] leading-tight mt-0.5">
+                        ศูนย์รวมลิงก์เข้าใช้งานระบบสารสนเทศ และคู่มือมาตรฐาน (SOP) สังกัด ปข.6
+                      </p>
+                    </div>
 
-                      return (
-                        <div
-                          key={item.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (item.linkUrl && item.linkUrl !== "#") {
-                              window.open(item.linkUrl, "_blank");
-                            } else if (
-                              item.manualUrl &&
-                              item.manualUrl !== "#"
-                            ) {
-                              window.open(item.manualUrl, "_blank");
-                            } else {
-                              openDrillDown("systems");
-                            }
-                          }}
-                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#f9f9f8] hover:bg-[#fff0f3] border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_2px_8px_rgba(255,56,92,0.08)] transition-all cursor-pointer group/sys"
-                          title={item.title}
-                        >
-                          <div
-                            className={`w-6 h-6 rounded-lg ${visual.bg} flex items-center justify-center shrink-0 border shadow-2xs group-hover/sys:scale-105 transition-transform`}
-                          >
-                            <VisualIcon size={12} />
-                          </div>
-
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold font-mono shrink-0 bg-white border border-[#dddddd]/70 text-[#ff385c] group-hover/sys:border-[#ffd1da]">
-                            {item.deptCode}
-                          </span>
-
-                          <span className="text-xs text-[#222222] group-hover/sys:text-[#ff385c] truncate flex-1 font-medium transition-colors">
-                            {item.title}
-                          </span>
-
-                          <span
-                            className={`text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded-md ${visual.tagColor} shrink-0 hidden sm:inline`}
-                          >
-                            {visual.tag}
-                          </span>
-
-                          <ArrowUpRight
-                            size={11}
-                            className="text-[#cccccc] group-hover/sys:text-[#ff385c] shrink-0 transform group-hover/sys:translate-x-0.5 group-hover/sys:-translate-y-0.5 transition-all"
-                          />
+                    {/* Dual Anchor Badges */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-800 text-[11px] font-bold shadow-2xs">
+                        <div className="w-4 h-4 rounded-md bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                          <Globe size={11} />
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                        <span>ระบบออนไลน์:</span>
+                        <span className="font-mono text-sky-900 bg-white px-1.5 py-0.2 rounded border border-sky-200">
+                          {stats.totalSystems ?? 0}
+                        </span>
+                      </div>
 
-              {/* Bottom Badges with 3D Depth */}
-              <div
-                className="pt-2 border-t border-[#ebebeb] flex items-center justify-between text-xs"
-                style={{ transform: "translateZ(18px)" }}
-              >
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7f7f7] group-hover:bg-[#fff0f3] text-[#3f3f3f] group-hover:text-[#ff385c] border border-[#dddddd] group-hover:border-[#ffd1da] text-xs font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all">
-                    <div className="w-4 h-4 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 group-hover:border-[#ffd1da]">
-                      <Monitor size={11} />
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200/80 text-[#ff385c] text-[11px] font-bold shadow-2xs">
+                        <div className="w-4 h-4 rounded-md bg-rose-100 text-[#ff385c] flex items-center justify-center shrink-0">
+                          <BookOpenCheck size={11} />
+                        </div>
+                        <span>คู่มือ PDF:</span>
+                        <span className="font-mono text-[#ff385c] bg-white px-1.5 py-0.2 rounded border border-rose-200">
+                          {stats.totalManuals ?? 0}
+                        </span>
+                      </div>
                     </div>
-                    <span>ระบบงานออนไลน์ ({stats.totalSystems ?? 0})</span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7f7f7] group-hover:bg-[#fff0f3] text-[#3f3f3f] group-hover:text-[#ff385c] border border-[#dddddd] group-hover:border-[#ffd1da] text-xs font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all">
-                    <div className="w-4 h-4 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100 group-hover:border-[#ffd1da]">
-                      <FileText size={11} />
+
+                  {/* Real Live Systems & SOP Items from Database */}
+                  {featuredSystemsList.length === 0 ? (
+                    <div className="py-6 my-2 text-center rounded-xl bg-[#f9f9f8] border border-[#ebebeb]">
+                      <p className="text-xs text-[#888888] font-medium">
+                        ยังไม่มีรายการระบบงานหรือคู่มือในระบบ
+                      </p>
+                      <p className="text-[10.5px] text-[#aaaaaa] mt-0.5">
+                        เข้าสู่ระบบเพื่อจัดการและเพิ่มรายการใหม่
+                      </p>
                     </div>
-                    <span>คู่มือ PDF ({stats.totalManuals ?? 0})</span>
-                  </div>
+                  ) : (
+                    <div
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-2 my-1"
+                      style={{ transform: "translateZ(16px)" }}
+                    >
+                      {featuredSystemsList.map((item) => {
+                        const visual = getSystemItemVisual(item);
+                        const VisualIcon = visual.icon;
+
+                        return (
+                          <div
+                            key={item.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (item.linkUrl && item.linkUrl !== "#") {
+                                window.open(item.linkUrl, "_blank");
+                              } else if (
+                                item.manualUrl &&
+                                item.manualUrl !== "#"
+                              ) {
+                                window.open(item.manualUrl, "_blank");
+                              } else {
+                                openDrillDown("systems");
+                              }
+                            }}
+                            className="flex items-center gap-2.5 px-3 py-2 sm:py-2.5 rounded-xl bg-[#f9f9f8] hover:bg-[#fff0f3] border border-[#ebebeb] hover:border-[#ffd1da] hover:shadow-[0_2px_8px_rgba(255,56,92,0.08)] transition-all cursor-pointer group/sys"
+                            title={item.title}
+                          >
+                            <div
+                              className={`w-6.5 h-6.5 rounded-lg ${visual.bg} flex items-center justify-center shrink-0 border shadow-2xs group-hover/sys:scale-105 transition-transform`}
+                            >
+                              <VisualIcon size={12} />
+                            </div>
+
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold font-mono shrink-0 bg-white border border-[#dddddd]/70 text-[#ff385c] group-hover/sys:border-[#ffd1da]">
+                              {item.deptCode}
+                            </span>
+
+                            <span className="text-xs text-[#222222] group-hover/sys:text-[#ff385c] truncate flex-1 font-medium transition-colors">
+                              {item.title}
+                            </span>
+
+                            <span
+                              className={`text-[9.5px] font-mono font-semibold px-2 py-0.5 rounded-md ${visual.tagColor} shrink-0 hidden sm:inline`}
+                            >
+                              {visual.tag}
+                            </span>
+
+                            <ArrowUpRight
+                              size={12}
+                              className="text-[#cccccc] group-hover/sys:text-[#ff385c] shrink-0 transform group-hover/sys:translate-x-0.5 group-hover/sys:-translate-y-0.5 transition-all"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1371,40 +1409,49 @@ export default function BentoPortal({
           >
             <div className="h-full bg-white rounded-[20px] border border-[#dddddd]/80 p-4 lg:p-5 shadow-[0_4px_12px_rgba(0,0,0,0.03),0_12px_24px_-4px_rgba(0,0,0,0.05),inset_0_1.5px_0_rgba(255,255,255,1),inset_0_-2px_0_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.05),0_20px_40px_-6px_rgba(0,0,0,0.08),0_10px_24px_-4px_rgba(255,56,92,0.15),inset_0_1.5px_0_rgba(255,255,255,1)] transition-shadow duration-300 flex flex-col justify-between">
               <div>
+                {/* Header */}
                 <div
-                  className="flex items-center justify-between mb-1.5"
+                  className="flex items-center justify-between mb-2.5 pb-2 border-b border-[#ebebeb]/70"
                   style={{ transform: "translateZ(12px)" }}
                 >
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
-                    <Phone size={10} className="text-[#ff385c]" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ffd1da]/45 text-[10px] font-bold text-[#ff385c] uppercase tracking-wider shadow-2xs">
+                    <Phone size={11} className="text-[#ff385c]" />
                     PHONE DIRECTORY
                   </span>
-                  <span className="text-[10px] font-mono text-[#6a6a6a]">
-                    86 หมายเลข
+                  <span className="text-[10px] font-mono text-[#6a6a6a] bg-[#f4f3ef] px-2 py-0.5 rounded-md border border-[#dddddd]/60">
+                    {stats.totalLocalPos || 86} หมายเลข
                   </span>
                 </div>
 
-                <h3
-                  className="font-bold text-xs sm:text-sm text-[#222222] mb-1"
-                  style={{ transform: "translateZ(14px)" }}
-                >
-                  หมายเลขโทรศัพท์ ปข.6
-                </h3>
+                {/* Title & Subtitle */}
+                <div className="mb-3" style={{ transform: "translateZ(14px)" }}>
+                  <h3 className="text-sm sm:text-base font-bold text-[#222222]">
+                    หมายเลขโทรศัพท์ ปข.6
+                  </h3>
+                  <p className="text-[11px] text-[#6a6a6a] leading-tight mt-0.5">
+                    สายตรงและเบอร์ติดต่อภายในส่วนงานหลัก
+                  </p>
+                </div>
 
-                {/* Key Numbers in Mono */}
+                {/* Key Numbers with Department Badges */}
                 <div
-                  className="space-y-1 my-1.5"
+                  className="space-y-1.5 my-2"
                   style={{ transform: "translateZ(14px)" }}
                 >
                   {KEY_INTERNAL_PHONES.map((phone, i) => (
                     <div
                       key={i}
-                      className="flex items-center justify-between text-[11px] py-0.5 border-b border-[#ebebeb]/60"
+                      className="flex items-center justify-between text-[11.5px] py-1.5 px-2.5 rounded-xl bg-[#f7f7f7] hover:bg-[#fff0f3] hover:border-[#ffd1da] transition-all border border-[#ebebeb] group/row"
                     >
-                      <span className="text-[#3f3f3f] truncate max-w-[120px]">
-                        {phone.label}
-                      </span>
-                      <span className="font-mono font-semibold text-[#222222]">
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="font-mono text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-white text-[#ff385c] border border-[#dddddd]/80 shadow-2xs shrink-0 group-hover/row:border-[#ffd1da]">
+                          {phone.code}
+                        </span>
+                        <span className="text-[#3f3f3f] font-medium truncate group-hover/row:text-[#222222]">
+                          {phone.label}
+                        </span>
+                      </div>
+                      <span className="font-mono font-bold text-[#222222] group-hover/row:text-[#ff385c] shrink-0 ml-1">
                         {phone.number}
                       </span>
                     </div>
@@ -1413,11 +1460,11 @@ export default function BentoPortal({
               </div>
 
               <div
-                className="pt-2 border-t border-[#ebebeb] flex items-center justify-between text-[11px] text-[#ff385c] font-bold group-hover:underline"
+                className="pt-2.5 border-t border-[#ebebeb] flex items-center justify-between text-xs text-[#ff385c] font-bold group-hover:underline"
                 style={{ transform: "translateZ(10px)" }}
               >
                 <span>เปิดสมุดโทรศัพท์ ปข.6 และ ปณ.</span>
-                <ArrowRight size={12} />
+                <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
               </div>
             </div>
           </TiltCard3D>
@@ -1578,9 +1625,9 @@ export default function BentoPortal({
 
                   <PublicMemoTable
                     key={`${selectedDeptId}-${memoSearchQuery}`}
-                    initialDocuments={publicDocsResult.documents}
-                    initialTotal={publicDocsResult.pagination.total}
-                    initialTotalPages={publicDocsResult.pagination.totalPages}
+                    initialDocuments={currentPublicDocs.documents}
+                    initialTotal={currentPublicDocs.pagination.total}
+                    initialTotalPages={currentPublicDocs.pagination.totalPages}
                     departments={filterOptions.departments}
                     docTypes={filterOptions.docTypes}
                     initialKeyword={memoSearchQuery}
@@ -1630,204 +1677,29 @@ export default function BentoPortal({
 
               {/* 4. Phone Directory Tab */}
               {activeTab === "phone" && (
-                <div className="space-y-6 max-w-5xl mx-auto">
-                  <div className="pb-4 border-b border-[#dddddd] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#dddddd]">
                     <div>
-                      <h3 className="text-xl font-bold text-[#222222]">
-                        สมุดโทรศัพท์ภายใน ปข.6 และที่ทำการไปรษณีย์
-                      </h3>
-                      <p className="text-xs text-[#6a6a6a] mt-0.5">
-                        ค้นหาหมายเลขติดต่อภายใน เบอร์ตรง
-                        และที่ทำการไปรษณีย์ในสังกัด
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-[#ffd1da]/50 border border-[#ffd1da] text-[#ff385c] flex items-center justify-center shrink-0">
+                          <PhoneCall size={18} strokeWidth={1.75} />
+                        </div>
+                        <h2 className="text-xl sm:text-2xl font-bold text-[#222222]">
+                          สมุดโทรศัพท์ภายใน ปข.6 และที่ทำการไปรษณีย์
+                        </h2>
+                      </div>
+                      <p className="text-xs sm:text-sm text-[#6a6a6a] mt-1">
+                        ค้นหาหมายเลขติดต่อภายใน เบอร์ตรง และเครือข่ายที่ทำการไปรษณีย์ 9 จังหวัดภาคเหนือตอนล่าง
                       </p>
                     </div>
-
-                    {/* Search box */}
-                    <div className="relative w-full sm:w-72">
-                      <Search
-                        size={15}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#929292]"
-                      />
-                      <input
-                        type="text"
-                        value={phoneSearchText}
-                        onChange={(e) => setPhoneSearchText(e.target.value)}
-                        placeholder="พิมพ์ชื่อส่วนงาน หรือ ปณ...."
-                        className="w-full pl-9 pr-3 py-2 bg-white border border-[#dddddd] rounded-full text-xs text-[#222222] focus:outline-none focus:ring-2 focus:ring-[#ff385c]/20 focus:border-[#ff385c]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Department Phones Grid */}
-                  <div className="space-y-4">
-                    <h4 className="text-sm font-bold text-[#222222] flex items-center gap-2">
-                      <Building2 size={16} className="text-[#ff385c]" />
-                      <span>
-                        หมายเลขโทรศัพท์ภายในสำนักงานไปรษณีย์เขต 6 (กลาง)
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono px-3 py-1 rounded-full bg-white border border-[#dddddd] text-[#ff385c] font-bold shadow-2xs">
+                        เครือข่าย {stats.totalLocalPos || 86} ที่ทำการ
                       </span>
-                    </h4>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {[
-                        {
-                          code: "รป.",
-                          name: "ฝ่ายปฏิบัติการ",
-                          ext: "101, 102",
-                          direct: "055-258-001",
-                        },
-                        {
-                          code: "ทข.",
-                          name: "ฝ่ายเทคโนโลยีสารสนเทศ",
-                          ext: "201, 202",
-                          direct: "055-258-002",
-                        },
-                        {
-                          code: "ตล.",
-                          name: "ฝ่ายตลาดและการขาย",
-                          ext: "301, 302",
-                          direct: "055-258-003",
-                        },
-                        {
-                          code: "อบ.",
-                          name: "ฝ่ายอำนวยการและบริการ",
-                          ext: "401, 402",
-                          direct: "055-258-004",
-                        },
-                        {
-                          code: "บค.",
-                          name: "ฝ่ายบริหารทรัพยากรบุคคล",
-                          ext: "501, 502",
-                          direct: "055-258-001",
-                        },
-                        {
-                          code: "ทพ.",
-                          name: "ฝ่ายทรัพย์สินและพัสดุ",
-                          ext: "601, 602",
-                          direct: "055-258-002",
-                        },
-                        {
-                          code: "กง.",
-                          name: "ฝ่ายการเงินและการบัญชี",
-                          ext: "701, 702",
-                          direct: "055-258-003",
-                        },
-                      ]
-                        .filter(
-                          (d) =>
-                            !phoneSearchText ||
-                            d.name.includes(phoneSearchText) ||
-                            d.code.includes(phoneSearchText),
-                        )
-                        .map((d, idx) => (
-                          <div
-                            key={idx}
-                            className="bg-white rounded-2xl border border-[#dddddd] p-4 shadow-2xs flex flex-col justify-between"
-                          >
-                            <div>
-                              <div className="flex items-center justify-between mb-2">
-                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-[#f4f3ef] text-[#222222]">
-                                  {d.code}
-                                </span>
-                                <span className="text-[11px] font-mono text-[#6a6a6a]">
-                                  เบอร์ต่อ {d.ext}
-                                </span>
-                              </div>
-                              <h5 className="font-bold text-sm text-[#222222]">
-                                {d.name}
-                              </h5>
-                              <p className="font-mono text-xs text-[#ff385c] mt-2 font-semibold">
-                                {d.direct}
-                              </p>
-                            </div>
-
-                            <div className="pt-3 mt-3 border-t border-[#ebebeb] flex items-center justify-between">
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPhone(d.direct)}
-                                className="inline-flex items-center gap-1 text-[11px] text-[#6a6a6a] hover:text-[#ff385c] cursor-pointer"
-                              >
-                                {copiedPhone === d.direct ? (
-                                  <>
-                                    <Check
-                                      size={12}
-                                      className="text-emerald-600"
-                                    />
-                                    <span className="text-emerald-600">
-                                      คัดลอกแล้ว
-                                    </span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy size={12} />
-                                    <span>คัดลอก</span>
-                                  </>
-                                )}
-                              </button>
-                              <a
-                                href={`tel:${d.direct.replace(/-/g, "")}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f4f3ef] hover:bg-[#ffd1da]/40 text-[#ff385c] text-[11px] font-bold"
-                              >
-                                <Phone size={11} />
-                                <span>โทรออก</span>
-                              </a>
-                            </div>
-                          </div>
-                        ))}
                     </div>
                   </div>
 
-                  {/* Regional Post Offices */}
-                  <div className="space-y-4 pt-4 border-t border-[#dddddd]">
-                    <h4 className="text-sm font-bold text-[#222222] flex items-center gap-2">
-                      <MapPin size={16} className="text-[#ff385c]" />
-                      <span>ที่ทำการไปรษณีย์หลักทั้ง 9 จังหวัดในสังกัด</span>
-                    </h4>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {REGION_6_PROVINCES.filter(
-                        (p) =>
-                          !phoneSearchText ||
-                          p.province.includes(phoneSearchText) ||
-                          p.po_name.includes(phoneSearchText) ||
-                          p.postcode.includes(phoneSearchText),
-                      ).map((p, idx) => (
-                        <div
-                          key={idx}
-                          className="bg-white rounded-2xl border border-[#dddddd] p-4 shadow-2xs flex flex-col justify-between"
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="font-bold text-xs text-[#ff385c]">
-                                {p.province}
-                              </span>
-                              <span className="font-mono text-xs text-[#6a6a6a]">
-                                {p.postcode}
-                              </span>
-                            </div>
-                            <h5 className="font-bold text-sm text-[#222222]">
-                              {p.po_name}
-                            </h5>
-                            <p className="font-mono text-xs text-[#3f3f3f] mt-2 font-semibold">
-                              {p.phone}
-                            </p>
-                          </div>
-
-                          <div className="pt-3 mt-3 border-t border-[#ebebeb] flex items-center justify-between">
-                            <span className="text-[11px] text-[#6a6a6a]">
-                              รวม {p.total_pos} แห่งในจังหวัด
-                            </span>
-                            <a
-                              href={`tel:${p.phone.replace(/-/g, "")}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ff385c] hover:bg-[#e00b41] text-white text-[11px] font-bold shadow-2xs"
-                            >
-                              <Phone size={11} />
-                              <span>โทรออก</span>
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <PublicPhoneTable initialData={phoneDirectory} />
                 </div>
               )}
             </div>

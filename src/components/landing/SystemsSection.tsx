@@ -24,9 +24,13 @@ import {
   Package,
   Building2,
   CheckCircle2,
+  LayoutGrid,
+  Table2,
 } from "lucide-react";
 import BlurFade from "./BlurFade";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import PublicSystemsTable from "./PublicSystemsTable";
+import { usePublicSystems } from "@/hooks/usePublicSystems";
 
 export interface SystemManualItem {
   id: number;
@@ -121,6 +125,8 @@ function getSystemIcon(title: string, deptCode?: string | null) {
  * - Zero Mock Data: Displays live system records from PostgreSQL
  */
 export default function SystemsSection({ initialCategories = [] }: SystemsSectionProps) {
+  const { data: liveCategories = initialCategories } = usePublicSystems(initialCategories);
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mounted, setMounted] = useState(false);
@@ -147,7 +153,7 @@ export default function SystemsSection({ initialCategories = [] }: SystemsSectio
 
   // Flatten systems into a single collection with parent category metadata
   const allSystems = useMemo(() => {
-    return initialCategories.flatMap((cat) =>
+    return liveCategories.flatMap((cat) =>
       cat.systems_manuals.map((sys) => ({
         ...sys,
         category_id: cat.id,
@@ -155,12 +161,12 @@ export default function SystemsSection({ initialCategories = [] }: SystemsSectio
         department: cat.departments,
       }))
     );
-  }, [initialCategories]);
+  }, [liveCategories]);
 
   // Categories that have at least one active system or manual
   const activeCategories = useMemo(() => {
-    return initialCategories.filter((cat) => cat.systems_manuals && cat.systems_manuals.length > 0);
-  }, [initialCategories]);
+    return liveCategories.filter((cat) => cat.systems_manuals && cat.systems_manuals.length > 0);
+  }, [liveCategories]);
 
   // Filtered systems according to tab selection and keyword search
   const filteredSystems = useMemo(() => {
@@ -203,8 +209,55 @@ export default function SystemsSection({ initialCategories = [] }: SystemsSectio
     >
       <div className="w-full max-w-[1800px] mx-auto">
         {/* =====================================================================
-            1. SECTION HEADER & FILTER/SEARCH ROW (news.md #3)
+            0. VIEW MODE TOGGLE & QUICK OVERVIEW BAR
             ===================================================================== */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div className="inline-flex items-center p-1 bg-[#f7f7f7] border border-[#dddddd] rounded-xl self-start">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-white text-[#ff385c] shadow-2xs font-bold"
+                  : "text-[#6a6a6a] hover:text-[#222222]"
+              }`}
+            >
+              <LayoutGrid size={13} />
+              <span>มุมมองการ์ด (Grid)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-white text-[#ff385c] shadow-2xs font-bold"
+                  : "text-[#6a6a6a] hover:text-[#222222]"
+              }`}
+            >
+              <Table2 size={13} />
+              <span>มุมมองตาราง (TanStack Table)</span>
+            </button>
+          </div>
+
+          <div className="text-xs text-[#6a6a6a] flex items-center gap-2">
+            <span className="font-mono text-[11px] bg-white border border-[#dddddd] px-2.5 py-0.5 rounded-full text-[#ff385c] font-bold">
+              TanStack Query Cached
+            </span>
+          </div>
+        </div>
+
+        {viewMode === "table" ? (
+          <PublicSystemsTable
+            initialCategories={liveCategories}
+            onOpenPdfModal={(url, title) =>
+              setPdfPreview({ isOpen: true, url, title })
+            }
+          />
+        ) : (
+          <>
+            {/* =====================================================================
+                1. SECTION HEADER & FILTER/SEARCH ROW (news.md #3)
+                ===================================================================== */}
         <BlurFade delay={0.04} duration={0.5}>
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
             {/* 1.1 Section Header (Left) */}
@@ -487,6 +540,8 @@ export default function SystemsSection({ initialCategories = [] }: SystemsSectio
             </Link>
           </div>
         </BlurFade>
+        </>
+        )}
       </div>
 
       {/* =====================================================================
