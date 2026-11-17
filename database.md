@@ -174,3 +174,13 @@ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 -- ดัชนีเพื่อเพิ่มความเร็วในการ Query ดึงภาพของแต่ละข่าว
 CREATE INDEX idx_news_images_news_id ON news_images(news_id);
 CREATE INDEX idx_news_images_is_cover ON news_images(news_id, is_cover);
+
+CREATE TABLE office_contacts (
+id INT AUTO_INCREMENT PRIMARY KEY,
+office_name VARCHAR(255) NOT NULL COMMENT 'ที่ทำการ',
+postal_code VARCHAR(10) NOT NULL COMMENT 'รหัสไปรษณีย์',
+position_name VARCHAR(255) NOT NULL COMMENT 'ตำแหน่ง',
+phone_number VARCHAR(50) NOT NULL COMMENT 'เบอร์โทร',
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
