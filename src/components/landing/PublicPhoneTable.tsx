@@ -21,9 +21,7 @@ import {
   ArrowUp,
   ArrowDown,
   X,
-  PhoneCall,
   Inbox,
-  Sparkles,
 } from "lucide-react";
 import { usePublicPhoneDirectory } from "@/hooks/usePublicPhoneDirectory";
 import type { PhoneDirectoryItem } from "@/actions/landing";
@@ -83,31 +81,45 @@ export default function PublicPhoneTable({
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchName = item.name.toLowerCase().includes(query);
+        const matchOffice = item.office_name ? item.office_name.toLowerCase().includes(query) : false;
+        const matchPosition = item.position_name ? item.position_name.toLowerCase().includes(query) : false;
         const matchCode = item.code.toLowerCase().includes(query);
         const matchProvince = item.province.toLowerCase().includes(query);
         const matchPhone = item.phone.toLowerCase().includes(query);
         const matchExt = item.ext ? item.ext.toLowerCase().includes(query) : false;
         const matchPostcode = item.postcode ? item.postcode.toLowerCase().includes(query) : false;
 
-        return matchName || matchCode || matchProvince || matchPhone || matchExt || matchPostcode;
+        return matchName || matchOffice || matchPosition || matchCode || matchProvince || matchPhone || matchExt || matchPostcode;
       }
 
       return true;
     });
   }, [directory, selectedCategory, selectedProvince, searchQuery]);
 
-  // Reset page when filters change
-  React.useEffect(() => {
+  // Reset Filter Handlers
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
     setCurrentPage(1);
-  }, [searchQuery, selectedCategory, selectedProvince]);
+  };
+
+  const handleCategoryChange = (val: "all" | "headquarters" | "local_po") => {
+    setSelectedCategory(val);
+    setCurrentPage(1);
+  };
+
+  const handleProvinceChange = (val: string) => {
+    setSelectedProvince(val);
+    setCurrentPage(1);
+  };
 
   // Paginated Data
   const totalItems = filteredData.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
   const paginatedData = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredData.slice(start, start + pageSize);
-  }, [filteredData, currentPage, pageSize]);
+  }, [filteredData, safePage, pageSize]);
 
   // TanStack Table Column Definitions
   const columns = useMemo<LegacyColumnDef<PhoneDirectoryItem>[]>(
@@ -214,14 +226,16 @@ export default function PublicPhoneTable({
         ),
         cell: ({ row }) => {
           const item = row.original;
+          const officeTitle = item.office_name || item.name;
+          const posTitle = item.position_name || (item.office_name ? undefined : item.notes);
           return (
             <div>
               <div className="text-xs font-bold text-[#222222] leading-snug">
-                {item.name}
+                {officeTitle}
               </div>
-              {item.notes && (
-                <div className="text-[11px] text-[#6a6a6a] mt-0.5">
-                  {item.notes}
+              {posTitle && (
+                <div className="text-[11px] text-[#6a6a6a] mt-0.5 font-medium">
+                  {posTitle}
                 </div>
               )}
             </div>
@@ -346,7 +360,7 @@ export default function PublicPhoneTable({
           <div className="inline-flex items-center p-1 bg-[#f7f7f7] border border-[#dddddd] rounded-xl shrink-0 self-start">
             <button
               type="button"
-              onClick={() => setSelectedCategory("all")}
+              onClick={() => handleCategoryChange("all")}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 selectedCategory === "all"
                   ? "bg-white text-[#222222] shadow-2xs"
@@ -357,7 +371,7 @@ export default function PublicPhoneTable({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedCategory("headquarters")}
+              onClick={() => handleCategoryChange("headquarters")}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 selectedCategory === "headquarters"
                   ? "bg-white text-[#ff385c] shadow-2xs font-bold"
@@ -369,7 +383,7 @@ export default function PublicPhoneTable({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedCategory("local_po")}
+              onClick={() => handleCategoryChange("local_po")}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 selectedCategory === "local_po"
                   ? "bg-white text-[#222222] shadow-2xs font-bold"
@@ -387,8 +401,8 @@ export default function PublicPhoneTable({
             <div className="relative w-full sm:w-44 shrink-0">
               <select
                 value={selectedProvince}
-                onChange={(e) => setSelectedProvince(e.target.value)}
-                className="w-full appearance-none pl-3 pr-8 py-2 bg-[#f7f7f7] hover:bg-[#f2f2f2] border border-[#dddddd] rounded-xl text-xs text-[#222222] font-semibold focus:outline-none focus:ring-2 focus:ring-[#ff385c]/20 focus:border-[#ff385c] cursor-pointer"
+                onChange={(e) => handleProvinceChange(e.target.value)}
+                className="w-full appearance-none pl-3 pr-8 py-2 bg-[#f7f7f7] hover:bg-[#f2f2f2] border border-[#dddddd] rounded-xl text-xs text-[#222222] font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#ff385c]/20 focus:border-[#ff385c] cursor-pointer"
               >
                 <option value="all">ทุกจังหวัด</option>
                 {REGION_6_PROVINCES.map((p) => (
@@ -411,14 +425,14 @@ export default function PublicPhoneTable({
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="ค้นหาส่วนงาน, ปณ., เบอร์โทร..."
-                className="w-full pl-9 pr-8 py-2 bg-white border border-[#dddddd] rounded-xl text-xs text-[#222222] placeholder:text-[#929292] focus:outline-none focus:ring-2 focus:ring-[#ff385c]/20 focus:border-[#ff385c]"
+                className="w-full pl-9 pr-8 py-2 bg-white border border-[#dddddd] rounded-xl text-xs text-[#222222] placeholder:text-[#929292] focus:outline-hidden focus:ring-2 focus:ring-[#ff385c]/20 focus:border-[#ff385c]"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => handleSearchChange("")}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#929292] hover:text-[#222222]"
                 >
                   <X size={13} />

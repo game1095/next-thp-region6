@@ -195,6 +195,16 @@ model users {
   local_pos                 local_pos?                  @relation(fields: [local_po_id], references: [id], onUpdate: NoAction)
 }
 
+model office_contacts {
+  id            Int       @id @default(autoincrement())
+  office_name   String    @db.VarChar(255)
+  postal_code   String    @db.VarChar(10)
+  position_name String    @db.VarChar(255)
+  phone_number  String    @db.VarChar(50)
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+  updated_at    DateTime? @default(now()) @db.Timestamp(6)
+}
+
 enum doc_priority {
   normal
   urgent

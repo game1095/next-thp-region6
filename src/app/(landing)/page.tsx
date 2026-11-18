@@ -49,6 +49,7 @@ export default async function HomePage() {
     totalManuals: 0,
     totalNews: 0,
     totalLocalPos: 86,
+    totalContacts: 0,
   };
   let phoneDirectory: PhoneDirectoryItem[] = [];
 
@@ -78,6 +79,7 @@ export default async function HomePage() {
       totalManuals: 0,
       totalNews: 0,
       totalLocalPos: 86,
+      totalContacts: 0,
     };
     phoneDirectory = phoneData || [];
   } catch (err) {
@@ -173,6 +175,7 @@ export default async function HomePage() {
       )
     ),
     departmentStats: finalDepartmentStats,
+    totalContacts: Math.max(stats.totalContacts || 0, phoneDirectory.length),
   };
 
   return (

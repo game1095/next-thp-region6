@@ -525,6 +525,24 @@ export default function BentoPortal({
   const { data: phoneDirectory = initialPhoneDirectory } =
     usePublicPhoneDirectory(initialPhoneDirectory);
 
+  const displayPhoneItems = useMemo(() => {
+    if (phoneDirectory && phoneDirectory.length > 0) {
+      return phoneDirectory.slice(0, 3).map((item) => {
+        const displayLabel =
+          item.office_name && item.position_name
+            ? `${item.office_name} (${item.position_name})`
+            : item.name;
+        const codeBadge = item.code || item.postcode || "ปข.6";
+        return {
+          code: codeBadge,
+          label: displayLabel,
+          number: item.phone,
+        };
+      });
+    }
+    return KEY_INTERNAL_PHONES;
+  }, [phoneDirectory]);
+
   const [mounted, setMounted] = useState(false);
   const [drillDownOpen, setDrillDownOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<DrillDownTab>("memos");
@@ -1519,7 +1537,7 @@ export default function BentoPortal({
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-slate-500 font-medium bg-slate-100 px-1.5 py-0.2 rounded">
-                      {stats.totalLocalPos || 86} หมายเลข
+                      {stats.totalContacts || phoneDirectory?.length || stats.totalLocalPos || 86} หมายเลข
                     </span>
                   </div>
 
@@ -1543,7 +1561,7 @@ export default function BentoPortal({
                   className="divide-y divide-slate-100 my-1 flex-1 flex flex-col justify-center min-h-0"
                   style={{ transform: "translateZ(14px)" }}
                 >
-                  {KEY_INTERNAL_PHONES.map((phone, i) => {
+                  {displayPhoneItems.map((phone, i) => {
                     const isCopied = copiedPhone === phone.number;
                     const [mainNum, ext] = phone.number.includes(" ต่อ ")
                       ? phone.number.split(" ต่อ ")
@@ -1940,7 +1958,7 @@ export default function BentoPortal({
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono px-3 py-1 rounded-full bg-white border border-[#dddddd] text-[#ff385c] font-bold shadow-2xs">
-                        เครือข่าย {stats.totalLocalPos || 86} ที่ทำการ
+                        {stats.totalContacts || phoneDirectory?.length || 0} หมายเลขติดต่อ
                       </span>
                     </div>
                   </div>

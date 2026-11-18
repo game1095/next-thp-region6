@@ -147,6 +147,43 @@ async function main() {
   });
 
   console.log('Users seeded.');
+
+  // 6. Office Contacts (สมุดโทรศัพท์ ปข.6 และที่ทำการ ปณ.)
+  const defaultOfficeContacts = [
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายบริหารงานทั่วไป (อบ.)', phone_number: '055-258-001 ต่อ 101' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายปฏิบัติการ (รป.)', phone_number: '055-258-001 ต่อ 201' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร (ทข.)', phone_number: '055-258-002 ต่อ 202' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายตลาดและการขาย (ตล.)', phone_number: '055-258-003 ต่อ 301' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายบริหารทรัพยากรบุคคล (บค.)', phone_number: '055-258-001 ต่อ 501' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายทรัพย์สินและพัสดุ (ทพ.)', phone_number: '055-258-002 ต่อ 601' },
+    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายการเงินและการบัญชี (กง.)', phone_number: '055-258-003 ต่อ 701' },
+    { office_name: 'ปณ.พิษณุโลก (สำนักงานใหญ่เขต 6)', postal_code: '65000', position_name: 'งานรับฝากและบริการลูกค้า', phone_number: '055-258-001' },
+    { office_name: 'ปณ.นครสวรรค์', postal_code: '60000', position_name: 'แผนกไปรษณีย์ด่วนพิเศษ (EMS)', phone_number: '056-221-001' },
+    { office_name: 'ปณ.แม่สอด', postal_code: '63110', position_name: 'หัวหน้าไปรษณีย์ / งานบริการ', phone_number: '055-531-100' },
+    { office_name: 'ปณ.ตาก', postal_code: '63000', position_name: 'งานรับฝากและส่งต่อ', phone_number: '055-511-001' },
+    { office_name: 'ปณ.กำแพงเพชร', postal_code: '62000', position_name: 'งานรับฝากและธุรการ', phone_number: '055-711-001' },
+    { office_name: 'ปณ.พิจิตร', postal_code: '66000', position_name: 'งานบริการลูกค้า', phone_number: '056-611-001' },
+    { office_name: 'ปณ.สุโขทัย', postal_code: '64000', position_name: 'งานรับฝากและบริการ', phone_number: '055-611-001' },
+    { office_name: 'ปณ.อุตรดิตถ์', postal_code: '53000', position_name: 'งานรับฝากและบริการ', phone_number: '055-411-001' },
+    { office_name: 'ปณ.เพชรบูรณ์', postal_code: '67000', position_name: 'งานรับฝากและส่งต่อ', phone_number: '056-711-001' },
+    { office_name: 'ปณ.อุทัยธานี', postal_code: '61000', position_name: 'งานบริการลูกค้า', phone_number: '056-511-001' },
+  ];
+
+  for (const c of defaultOfficeContacts) {
+    const existing = await prisma.office_contacts.findFirst({
+      where: {
+        office_name: c.office_name,
+        position_name: c.position_name,
+      },
+    });
+    if (!existing) {
+      await prisma.office_contacts.create({
+        data: c,
+      });
+    }
+  }
+  console.log('Office contacts seeded.');
+
   console.log('All initial seeding completed successfully!');
 }
 
