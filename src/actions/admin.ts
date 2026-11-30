@@ -9,6 +9,15 @@ import { revalidatePath } from 'next/cache';
 import { logAudit } from '@/lib/audit';
 import fs from 'fs/promises';
 import path from 'path';
+import {
+  STORAGE_CATEGORIES,
+  deleteStoredFileDirectly,
+  deleteUnreferencedStoredFiles,
+  getCategoryStorageDir,
+  getLegacyPublicDir,
+  isValidStoredFilename,
+  parseStoredFileUrl,
+} from '@/lib/storage';
 
 async function checkAdmin() {
   const session = await getServerSession(authOptions);
@@ -717,24 +726,34 @@ export async function hardDeleteNewsAdmin(id: number) {
 
   const newsItem = await prisma.news.findUnique({
     where: { id },
+    include: { news_images: true },
   });
 
-  if (newsItem?.cover_image_url) {
-    try {
-      const filePath = path.join(process.cwd(), 'public', newsItem.cover_image_url);
-      await fs.unlink(filePath).catch(() => {});
-    } catch {}
+  if (!newsItem) {
+    throw new Error('ไม่พบข้อมูลข่าวสารที่ต้องการลบ');
   }
 
+  const urlsToDelete = [
+    newsItem.cover_image_url,
+    ...newsItem.news_images.map((img) => img.image_url),
+  ];
+
+  // Delete DB record first (news_images cascades), then delete unreferenced files
   await prisma.news.delete({
     where: { id },
   });
+
+  const cleanupResult = await deleteUnreferencedStoredFiles(urlsToDelete);
 
   await logAudit({
     userId: adminId,
     action: 'HARD_DELETE_NEWS',
     tableName: 'news',
     recordId: id,
+    details: {
+      title: newsItem.title,
+      deleted_files_count: cleanupResult.deletedCount,
+    },
   });
 
   revalidatePath('/admin', 'layout');
@@ -745,46 +764,43 @@ export async function hardDeleteNewsAdmin(id: number) {
 export async function emptyTrashAdmin() {
   const adminId = await checkAdmin();
 
-  // 1. Get all soft-deleted documents
-  const deletedDocs = await prisma.documents.findMany({
-    where: { deleted_at: { not: null } },
-    include: { document_files: true },
-  });
+  // 1. Get all soft-deleted documents and news (including all gallery images)
+  const [deletedDocs, deletedNews] = await Promise.all([
+    prisma.documents.findMany({
+      where: { deleted_at: { not: null } },
+      include: { document_files: true },
+    }),
+    prisma.news.findMany({
+      where: { deleted_at: { not: null } },
+      include: { news_images: true },
+    }),
+  ]);
 
-  // 2. Unlink all document files from disk
+  const urlsToDelete: Array<string | null | undefined> = [];
   for (const doc of deletedDocs) {
     for (const f of doc.document_files) {
-      if (f.file_url) {
-        try {
-          const filePath = path.join(process.cwd(), 'public', f.file_url);
-          await fs.unlink(filePath).catch(() => {});
-        } catch {}
-      }
+      urlsToDelete.push(f.file_url);
     }
   }
-
-  // 3. Delete deleted documents
-  const docDeleteResult = await prisma.documents.deleteMany({
-    where: { deleted_at: { not: null } },
-  });
-
-  // 4. Get and delete all soft-deleted news
-  const deletedNews = await prisma.news.findMany({
-    where: { deleted_at: { not: null } },
-  });
-
   for (const n of deletedNews) {
-    if (n.cover_image_url) {
-      try {
-        const filePath = path.join(process.cwd(), 'public', n.cover_image_url);
-        await fs.unlink(filePath).catch(() => {});
-      } catch {}
+    urlsToDelete.push(n.cover_image_url);
+    for (const img of n.news_images) {
+      urlsToDelete.push(img.image_url);
     }
   }
 
-  const newsDeleteResult = await prisma.news.deleteMany({
-    where: { deleted_at: { not: null } },
-  });
+  // 2. Delete soft-deleted DB records first
+  const [docDeleteResult, newsDeleteResult] = await prisma.$transaction([
+    prisma.documents.deleteMany({
+      where: { deleted_at: { not: null } },
+    }),
+    prisma.news.deleteMany({
+      where: { deleted_at: { not: null } },
+    }),
+  ]);
+
+  // 3. Clean up all unreferenced physical files from private storage (and legacy public/uploads)
+  const cleanupResult = await deleteUnreferencedStoredFiles(urlsToDelete);
 
   await logAudit({
     userId: adminId,
@@ -793,6 +809,7 @@ export async function emptyTrashAdmin() {
     details: {
       deletedDocumentsCount: docDeleteResult.count,
       deletedNewsCount: newsDeleteResult.count,
+      deletedFilesCount: cleanupResult.deletedCount,
     },
   });
 
@@ -812,42 +829,73 @@ export async function emptyTrashAdmin() {
 export async function scanOrphanFilesAdmin() {
   await checkAdmin();
 
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'documents');
-  let diskFiles: string[] = [];
+  // Query all active and soft-deleted file URLs across all tables
+  const [dbDocFiles, dbNewsCovers, dbNewsImages, dbManuals] = await Promise.all([
+    prisma.document_files.findMany({ select: { file_url: true } }),
+    prisma.news.findMany({
+      where: { cover_image_url: { not: null } },
+      select: { cover_image_url: true },
+    }),
+    prisma.news_images.findMany({ select: { image_url: true } }),
+    prisma.systems_manuals.findMany({
+      where: { manual_file_url: { not: null } },
+      select: { manual_file_url: true },
+    }),
+  ]);
 
-  try {
-    diskFiles = await fs.readdir(uploadDir);
-  } catch (err) {
-    return { orphanFiles: [], totalSizeKb: 0 };
-  }
+  const referencedKeys = new Set<string>();
+  const addRef = (url: string | null | undefined) => {
+    const parsed = parseStoredFileUrl(url);
+    if (parsed) {
+      referencedKeys.add(`${parsed.category}:${parsed.filename.normalize('NFC')}`);
+    }
+  };
 
-  // Query all active and soft-deleted file urls in database
-  const dbFiles = await prisma.document_files.findMany({
-    select: { file_url: true },
-  });
-
-  const dbFilenames = new Set(
-    dbFiles.map((f) => path.basename(f.file_url))
-  );
+  for (const f of dbDocFiles) addRef(f.file_url);
+  for (const n of dbNewsCovers) addRef(n.cover_image_url);
+  for (const img of dbNewsImages) addRef(img.image_url);
+  for (const m of dbManuals) addRef(m.manual_file_url);
 
   const orphanFiles: { name: string; sizeKb: number; path: string }[] = [];
+  const seenKeys = new Set<string>();
   let totalSizeKb = 0;
 
-  for (const filename of diskFiles) {
-    if (!dbFilenames.has(filename)) {
+  for (const category of STORAGE_CATEGORIES) {
+    const dirsToScan = [
+      { dir: getCategoryStorageDir(category), prefix: `/api/files/${category}` },
+      { dir: getLegacyPublicDir(category), prefix: `/uploads/${category}` },
+    ];
+
+    for (const { dir, prefix } of dirsToScan) {
+      let diskFiles: string[] = [];
       try {
-        const filePath = path.join(uploadDir, filename);
-        const stats = await fs.stat(filePath);
-        if (stats.isFile()) {
-          const sizeKb = Math.round(stats.size / 1024);
-          totalSizeKb += sizeKb;
-          orphanFiles.push({
-            name: filename,
-            sizeKb,
-            path: `/uploads/documents/${filename}`,
-          });
-        }
-      } catch {}
+        diskFiles = await fs.readdir(dir);
+      } catch {
+        continue;
+      }
+
+      for (const filename of diskFiles) {
+        // Skip dotfiles like .gitkeep or hidden metadata files
+        if (!isValidStoredFilename(filename)) continue;
+
+        const key = `${category}:${filename.normalize('NFC')}`;
+        if (referencedKeys.has(key) || seenKeys.has(`${prefix}:${key}`)) continue;
+
+        try {
+          const filePath = path.join(dir, filename);
+          const stats = await fs.stat(filePath);
+          if (stats.isFile()) {
+            const sizeKb = Math.round(stats.size / 1024);
+            totalSizeKb += sizeKb;
+            seenKeys.add(`${prefix}:${key}`);
+            orphanFiles.push({
+              name: `${category}/${filename}`,
+              sizeKb,
+              path: `${prefix}/${filename}`,
+            });
+          }
+        } catch {}
+      }
     }
   }
 
@@ -861,16 +909,16 @@ export async function cleanOrphanFilesAdmin() {
   const adminId = await checkAdmin();
 
   const scan = await scanOrphanFilesAdmin();
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'documents');
   let cleanedCount = 0;
   let freedKb = 0;
 
   for (const f of scan.orphanFiles) {
     try {
-      const fullPath = path.join(uploadDir, f.name);
-      await fs.unlink(fullPath);
-      cleanedCount++;
-      freedKb += f.sizeKb;
+      const deleted = await deleteStoredFileDirectly(f.path);
+      if (deleted) {
+        cleanedCount++;
+        freedKb += f.sizeKb;
+      }
     } catch {}
   }
 

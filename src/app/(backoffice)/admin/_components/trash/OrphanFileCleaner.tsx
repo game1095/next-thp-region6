@@ -57,11 +57,11 @@ export default function OrphanFileCleaner({
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              ตรวจสอบไฟล์แนบใน{" "}
+              ตรวจสอบไฟล์แนบในพื้นที่จัดเก็บส่วนตัว{" "}
               <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                /public/uploads/documents
+                storage/ (documents, news, manuals)
               </code>{" "}
-              ที่ไม่มีเอกสารในฐานข้อมูลอ้างอิง เพื่อคืนพื้นที่จัดเก็บ
+              ที่ไม่มีข้อมูลในฐานข้อมูลอ้างอิง เพื่อคืนพื้นที่จัดเก็บ
             </p>
           </div>
         </div>

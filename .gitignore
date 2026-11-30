@@ -40,6 +40,17 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# uploads (prevent local user uploads from polluting git repository)
-/public/uploads/*
-!/public/uploads/**/.gitkeep
+# private uploads storage (prevent local user uploads from polluting git repository)
+/storage/*
+!/storage/documents/
+/storage/documents/*
+!/storage/documents/.gitkeep
+!/storage/news/
+/storage/news/*
+!/storage/news/.gitkeep
+!/storage/manuals/
+/storage/manuals/*
+!/storage/manuals/.gitkeep
+
+# legacy public uploads
+/public/uploads/

@@ -529,7 +529,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     setEditManualFileUrl(sys.manual_file_url || "");
     setEditSelectedFile(null);
     setEditManualMode(
-      sys.manual_file_url?.startsWith("/uploads/") ? "upload" : "url",
+      sys.manual_file_url?.startsWith("/api/files/") ||
+        sys.manual_file_url?.startsWith("/uploads/")
+        ? "upload"
+        : "url",
     );
     setEditModalOpen(true);
   };

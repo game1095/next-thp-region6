@@ -5,9 +5,16 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { doc_priority, user_role, Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import fs from 'fs/promises';
 import path from 'path';
 import { logAudit } from '@/lib/audit';
+import {
+  DANGEROUS_EXTENSIONS,
+  deleteStoredFileDirectly,
+  deleteUnreferencedStoredFiles,
+  parseStoredFileUrl,
+  saveStoredFile,
+  validateFileSignature,
+} from '@/lib/storage';
 
 export interface GetDocumentsFilter {
   keyword?: string;
@@ -314,53 +321,62 @@ export async function uploadDocumentFiles(formData: FormData) {
     configs.find((c) => c.config_key === 'allowed_file_types')?.config_value ||
     'pdf,doc,docx,xls,xlsx,zip,jpg,png';
 
-  const maxSizeBytes = parseInt(maxMbStr, 10) * 1024 * 1024;
+  const parsedMaxMb = parseInt(maxMbStr, 10);
+  const safeMaxMb = Number.isFinite(parsedMaxMb) && parsedMaxMb > 0 ? parsedMaxMb : 20;
+  const maxSizeBytes = safeMaxMb * 1024 * 1024;
   const allowedExtensions = allowedTypesStr
     .toLowerCase()
     .split(',')
-    .map((s) => s.trim().replace(/^\./, ''));
+    .map((s) => s.trim().replace(/^\./, ''))
+    .filter((ext) => ext.length > 0 && !DANGEROUS_EXTENSIONS.has(ext));
 
   const files = formData.getAll('files') as File[];
   if (!files || files.length === 0) {
     return { success: true, files: [] };
   }
 
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'documents');
-  await fs.mkdir(uploadDir, { recursive: true });
-
   const uploadedFiles: { file_name: string; file_url: string; file_size_kb: number }[] = [];
 
-  for (const file of files) {
-    if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
+  try {
+    for (const file of files) {
+      if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
 
-    if (file.size > maxSizeBytes) {
-      throw new Error(`ไฟล์ "${file.name}" มีขนาดเกิน ${maxMbStr} MB ตามที่ระบบกำหนด`);
+      if (file.size > maxSizeBytes) {
+        throw new Error(`ไฟล์ "${file.name}" มีขนาดเกิน ${safeMaxMb} MB ตามที่ระบบกำหนด`);
+      }
+
+      const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+      if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
+        throw new Error(
+          `ไฟล์ "${file.name}" นามสกุล .${ext || '(ไม่ระบุ)'} ไม่อยู่ในประเภทไฟล์ที่อนุญาต (${allowedExtensions.join(', ')})`
+        );
+      }
+
+      const buffer = Buffer.from(await file.arrayBuffer());
+      if (!validateFileSignature(buffer, ext)) {
+        throw new Error(
+          `ไฟล์ "${file.name}" มีเนื้อหาไม่ตรงกับนามสกุล .${ext} หรืออาจเป็นไฟล์ที่ไม่ปลอดภัย`
+        );
+      }
+
+      const saved = await saveStoredFile({
+        category: 'documents',
+        extension: ext,
+        buffer,
+      });
+
+      uploadedFiles.push({
+        file_name: path.basename(file.name).slice(0, 255),
+        file_url: saved.url,
+        file_size_kb: Math.round(file.size / 1024),
+      });
     }
-
-    const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
-    if (!allowedExtensions.includes(ext)) {
-      throw new Error(
-        `ไฟล์ "${file.name}" นามสกุล .${ext} ไม่อยู่ในประเภทไฟล์ที่อนุญาต (${allowedTypesStr})`
-      );
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const timestamp = Date.now();
-    const randomSuffix = Math.random().toString(36).substring(2, 7);
-    const sanitizedBase = path
-      .basename(file.name, path.extname(file.name))
-      .replace(/[^a-zA-Z0-9_\-ก-๙]/g, '_')
-      .slice(0, 50);
-    const uniqueFileName = `${timestamp}_${randomSuffix}_${sanitizedBase}.${ext}`;
-    const filePath = path.join(uploadDir, uniqueFileName);
-
-    await fs.writeFile(filePath, buffer);
-
-    uploadedFiles.push({
-      file_name: file.name,
-      file_url: `/uploads/documents/${uniqueFileName}`,
-      file_size_kb: Math.round(file.size / 1024),
-    });
+  } catch (err) {
+    // Clean up any files already written in this batch before rethrowing
+    await Promise.all(
+      uploadedFiles.map((f) => deleteStoredFileDirectly(f.file_url))
+    );
+    throw err;
   }
 
   return { success: true, files: uploadedFiles };
@@ -389,46 +405,63 @@ export async function createDocument(input: CreateDocumentInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : session.user.department_id!;
 
-  const document = await prisma.documents.create({
-    data: {
-      doc_no: input.doc_no,
-      title: input.title,
-      doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
-      department_id: targetDeptId,
-      doc_type_id: input.doc_type_id,
-      content: input.content,
-      contact_phone: input.contact_phone,
-      is_published: input.is_published ?? true,
-      priority: input.priority ?? doc_priority.normal,
-      is_pinned: input.is_pinned ?? false,
-      created_by: userId,
-      document_files: input.files?.length
-        ? {
-            create: input.files.map((f) => ({
-              file_name: f.file_name,
-              file_url: f.file_url,
-              file_size_kb: f.file_size_kb,
-            })),
-          }
-        : undefined,
-      document_links: input.links?.length
-        ? {
-            create: input.links.map((l) => ({
-              link_title: l.link_title,
-              link_url: l.link_url,
-            })),
-          }
-        : undefined,
-      document_acknowledgements: input.target_local_pos?.length
-        ? {
-            create: input.target_local_pos.map((poId) => ({
-              local_po_id: poId,
-              is_acknowledged: false,
-            })),
-          }
-        : undefined,
-    },
-  });
+  if (input.files?.length) {
+    for (const f of input.files) {
+      const parsed = parseStoredFileUrl(f.file_url);
+      if (!parsed || parsed.category !== 'documents') {
+        throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
+      }
+    }
+  }
+
+  let document;
+  try {
+    document = await prisma.documents.create({
+      data: {
+        doc_no: input.doc_no,
+        title: input.title,
+        doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
+        department_id: targetDeptId,
+        doc_type_id: input.doc_type_id,
+        content: input.content,
+        contact_phone: input.contact_phone,
+        is_published: input.is_published ?? true,
+        priority: input.priority ?? doc_priority.normal,
+        is_pinned: input.is_pinned ?? false,
+        created_by: userId,
+        document_files: input.files?.length
+          ? {
+              create: input.files.map((f) => ({
+                file_name: f.file_name,
+                file_url: f.file_url,
+                file_size_kb: f.file_size_kb,
+              })),
+            }
+          : undefined,
+        document_links: input.links?.length
+          ? {
+              create: input.links.map((l) => ({
+                link_title: l.link_title,
+                link_url: l.link_url,
+              })),
+            }
+          : undefined,
+        document_acknowledgements: input.target_local_pos?.length
+          ? {
+              create: input.target_local_pos.map((poId) => ({
+                local_po_id: poId,
+                is_acknowledged: false,
+              })),
+            }
+          : undefined,
+      },
+    });
+  } catch (err) {
+    if (input.files?.length) {
+      await deleteUnreferencedStoredFiles(input.files.map((f) => f.file_url));
+    }
+    throw err;
+  }
 
   // Audit Log
   await logAudit({
@@ -475,6 +508,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
     where: { id: input.id, deleted_at: null },
     include: {
       document_acknowledgements: true,
+      document_files: true,
     },
   });
 
@@ -515,8 +549,19 @@ export async function updateDocument(input: UpdateDocumentInput) {
     },
   });
 
-  // Handle files update
+  // Handle files update & delete removed physical files from storage
   if (input.files !== undefined) {
+    for (const f of input.files) {
+      const parsed = parseStoredFileUrl(f.file_url);
+      if (!parsed || parsed.category !== 'documents') {
+        throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
+      }
+    }
+
+    const previousFileUrls = doc.document_files.map((f) => f.file_url);
+    const nextFileUrls = new Set(input.files.map((f) => f.file_url));
+    const removedFileUrls = previousFileUrls.filter((url) => !nextFileUrls.has(url));
+
     await prisma.document_files.deleteMany({
       where: { document_id: input.id },
     });
@@ -529,6 +574,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
           file_size_kb: f.file_size_kb,
         })),
       });
+    }
+
+    if (removedFileUrls.length > 0) {
+      await deleteUnreferencedStoredFiles(removedFileUrls);
     }
   }
 
@@ -722,22 +771,15 @@ export async function hardDeleteDocument(id: number) {
     throw new Error('ท่านไม่มีสิทธิ์ลบเอกสารของส่วนงานอื่น');
   }
 
-  // Clean up physical files from disk if uploaded locally
-  for (const f of doc.document_files) {
-    if (f.file_url && f.file_url.startsWith('/uploads/')) {
-      try {
-        const fullPath = path.join(process.cwd(), 'public', f.file_url);
-        await fs.unlink(fullPath).catch(() => {});
-      } catch (err) {
-        // ignore disk cleanup error
-      }
-    }
-  }
+  const fileUrlsToDelete = doc.document_files.map((f) => f.file_url);
 
-  // Permanent Delete (Hard Delete from DB)
+  // Permanent Delete (Hard Delete from DB first so DB failure never orphans records)
   await prisma.documents.delete({
     where: { id },
   });
+
+  // Clean up unreferenced physical files from private storage (and legacy public/uploads)
+  const cleanupResult = await deleteUnreferencedStoredFiles(fileUrlsToDelete);
 
   // Audit Log
   await logAudit({
@@ -749,6 +791,7 @@ export async function hardDeleteDocument(id: number) {
       title: doc.title,
       doc_no: doc.doc_no,
       department: doc.departments?.code,
+      deleted_files_count: cleanupResult.deletedCount,
       permanently_deleted_at: new Date().toISOString(),
     },
   });

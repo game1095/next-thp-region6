@@ -1,0 +1,604 @@
+import crypto from 'crypto';
+import fs from 'fs/promises';
+import fsSync from 'fs';
+import path from 'path';
+import { prisma } from '@/lib/prisma';
+
+export const STORAGE_CATEGORIES = ['documents', 'news', 'manuals'] as const;
+export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
+
+export const DANGEROUS_EXTENSIONS = new Set([
+  'html',
+  'htm',
+  'xhtml',
+  'svg',
+  'svgz',
+  'js',
+  'mjs',
+  'cjs',
+  'ts',
+  'jsx',
+  'tsx',
+  'php',
+  'phtml',
+  'sh',
+  'bash',
+  'zsh',
+  'exe',
+  'bat',
+  'cmd',
+  'com',
+  'msi',
+  'dll',
+  'scr',
+  'vbs',
+  'ps1',
+  'jsp',
+  'asp',
+  'aspx',
+  'cgi',
+  'pl',
+  'py',
+  'rb',
+  'jar',
+  'war',
+]);
+
+export const INLINE_SAFE_MIME_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
+
+export const DOWNLOAD_MIME_TYPES: Record<string, string> = {
+  ...INLINE_SAFE_MIME_TYPES,
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip',
+  rar: 'application/vnd.rar',
+  '7z': 'application/x-7z-compressed',
+  txt: 'text/plain; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+};
+
+export interface ParsedStoredFile {
+  category: StorageCategory;
+  filename: string;
+  canonicalUrl: string;
+  legacyUrl: string;
+}
+
+export function isStorageCategory(value: string): value is StorageCategory {
+  return (STORAGE_CATEGORIES as readonly string[]).includes(value);
+}
+
+/**
+ * Private file storage root OUTSIDE `public/` so uploaded files are never
+ * exposed as unauthenticated static assets.
+ * Can be overridden with STORAGE_DIR environment variable.
+ */
+export function getStorageRoot(): string {
+  const configured = process.env.STORAGE_DIR?.trim();
+  if (configured) {
+    return path.resolve(/*turbopackIgnore: true*/ process.cwd(), configured);
+  }
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), 'storage');
+}
+
+export function getCategoryStorageDir(category: StorageCategory): string {
+  return path.join(/*turbopackIgnore: true*/ getStorageRoot(), category);
+}
+
+export function getLegacyPublicDir(category: StorageCategory): string {
+  return path.resolve(process.cwd(), 'public', 'uploads', category);
+}
+
+export function isPathInside(baseDir: string, targetPath: string): boolean {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(targetPath);
+  return (
+    resolvedTarget !== resolvedBase &&
+    resolvedTarget.startsWith(resolvedBase + path.sep)
+  );
+}
+
+export function isValidStoredFilename(filename: string): boolean {
+  if (!filename || filename.length > 255) return false;
+  // Block dotfiles (e.g. .gitkeep, .env, ..), path separators, null bytes, and traversal
+  if (filename.startsWith('.')) return false;
+  if (
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    filename.includes('\0') ||
+    filename.includes('..')
+  ) {
+    return false;
+  }
+  return path.basename(filename) === filename;
+}
+
+export function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function buildStoredFileUrl(category: StorageCategory, filename: string): string {
+  return `/api/files/${category}/${filename}`;
+}
+
+export function isManagedFileUrl(url: string | null | undefined): boolean {
+  return parseStoredFileUrl(url) !== null;
+}
+
+/**
+ * Parses either a new canonical URL (`/api/files/{category}/{filename}`)
+ * or a legacy URL (`/uploads/{category}/{filename}`).
+ */
+export function parseStoredFileUrl(
+  rawUrl: string | null | undefined
+): ParsedStoredFile | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('/')) return null;
+
+  const withoutQueryOrHash = trimmed.split(/[?#]/)[0];
+  const match = withoutQueryOrHash.match(
+    /^\/(?:api\/files|uploads)\/(documents|news|manuals)\/([^/]+)$/
+  );
+  if (!match) return null;
+
+  const category = match[1];
+  if (!isStorageCategory(category)) return null;
+
+  const decodedFilename = safeDecodeURIComponent(match[2]);
+  if (!isValidStoredFilename(decodedFilename)) return null;
+
+  return {
+    category,
+    filename: decodedFilename,
+    canonicalUrl: `/api/files/${category}/${decodedFilename}`,
+    legacyUrl: `/uploads/${category}/${decodedFilename}`,
+  };
+}
+
+/**
+ * Returns all candidate URL strings that might exist in DB rows for a stored file
+ * (handles both new `/api/files/...` and legacy `/uploads/...`, raw and percent-encoded).
+ */
+export function getCandidateDbUrls(
+  category: StorageCategory,
+  filename: string
+): string[] {
+  const candidates = new Set<string>();
+  const forms = new Set<string>([
+    filename,
+    filename.normalize('NFC'),
+    filename.normalize('NFD'),
+  ]);
+
+  for (const name of forms) {
+    candidates.add(`/api/files/${category}/${name}`);
+    candidates.add(`/uploads/${category}/${name}`);
+    const encoded = encodeURIComponent(name);
+    if (encoded !== name) {
+      candidates.add(`/api/files/${category}/${encoded}`);
+      candidates.add(`/uploads/${category}/${encoded}`);
+    }
+  }
+
+  return Array.from(candidates);
+}
+
+/**
+ * Resolves a confined absolute path inside private storage.
+ */
+export function resolveStoredFilePath(
+  category: StorageCategory,
+  filename: string
+): string {
+  const decoded = safeDecodeURIComponent(filename);
+  if (!isValidStoredFilename(decoded)) {
+    throw new Error('Invalid stored filename');
+  }
+  const dir = getCategoryStorageDir(category);
+  const target = path.resolve(dir, decoded);
+  if (!isPathInside(dir, target)) {
+    throw new Error('Path traversal detected');
+  }
+  return target;
+}
+
+/**
+ * Resolves a confined absolute path inside legacy `public/uploads/{category}`.
+ */
+export function resolveLegacyPublicFilePath(
+  category: StorageCategory,
+  filename: string
+): string {
+  const decoded = safeDecodeURIComponent(filename);
+  if (!isValidStoredFilename(decoded)) {
+    throw new Error('Invalid legacy filename');
+  }
+  const dir = getLegacyPublicDir(category);
+  const target = path.resolve(dir, decoded);
+  if (!isPathInside(dir, target)) {
+    throw new Error('Path traversal detected');
+  }
+  return target;
+}
+
+/**
+ * Finds an existing file path in private storage (handling NFC/NFD normalization
+ * for legacy Thai filenames).
+ */
+export async function findStoredFilePath(
+  category: StorageCategory,
+  filename: string
+): Promise<string | null> {
+  const directPath = resolveStoredFilePath(category, filename);
+  try {
+    const stat = await fs.stat(/*turbopackIgnore: true*/ directPath);
+    if (stat.isFile()) return directPath;
+  } catch {
+    // Try NFC/NFD normalization fallback
+  }
+
+  const normalizedTarget = safeDecodeURIComponent(filename).normalize('NFC');
+  const dir = getCategoryStorageDir(category);
+  try {
+    const entries = await fs.readdir(/*turbopackIgnore: true*/ dir);
+    const match = entries.find(
+      (entry) =>
+        isValidStoredFilename(entry) && entry.normalize('NFC') === normalizedTarget
+    );
+    if (match) {
+      const matchedPath = path.resolve(/*turbopackIgnore: true*/ dir, match);
+      if (isPathInside(dir, matchedPath)) {
+        const stat = await fs.stat(/*turbopackIgnore: true*/ matchedPath);
+        if (stat.isFile()) return matchedPath;
+      }
+    }
+  } catch {
+    // Directory may not exist yet
+  }
+
+  return null;
+}
+
+/**
+ * Synchronous lookup for server-side utilities like image dimension detection.
+ */
+export function findStoredFilePathSync(
+  category: StorageCategory,
+  filename: string
+): string | null {
+  try {
+    const directPath = resolveStoredFilePath(category, filename);
+    if (
+      fsSync.existsSync(/*turbopackIgnore: true*/ directPath) &&
+      fsSync.statSync(/*turbopackIgnore: true*/ directPath).isFile()
+    ) {
+      return directPath;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Validates file binary signature (magic bytes) to prevent spoofed file extensions.
+ */
+export function validateFileSignature(buffer: Buffer, ext: string): boolean {
+  const lower = ext.toLowerCase().replace(/^\./, '');
+  if (DANGEROUS_EXTENSIONS.has(lower)) return false;
+  if (!buffer || buffer.length === 0) return false;
+
+  switch (lower) {
+    case 'pdf':
+      return (
+        buffer.length >= 5 &&
+        buffer[0] === 0x25 && // %
+        buffer[1] === 0x50 && // P
+        buffer[2] === 0x44 && // D
+        buffer[3] === 0x46 && // F
+        buffer[4] === 0x2d // -
+      );
+    case 'png':
+      return (
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case 'jpg':
+    case 'jpeg':
+      return (
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff
+      );
+    case 'gif': {
+      if (buffer.length < 6) return false;
+      const header = buffer.subarray(0, 6).toString('ascii');
+      return header === 'GIF87a' || header === 'GIF89a';
+    }
+    case 'webp':
+      return (
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    case 'zip':
+    case 'docx':
+    case 'xlsx':
+    case 'pptx':
+      return (
+        buffer.length >= 4 &&
+        buffer[0] === 0x50 && // P
+        buffer[1] === 0x4b && // K
+        (buffer[2] === 0x03 || buffer[2] === 0x05 || buffer[2] === 0x07) &&
+        (buffer[3] === 0x04 || buffer[3] === 0x06 || buffer[3] === 0x08)
+      );
+    case 'doc':
+    case 'xls':
+    case 'ppt': {
+      // OLE2 Compound Binary Format, OOXML Zip, or RTF
+      const isOle2 =
+        buffer.length >= 8 &&
+        buffer[0] === 0xd0 &&
+        buffer[1] === 0xcf &&
+        buffer[2] === 0x11 &&
+        buffer[3] === 0xe0;
+      const isZip =
+        buffer.length >= 4 &&
+        buffer[0] === 0x50 &&
+        buffer[1] === 0x4b &&
+        buffer[2] === 0x03 &&
+        buffer[3] === 0x04;
+      const isRtf =
+        buffer.length >= 5 &&
+        buffer.subarray(0, 5).toString('ascii') === '{\\rtf';
+      return isOle2 || isZip || isRtf;
+    }
+    case 'rar':
+      return (
+        buffer.length >= 6 &&
+        buffer[0] === 0x52 &&
+        buffer[1] === 0x61 &&
+        buffer[2] === 0x72 &&
+        buffer[3] === 0x21 &&
+        buffer[4] === 0x1a &&
+        buffer[5] === 0x07
+      );
+    case '7z':
+      return (
+        buffer.length >= 6 &&
+        buffer[0] === 0x37 &&
+        buffer[1] === 0x7a &&
+        buffer[2] === 0xbc &&
+        buffer[3] === 0xaf &&
+        buffer[4] === 0x27 &&
+        buffer[5] === 0x1c
+      );
+    case 'txt':
+    case 'csv': {
+      const sample = buffer.subarray(0, Math.min(buffer.length, 512));
+      return !sample.includes(0x00);
+    }
+    default:
+      return true;
+  }
+}
+
+/**
+ * Saves an uploaded file into private storage using a cryptographically random
+ * ASCII filename (preventing enumeration, traversal, and Unicode path bugs).
+ */
+export async function saveStoredFile(options: {
+  category: StorageCategory;
+  extension: string;
+  buffer: Buffer;
+  prefix?: string;
+}): Promise<{ storedFileName: string; url: string }> {
+  const cleanExt = options.extension.toLowerCase().replace(/^\./, '');
+  if (!/^[a-z0-9]{1,10}$/.test(cleanExt) || DANGEROUS_EXTENSIONS.has(cleanExt)) {
+    throw new Error(`ไม่อนุญาตให้อัปโหลดไฟล์นามสกุล .${cleanExt}`);
+  }
+
+  const uploadDir = getCategoryStorageDir(options.category);
+  await fs.mkdir(uploadDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const randomId = crypto.randomBytes(12).toString('hex');
+  const safePrefix = options.prefix
+    ? options.prefix.replace(/[^a-zA-Z0-9_-]/g, '') + '_'
+    : '';
+  const storedFileName = `${safePrefix}${timestamp}_${randomId}.${cleanExt}`;
+
+  const filePath = resolveStoredFilePath(options.category, storedFileName);
+  await fs.writeFile(filePath, options.buffer, { mode: 0o640 });
+
+  return {
+    storedFileName,
+    url: buildStoredFileUrl(options.category, storedFileName),
+  };
+}
+
+/**
+ * Unlinks a file from a directory with NFC/NFD fallback for legacy Thai filenames.
+ */
+async function unlinkFileInDir(
+  dir: string,
+  filename: string
+): Promise<boolean> {
+  if (!isValidStoredFilename(filename)) return false;
+
+  const directPath = path.resolve(dir, filename);
+  if (!isPathInside(dir, directPath)) return false;
+
+  try {
+    await fs.unlink(directPath);
+    return true;
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code && code !== 'ENOENT') {
+      console.error(`[storage] Failed to unlink ${directPath}:`, err);
+      return false;
+    }
+  }
+
+  // Fallback for Unicode NFC/NFD mismatch on legacy filenames
+  try {
+    const entries = await fs.readdir(dir);
+    const targetNorm = filename.normalize('NFC');
+    const match = entries.find(
+      (entry) =>
+        isValidStoredFilename(entry) && entry.normalize('NFC') === targetNorm
+    );
+    if (match) {
+      const matchedPath = path.resolve(dir, match);
+      if (isPathInside(dir, matchedPath)) {
+        await fs.unlink(matchedPath);
+        return true;
+      }
+    }
+  } catch {
+    // Directory does not exist
+  }
+
+  return false;
+}
+
+/**
+ * Immediately deletes a stored file from private storage (and any legacy copy in public/uploads).
+ */
+export async function deleteStoredFileDirectly(
+  rawUrl: string | null | undefined
+): Promise<boolean> {
+  const parsed = parseStoredFileUrl(rawUrl);
+  if (!parsed) return false;
+
+  const deletedPrivate = await unlinkFileInDir(
+    getCategoryStorageDir(parsed.category),
+    parsed.filename
+  );
+  const deletedLegacy = await unlinkFileInDir(
+    getLegacyPublicDir(parsed.category),
+    parsed.filename
+  );
+
+  return deletedPrivate || deletedLegacy;
+}
+
+async function countDatabaseReferences(
+  category: StorageCategory,
+  filename: string
+): Promise<number> {
+  const candidates = getCandidateDbUrls(category, filename);
+
+  if (category === 'documents') {
+    return prisma.document_files.count({
+      where: { file_url: { in: candidates } },
+    });
+  }
+
+  if (category === 'news') {
+    const [coverCount, galleryCount] = await Promise.all([
+      prisma.news.count({
+        where: { cover_image_url: { in: candidates } },
+      }),
+      prisma.news_images.count({
+        where: { image_url: { in: candidates } },
+      }),
+    ]);
+    return coverCount + galleryCount;
+  }
+
+  return prisma.systems_manuals.count({
+    where: { manual_file_url: { in: candidates } },
+  });
+}
+
+/**
+ * Safely deletes physical files corresponding to the given URLs ONLY when no
+ * remaining database record still references them.
+ * Always call this AFTER the corresponding database deletion/update succeeds.
+ */
+export async function deleteUnreferencedStoredFiles(
+  urls: Array<string | null | undefined>
+): Promise<{ deletedCount: number; skippedCount: number }> {
+  const uniqueTargets = new Map<string, ParsedStoredFile>();
+
+  for (const url of urls) {
+    const parsed = parseStoredFileUrl(url);
+    if (!parsed) continue;
+    const key = `${parsed.category}:${parsed.filename.normalize('NFC')}`;
+    if (!uniqueTargets.has(key)) {
+      uniqueTargets.set(key, parsed);
+    }
+  }
+
+  let deletedCount = 0;
+  let skippedCount = 0;
+
+  for (const target of uniqueTargets.values()) {
+    try {
+      const refCount = await countDatabaseReferences(
+        target.category,
+        target.filename
+      );
+      if (refCount > 0) {
+        skippedCount++;
+        continue;
+      }
+
+      const deletedPrivate = await unlinkFileInDir(
+        getCategoryStorageDir(target.category),
+        target.filename
+      );
+      const deletedLegacy = await unlinkFileInDir(
+        getLegacyPublicDir(target.category),
+        target.filename
+      );
+
+      if (deletedPrivate || deletedLegacy) {
+        deletedCount++;
+      }
+    } catch (err) {
+      console.error(
+        `[storage] Error cleaning up file ${target.category}/${target.filename}:`,
+        err
+      );
+    }
+  }
+
+  return { deletedCount, skippedCount };
+}
+
+export function getMimeTypeForFilename(filename: string): string {
+  const ext = path.extname(filename).toLowerCase().replace(/^\./, '');
+  return DOWNLOAD_MIME_TYPES[ext] || 'application/octet-stream';
+}
+
+export function isInlineSafeExtension(filename: string): boolean {
+  const ext = path.extname(filename).toLowerCase().replace(/^\./, '');
+  return Object.prototype.hasOwnProperty.call(INLINE_SAFE_MIME_TYPES, ext);
+}

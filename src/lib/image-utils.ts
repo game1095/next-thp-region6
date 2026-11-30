@@ -1,5 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import {
+  findStoredFilePathSync,
+  isPathInside,
+  parseStoredFileUrl,
+} from '@/lib/storage';
 
 export interface ImageMetadata {
   width: number;
@@ -9,18 +14,34 @@ export interface ImageMetadata {
 }
 
 /**
- * Fast zero-dependency server-side reader for JPEG & PNG image dimensions
+ * Fast zero-dependency server-side reader for JPEG & PNG image dimensions.
+ * Resolves managed uploads from private storage (`storage/`) and static assets
+ * safely within `public/`.
  */
 export function getImageMetadata(relativeOrAbsUrl: string | null | undefined): ImageMetadata | null {
   if (!relativeOrAbsUrl) return null;
 
   try {
-    const cleanPath = relativeOrAbsUrl.split('?')[0].replace(/^\//, '');
-    const fullPath = path.join(process.cwd(), 'public', cleanPath);
+    let fullPath: string | null = null;
+    const parsedStored = parseStoredFileUrl(relativeOrAbsUrl);
 
-    if (!fs.existsSync(fullPath)) return null;
+    if (parsedStored) {
+      fullPath = findStoredFilePathSync(
+        parsedStored.category,
+        parsedStored.filename
+      );
+    } else {
+      const cleanPath = relativeOrAbsUrl.split(/[?#]/)[0].replace(/^\/+/, '');
+      const publicDir = path.resolve(process.cwd(), 'public');
+      const candidate = path.resolve(publicDir, cleanPath);
+      if (isPathInside(publicDir, candidate)) {
+        fullPath = candidate;
+      }
+    }
 
-    const buffer = fs.readFileSync(fullPath);
+    if (!fullPath || !fs.existsSync(/*turbopackIgnore: true*/ fullPath)) return null;
+
+    const buffer = fs.readFileSync(/*turbopackIgnore: true*/ fullPath);
 
     // PNG dimension detection (first 24 bytes)
     if (
@@ -66,7 +87,7 @@ export function getImageMetadata(relativeOrAbsUrl: string | null | undefined): I
         offset += 2 + length;
       }
     }
-  } catch (err) {
+  } catch {
     // Graceful fallback if file cannot be read
     return null;
   }

@@ -5,9 +5,15 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { user_role } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import fs from 'fs/promises';
 import path from 'path';
 import { logAudit } from '@/lib/audit';
+import {
+  deleteStoredFileDirectly,
+  deleteUnreferencedStoredFiles,
+  parseStoredFileUrl,
+  saveStoredFile,
+  validateFileSignature,
+} from '@/lib/storage';
 
 export async function getLatestNews(limit: number = 6) {
   return prisma.news.findMany({
@@ -90,41 +96,48 @@ export async function uploadNewsImages(formData: FormData) {
   const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
   const maxSizeBytes = 10 * 1024 * 1024; // 10 MB per image
 
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'news');
-  await fs.mkdir(uploadDir, { recursive: true });
-
   const uploadedFiles: { file_name: string; file_url: string; file_size_kb: number }[] = [];
 
-  for (const file of files) {
-    if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
+  try {
+    for (const file of files) {
+      if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
 
-    if (file.size > maxSizeBytes) {
-      throw new Error(`รูปภาพ "${file.name}" มีขนาดเกิน 10 MB ตามที่ระบบกำหนด`);
+      if (file.size > maxSizeBytes) {
+        throw new Error(`รูปภาพ "${file.name}" มีขนาดเกิน 10 MB ตามที่ระบบกำหนด`);
+      }
+
+      const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+      if (!ext || !allowedExtensions.includes(ext)) {
+        throw new Error(
+          `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ .jpg, .jpeg, .png, .webp, .gif)`
+        );
+      }
+
+      const buffer = Buffer.from(await file.arrayBuffer());
+      if (!validateFileSignature(buffer, ext)) {
+        throw new Error(
+          `ไฟล์ "${file.name}" มีเนื้อหาไม่ตรงกับประเภทรูปภาพ .${ext} หรืออาจไม่ปลอดภัย`
+        );
+      }
+
+      const saved = await saveStoredFile({
+        category: 'news',
+        extension: ext,
+        buffer,
+        prefix: 'news',
+      });
+
+      uploadedFiles.push({
+        file_name: path.basename(file.name).slice(0, 255),
+        file_url: saved.url,
+        file_size_kb: Math.round(file.size / 1024),
+      });
     }
-
-    const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
-    if (!allowedExtensions.includes(ext)) {
-      throw new Error(
-        `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ .jpg, .jpeg, .png, .webp, .gif)`
-      );
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const timestamp = Date.now();
-    const randomSuffix = Math.random().toString(36).substring(2, 7);
-    const sanitizedBase = path
-      .basename(file.name, path.extname(file.name))
-      .replace(/[^a-zA-Z0-9_\-ก-๙]/g, '_');
-    const safeFileName = `news_${timestamp}_${randomSuffix}_${sanitizedBase}.${ext}`;
-    const filePath = path.join(uploadDir, safeFileName);
-
-    await fs.writeFile(filePath, buffer);
-
-    uploadedFiles.push({
-      file_name: file.name,
-      file_url: `/uploads/news/${safeFileName}`,
-      file_size_kb: Math.round(file.size / 1024),
-    });
+  } catch (err) {
+    await Promise.all(
+      uploadedFiles.map((f) => deleteStoredFileDirectly(f.file_url))
+    );
+    throw err;
   }
 
   return { success: true, files: uploadedFiles };
@@ -173,35 +186,49 @@ export async function createNews(input: CreateNewsInput) {
   // Determine cover image URL for fast shortcut caching
   let coverUrl = input.cover_image_url || null;
   if (input.images && input.images.length > 0) {
+    for (const img of input.images) {
+      const parsed = parseStoredFileUrl(img.file_url);
+      if (!parsed || parsed.category !== 'news') {
+        throw new Error('พบ URL รูปภาพข่าวสารที่ไม่ถูกต้อง');
+      }
+    }
     const coverImg = input.images.find((img) => img.is_cover) || input.images[0];
     coverUrl = coverImg.file_url;
   }
 
-  const news = await prisma.news.create({
-    data: {
-      title: input.title,
-      content: input.content,
-      cover_image_url: coverUrl,
-      department_id: targetDeptId,
-      is_published: input.is_published ?? true,
-      created_by: userId,
-      news_images: input.images?.length
-        ? {
-            create: input.images.map((img, idx) => ({
-              image_url: img.file_url,
-              file_name: img.file_name,
-              file_size_kb: img.file_size_kb,
-              caption: img.caption || null,
-              display_order: typeof img.display_order === 'number' ? img.display_order : idx,
-              is_cover: img.is_cover || (idx === 0 && !input.images?.some((i) => i.is_cover)),
-            })),
-          }
-        : undefined,
-    },
-    include: {
-      news_images: true,
-    },
-  });
+  let news;
+  try {
+    news = await prisma.news.create({
+      data: {
+        title: input.title,
+        content: input.content,
+        cover_image_url: coverUrl,
+        department_id: targetDeptId,
+        is_published: input.is_published ?? true,
+        created_by: userId,
+        news_images: input.images?.length
+          ? {
+              create: input.images.map((img, idx) => ({
+                image_url: img.file_url,
+                file_name: img.file_name,
+                file_size_kb: img.file_size_kb,
+                caption: img.caption || null,
+                display_order: typeof img.display_order === 'number' ? img.display_order : idx,
+                is_cover: img.is_cover || (idx === 0 && !input.images?.some((i) => i.is_cover)),
+              })),
+            }
+          : undefined,
+      },
+      include: {
+        news_images: true,
+      },
+    });
+  } catch (err) {
+    if (input.images?.length) {
+      await deleteUnreferencedStoredFiles(input.images.map((img) => img.file_url));
+    }
+    throw err;
+  }
 
   await logAudit({
     userId,
@@ -267,12 +294,32 @@ export async function updateNews(input: UpdateNewsInput) {
     throw new Error('ท่านไม่สามารถย้ายข่าวสารไปยังส่วนงานอื่นได้');
   }
 
-  // Determine cover image URL
+  // Determine cover image URL & validate managed URLs
   let coverUrl = null;
   if (input.images && input.images.length > 0) {
+    for (const img of input.images) {
+      const parsed = parseStoredFileUrl(img.file_url);
+      if (!parsed || parsed.category !== 'news') {
+        throw new Error('พบ URL รูปภาพข่าวสารที่ไม่ถูกต้อง');
+      }
+    }
     const coverImg = input.images.find((img) => img.is_cover) || input.images[0];
     coverUrl = coverImg.file_url;
   }
+
+  const previousImageUrls = [
+    existingNews.cover_image_url,
+    ...existingNews.news_images.map((img) => img.image_url),
+  ].filter((url): url is string => Boolean(url));
+
+  const nextImageUrlSet = new Set<string>([
+    ...(coverUrl ? [coverUrl] : []),
+    ...(input.images || []).map((img) => img.file_url),
+  ]);
+
+  const removedImageUrls = previousImageUrls.filter(
+    (url) => !nextImageUrlSet.has(url)
+  );
 
   // Update in transaction
   await prisma.$transaction(async (tx) => {
@@ -308,6 +355,11 @@ export async function updateNews(input: UpdateNewsInput) {
       },
     });
   });
+
+  // Clean up removed image files from disk after transaction succeeds
+  if (removedImageUrls.length > 0) {
+    await deleteUnreferencedStoredFiles(removedImageUrls);
+  }
 
   await logAudit({
     userId,
