@@ -1,0 +1,140 @@
+import React from 'react';
+import { redirect } from 'next/navigation';
+import { prisma } from '@/lib/prisma';
+import {
+  getUsersAdmin,
+  getAuditLogsAdmin,
+  getAcknowledgementExportDataAdmin,
+} from '@/actions/admin';
+import AdminClient, { type AdminSection } from '../AdminClient';
+
+export const revalidate = 0;
+
+const SECTION_SLUG_MAP: Record<string, AdminSection> = {
+  users: 'users',
+  departments: 'depts',
+  trash: 'trash',
+  settings: 'customization',
+  logs: 'logs',
+  export: 'export',
+};
+
+export default async function AdminSectionPage({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
+  const { section: slug } = await params;
+  const activeSection = SECTION_SLUG_MAP[slug];
+
+  if (!activeSection) {
+    redirect('/admin/users');
+  }
+
+  if (activeSection === 'users') {
+    const [users, departments, localPos] = await Promise.all([
+      getUsersAdmin(),
+      prisma.departments.findMany({ orderBy: { code: 'asc' } }),
+      prisma.local_pos.findMany({ orderBy: { po_code: 'asc' } }),
+    ]);
+
+    return (
+      <AdminClient
+        section="users"
+        initialUsers={users as any}
+        departments={departments}
+        localPos={localPos}
+      />
+    );
+  }
+
+  if (activeSection === 'depts') {
+    const [departments, localPos] = await Promise.all([
+      prisma.departments.findMany({ orderBy: { code: 'asc' } }),
+      prisma.local_pos.findMany({ orderBy: { po_code: 'asc' } }),
+    ]);
+
+    return (
+      <AdminClient
+        section="depts"
+        departments={departments}
+        localPos={localPos}
+      />
+    );
+  }
+
+  if (activeSection === 'trash') {
+    const [deletedDocuments, deletedNews] = await Promise.all([
+      prisma.documents.findMany({
+        where: { deleted_at: { not: null } },
+        include: {
+          departments: true,
+          document_types: true,
+          users: { select: { full_name: true, username: true } },
+        },
+        orderBy: { deleted_at: 'desc' },
+        take: 50,
+      }),
+      prisma.news.findMany({
+        where: { deleted_at: { not: null } },
+        include: {
+          departments: true,
+          users: { select: { full_name: true, username: true } },
+        },
+        orderBy: { deleted_at: 'desc' },
+        take: 50,
+      }),
+    ]);
+
+    return (
+      <AdminClient
+        section="trash"
+        deletedDocuments={deletedDocuments as any}
+        deletedNews={deletedNews as any}
+      />
+    );
+  }
+
+  if (activeSection === 'customization') {
+    const [departments, docTypes, systemCategories] = await Promise.all([
+      prisma.departments.findMany({ orderBy: { code: 'asc' } }),
+      prisma.document_types.findMany({
+        include: { _count: { select: { documents: true } } },
+        orderBy: { id: 'asc' },
+      }),
+      prisma.system_categories.findMany({
+        include: {
+          departments: true,
+          _count: { select: { systems_manuals: true } },
+        },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+
+    return (
+      <AdminClient
+        section="customization"
+        departments={departments}
+        docTypes={docTypes}
+        systemCategories={systemCategories}
+      />
+    );
+  }
+
+  if (activeSection === 'logs') {
+    const auditLogs = await getAuditLogsAdmin(200);
+
+    return <AdminClient section="logs" auditLogs={auditLogs as any} />;
+  }
+
+  // activeSection === 'export'
+  const initialExportData = await getAcknowledgementExportDataAdmin();
+
+  return (
+    <AdminClient
+      section="export"
+      initialExportData={initialExportData as any}
+    />
+  );
+}
+

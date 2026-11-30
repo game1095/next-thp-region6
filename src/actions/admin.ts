@@ -93,7 +93,7 @@ export async function createUserAdmin(input: CreateUserInput) {
     details: { username: newUser.username, role: newUser.role },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -112,7 +112,7 @@ export async function toggleUserStatusAdmin(userId: number, isActive: boolean) {
     recordId: userId,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -170,7 +170,7 @@ export async function deleteUserAdmin(userId: number) {
     },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -189,7 +189,7 @@ export async function createDepartmentAdmin(code: string, name: string) {
     details: { code, name },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -213,7 +213,7 @@ export async function resetUserPasswordAdmin(userId: number, newPassword: string
     recordId: userId,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -264,7 +264,7 @@ export async function updateUserAdmin(
     details: data,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -284,7 +284,7 @@ export async function updateDepartmentAdmin(deptId: number, code: string, name: 
     details: { code, name },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -330,7 +330,7 @@ export async function deleteDepartmentAdmin(deptId: number) {
     details: { code: target.code, name: target.name },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -349,7 +349,33 @@ export async function createDocTypeAdmin(name: string) {
     details: { name },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
+  return { success: true };
+}
+
+export async function updateDocTypeAdmin(id: number, name: string) {
+  const adminId = await checkAdmin();
+
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('กรุณาระบุชื่อประเภทบันทึกข้อความ');
+  }
+
+  await prisma.document_types.update({
+    where: { id },
+    data: { name: trimmed },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_DOC_TYPE',
+    tableName: 'document_types',
+    recordId: id,
+    details: { name: trimmed },
+  });
+
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/documents');
   return { success: true };
 }
 
@@ -368,7 +394,70 @@ export async function createSystemCategoryAdmin(name: string, departmentId: numb
     details: { name, departmentId },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/systems');
+  return { success: true };
+}
+
+export async function updateSystemCategoryAdmin(
+  id: number,
+  name: string,
+  departmentId: number,
+) {
+  const adminId = await checkAdmin();
+
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('กรุณาระบุชื่อหมวดหมู่ระบบงาน');
+  }
+
+  await prisma.system_categories.update({
+    where: { id },
+    data: { name: trimmed, department_id: departmentId },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_SYSTEM_CATEGORY',
+    tableName: 'system_categories',
+    recordId: id,
+    details: { name: trimmed, departmentId },
+  });
+
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/systems');
+  return { success: true };
+}
+
+export async function deleteSystemCategoryAdmin(id: number) {
+  const adminId = await checkAdmin();
+
+  const category = await prisma.system_categories.findUnique({
+    where: { id },
+    include: { _count: { select: { systems_manuals: true } } },
+  });
+
+  if (!category) {
+    throw new Error('ไม่พบหมวดหมู่ระบบงานนี้ในระบบ');
+  }
+
+  if (category._count.systems_manuals > 0) {
+    throw new Error(
+      `ไม่สามารถลบหมวดหมู่ "${category.name}" ได้ เนื่องจากมีระบบงานหรือคู่มืออ้างอิงอยู่ ${category._count.systems_manuals} รายการ`,
+    );
+  }
+
+  await prisma.system_categories.delete({ where: { id } });
+
+  await logAudit({
+    userId: adminId,
+    action: 'DELETE_SYSTEM_CATEGORY',
+    tableName: 'system_categories',
+    recordId: id,
+    details: { name: category.name },
+  });
+
+  revalidatePath('/admin', 'layout');
   revalidatePath('/systems');
   return { success: true };
 }
@@ -389,7 +478,7 @@ export async function updateSystemConfigAdmin(key: string, value: string) {
     details: { key, value },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -438,7 +527,7 @@ export async function createLocalPoAdmin(input: CreateLocalPoInput) {
     details: { po_code: newPo.po_code, name: newPo.name, province: newPo.province },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true, id: newPo.id };
 }
 
@@ -473,7 +562,7 @@ export async function updateLocalPoAdmin(input: UpdateLocalPoInput) {
     details: { po_code: input.po_code, name: input.name, province: input.province },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -492,7 +581,7 @@ export async function toggleLocalPoStatusAdmin(id: number, isActive: boolean) {
     recordId: id,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -529,7 +618,7 @@ export async function deleteLocalPoAdmin(id: number) {
     details: { po_code: target.po_code, name: target.name },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -569,7 +658,7 @@ export async function toggleDocTypeStatusAdmin(id: number, isActive: boolean) {
     recordId: id,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -596,7 +685,7 @@ export async function deleteDocTypeAdmin(id: number) {
     recordId: id,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 
@@ -618,7 +707,7 @@ export async function restoreNewsAdmin(id: number) {
     recordId: id,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   revalidatePath('/news');
   return { success: true };
 }
@@ -648,7 +737,7 @@ export async function hardDeleteNewsAdmin(id: number) {
     recordId: id,
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   revalidatePath('/news');
   return { success: true };
 }
@@ -707,7 +796,7 @@ export async function emptyTrashAdmin() {
     },
   });
 
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   revalidatePath('/documents');
   revalidatePath('/news');
   return {

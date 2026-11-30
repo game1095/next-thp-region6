@@ -27,12 +27,21 @@ export default function ManagementHeader({
   const [searchOpen, setSearchOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
+  const isAdminRoute = pathname.startsWith("/admin");
+
   const getPageTitle = (path: string) => {
     if (path.startsWith("/dashboard")) return "แดชบอร์ดภาพรวม";
     if (path.startsWith("/documents/new")) return "ออกเลข/สร้างบันทึกข้อความ";
     if (path.startsWith("/documents")) return "บันทึกข้อความและคำสั่ง";
     if (path.startsWith("/news")) return "ข่าวประชาสัมพันธ์";
     if (path.startsWith("/systems")) return "ระบบงานและคู่มือ";
+    if (path.startsWith("/contacts")) return "จัดการหมายเลขโทรศัพท์";
+    if (path.startsWith("/admin/users")) return "ผู้ใช้งานและสิทธิ์";
+    if (path.startsWith("/admin/departments")) return "ส่วนงานและที่ทำการ ปข.6";
+    if (path.startsWith("/admin/trash")) return "ถังขยะและพื้นที่จัดเก็บ";
+    if (path.startsWith("/admin/settings")) return "ปรับแต่งและควบคุมระบบ";
+    if (path.startsWith("/admin/logs")) return "ประวัติการใช้งาน";
+    if (path.startsWith("/admin/export")) return "รายงานและส่งออก";
     if (path.startsWith("/admin")) return "ผู้ดูแลระบบ";
     return "ระบบบริหารจัดการ";
   };
@@ -52,7 +61,7 @@ export default function ManagementHeader({
 
           <div className="flex items-center gap-2 text-xs">
             <span className="text-slate-400 font-medium hidden sm:inline">
-              จัดการระบบ
+              {isAdminRoute ? "ระบบบริหารจัดการของผู้ดูแล" : "จัดการระบบ"}
             </span>
             <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">
               /

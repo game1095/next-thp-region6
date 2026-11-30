@@ -688,7 +688,7 @@ export async function restoreDocument(id: number) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   revalidatePath(`/documents/${id}`);
   return { success: true };
 }
@@ -756,7 +756,7 @@ export async function hardDeleteDocument(id: number) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
   return { success: true };
 }
 

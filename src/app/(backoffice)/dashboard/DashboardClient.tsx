@@ -1058,7 +1058,7 @@ export default function DashboardClient({
 
               <div className="space-y-1">
                 <Link
-                  href="/admin"
+                  href="/admin/users"
                   className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3">
@@ -1082,7 +1082,7 @@ export default function DashboardClient({
                 </Link>
 
                 <Link
-                  href="/admin"
+                  href="/admin/departments"
                   className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3">
@@ -1240,7 +1240,7 @@ export default function DashboardClient({
                   <span>กิจกรรมล่าสุดในระบบ</span>
                 </span>
                 <Link
-                  href="/admin"
+                  href="/admin/logs"
                   className="text-[11px] text-sky-600 hover:underline font-medium"
                 >
                   ดูทั้งหมด

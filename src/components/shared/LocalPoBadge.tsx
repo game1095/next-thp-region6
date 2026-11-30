@@ -30,7 +30,7 @@ export default function LocalPoBadge({
       <span className="font-semibold tracking-tight">{name}</span>
       {showProvince && province && (
         <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-normal">
-          (จ.{province})
+          ({province.trim() === 'ส่วนกลาง' ? 'ส่วนกลาง' : `จ.${province}`})
         </span>
       )}
     </span>

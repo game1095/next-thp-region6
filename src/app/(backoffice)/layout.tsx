@@ -34,12 +34,24 @@ export default async function BackofficeLayout({
     (broadcastConfigs.find((c) => c.config_key === 'broadcast_type')?.config_value as any) ||
     'info';
 
+  let trashCount = 0;
+  if (session.user.role === 'admin') {
+    const [deletedDocsCount, deletedNewsCount] = await Promise.all([
+      prisma.documents.count({ where: { deleted_at: { not: null } } }),
+      prisma.news.count({ where: { deleted_at: { not: null } } }),
+    ]);
+    trashCount = deletedDocsCount + deletedNewsCount;
+  }
+
   return (
     <ManagementLayout
       broadcast={{
         enabled: broadcastEnabled,
         message: broadcastMessage,
         type: broadcastType,
+      }}
+      adminBadges={{
+        trashCount,
       }}
     >
       {children}

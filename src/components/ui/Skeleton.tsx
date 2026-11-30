@@ -452,28 +452,38 @@ export function SystemsPageSkeleton() {
 }
 
 /**
- * Full Page Skeleton for /admin route
+ * Full Page Skeleton for /admin/[section] routes
  */
 export function AdminPageSkeleton() {
   return (
     <div className="space-y-6">
-      {/* Header Skeleton */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <Skeleton className="w-8 h-8 rounded-lg" />
-            <Skeleton className="w-48 h-7 rounded-md" />
+      {/* Section Header & Contextual KPIs Skeleton */}
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="w-48 h-6 rounded-md" />
+                <Skeleton className="w-20 h-5 rounded-full" />
+              </div>
+              <Skeleton className="w-80 h-3.5 rounded" />
+            </div>
           </div>
-          <Skeleton className="w-80 h-3.5 rounded" />
+          <Skeleton className="w-24 h-8 rounded-lg shrink-0" />
         </div>
-        <Skeleton className="w-32 h-9 rounded-lg shrink-0" />
-      </div>
 
-      {/* Admin Tab Bar Skeleton */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="w-28 h-8 rounded-md shrink-0" />
-        ))}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2"
+            >
+              <Skeleton className="w-28 h-3 rounded" />
+              <Skeleton className="w-16 h-6 rounded-md" />
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Admin Table Container Skeleton */}

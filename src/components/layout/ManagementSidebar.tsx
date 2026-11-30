@@ -10,7 +10,12 @@ import {
   Megaphone,
   BookOpen,
   Phone,
-  ShieldCheck,
+  Users,
+  Building2,
+  Trash2,
+  SlidersHorizontal,
+  History,
+  FileSpreadsheet,
   Globe,
   LogOut,
   X,
@@ -24,6 +29,9 @@ interface ManagementSidebarProps {
   onCloseMobile: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  adminBadges?: {
+    trashCount?: number;
+  };
 }
 
 interface MenuItem {
@@ -31,6 +39,8 @@ interface MenuItem {
   href: string;
   icon: React.ReactNode;
   badge?: string;
+  badgeTone?: "primary" | "warning" | "success";
+  showMiniDot?: boolean;
 }
 
 interface MenuSection {
@@ -43,6 +53,7 @@ export default function ManagementSidebar({
   onCloseMobile,
   collapsed = false,
   onToggleCollapse,
+  adminBadges,
 }: ManagementSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -111,12 +122,47 @@ export default function ManagementSidebar({
     ...(isAdmin
       ? [
           {
-            title: "ระบบบริหารของผู้ดูแลระบบ",
+            title: "ระบบบริหารจัดการของผู้ดูแล",
             items: [
               {
-                label: "จัดการระบบ ",
-                href: "/admin",
-                icon: <ShieldCheck size={18} strokeWidth={1.75} />,
+                label: "ผู้ใช้งานและสิทธิ์",
+                href: "/admin/users",
+                icon: <Users size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "ส่วนงานและที่ทำการ ปข.6",
+                href: "/admin/departments",
+                icon: <Building2 size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "ถังขยะและพื้นที่จัดเก็บ",
+                href: "/admin/trash",
+                icon: <Trash2 size={18} strokeWidth={1.75} />,
+                badge:
+                  adminBadges?.trashCount && adminBadges.trashCount > 0
+                    ? String(adminBadges.trashCount)
+                    : undefined,
+                badgeTone: "warning" as const,
+                showMiniDot: Boolean(
+                  adminBadges?.trashCount && adminBadges.trashCount > 0,
+                ),
+              },
+              {
+                label: "ปรับแต่งและควบคุมระบบ",
+                href: "/admin/settings",
+                icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "ประวัติการใช้งาน",
+                href: "/admin/logs",
+                icon: <History size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "รายงานและส่งออก",
+                href: "/admin/export",
+                icon: <FileSpreadsheet size={18} strokeWidth={1.75} />,
+                badge: "Excel",
+                badgeTone: "success" as const,
               },
             ],
           },
@@ -270,7 +316,21 @@ export default function ManagementSidebar({
                     pathname === item.href ||
                     (item.href !== "/dashboard" &&
                       item.href !== "/documents" &&
-                      pathname.startsWith(item.href));
+                      pathname.startsWith(`${item.href}/`));
+
+                  const badgeToneClass =
+                    item.badgeTone === "warning"
+                      ? "bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70"
+                      : item.badgeTone === "success"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70"
+                        : "bg-sky-100 text-sky-700 border border-sky-200/60 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60";
+
+                  const miniTooltipBadgeClass =
+                    item.badgeTone === "warning"
+                      ? "bg-amber-500 text-white"
+                      : item.badgeTone === "success"
+                        ? "bg-emerald-500 text-white"
+                        : "bg-sky-500 text-white";
 
                   return (
                     <div key={item.href} className="relative group">
@@ -279,12 +339,12 @@ export default function ManagementSidebar({
                         onClick={isMobile ? onCloseMobile : undefined}
                         className={`flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
                           isMini
-                            ? `w-10 h-10 mx-auto justify-center ${
+                            ? `w-10 h-10 mx-auto justify-center relative ${
                                 isActive
                                   ? "bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 font-semibold shadow-xs border border-sky-200/60 dark:border-sky-800/60"
                                   : "text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
                               }`
-                            : `px-3 py-2 justify-between ${
+                            : `px-3 py-2 justify-between gap-2 ${
                                 isActive
                                   ? "bg-sky-50/90 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 font-semibold"
                                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200"
@@ -297,10 +357,10 @@ export default function ManagementSidebar({
                         )}
 
                         <div
-                          className={`flex items-center gap-2.5 truncate ${!isMini ? "pl-1.5" : ""}`}
+                          className={`flex items-center gap-2.5 min-w-0 truncate ${!isMini ? "pl-1.5" : ""}`}
                         >
                           <span
-                            className={`flex items-center justify-center transition-colors ${
+                            className={`flex items-center justify-center shrink-0 transition-colors ${
                               isActive
                                 ? "text-sky-600 dark:text-sky-400"
                                 : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
@@ -313,8 +373,14 @@ export default function ManagementSidebar({
                           )}
                         </div>
 
+                        {isMini && item.showMiniDot && (
+                          <span className="w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900 absolute top-1.5 right-1.5" />
+                        )}
+
                         {!isMini && item.badge && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full font-semibold shrink-0 leading-none ${badgeToneClass}`}
+                          >
                             {item.badge}
                           </span>
                         )}
@@ -325,7 +391,9 @@ export default function ManagementSidebar({
                         <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 flex items-center gap-1.5">
                           <span>{item.label}</span>
                           {item.badge && (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] bg-sky-500 text-white font-semibold">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none ${miniTooltipBadgeClass}`}
+                            >
                               {item.badge}
                             </span>
                           )}

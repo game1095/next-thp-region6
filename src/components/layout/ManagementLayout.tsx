@@ -12,11 +12,15 @@ interface ManagementLayoutProps {
     message: string;
     type?: "info" | "warning" | "danger";
   };
+  adminBadges?: {
+    trashCount?: number;
+  };
 }
 
 export default function ManagementLayout({
   children,
   broadcast,
+  adminBadges,
 }: ManagementLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -55,6 +59,7 @@ export default function ManagementLayout({
         onCloseMobile={() => setMobileOpen(false)}
         collapsed={collapsed}
         onToggleCollapse={handleToggleCollapse}
+        adminBadges={adminBadges}
       />
       <div
         className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ease-in-out ${
