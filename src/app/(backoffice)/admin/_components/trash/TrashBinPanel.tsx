@@ -211,7 +211,7 @@ export default function TrashBinPanel({
       {/* Ergonomic Toolbar */}
       <div className="px-5 py-3.5 sm:px-6 bg-[#f8fafc]/70 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Segmented Control Sub-Tabs */}
-        <div className="inline-flex items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 self-start">
+        <div className="inline-flex flex-wrap items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 self-start max-w-full">
           <button
             type="button"
             onClick={() => onSelectSubTab("docs")}

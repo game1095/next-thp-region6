@@ -40,7 +40,7 @@ export default function OrphanFileCleaner({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">
-                ตรวจสอบและล้างไฟล์ตกค้างบนเซิร์ฟเวอร์ (Orphan File Cleaner)
+                ตรวจสอบและล้างไฟล์ตกค้างบนเซิร์ฟเวอร์
               </h2>
               {orphanResult.scanned && (
                 <span
@@ -189,4 +189,3 @@ export default function OrphanFileCleaner({
     </section>
   );
 }
-

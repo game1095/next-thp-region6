@@ -1,12 +1,74 @@
 "use client";
 
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { getDocuments, type GetDocumentsFilter } from "@/actions/documents";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from "@tanstack/react-query";
+import { doc_priority } from "@prisma/client";
+import {
+  getDocuments,
+  acknowledgeDocument,
+  softDeleteDocument,
+  bulkUpdateDocumentPublishStatus,
+  bulkSoftDeleteDocuments,
+  type GetDocumentsFilter,
+} from "@/actions/documents";
 
-export const DOCUMENTS_QUERY_KEY = "documents";
+export const DOCUMENTS_QUERY_KEY = "documents" as const;
+
+export interface DocumentDepartment {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface DocumentFileItem {
+  id: number;
+  file_name: string;
+  file_url: string;
+  file_size_kb?: number | null;
+}
+
+export interface DocumentItem {
+  id: number;
+  doc_no: string | null;
+  title: string;
+  content?: string | null;
+  doc_date: Date | string | null;
+  department_id: number | null;
+  doc_type_id?: number | null;
+  priority: doc_priority | null;
+  is_pinned: boolean | null;
+  is_published?: boolean | null;
+  contact_phone: string | null;
+  deleted_at?: Date | string | null;
+  departments: DocumentDepartment | null;
+  document_types?: { id: number; name: string } | null;
+  document_files: DocumentFileItem[];
+  document_links?: {
+    id: number;
+    link_title: string | null;
+    link_url: string;
+  }[];
+  users?: {
+    id: number;
+    full_name: string;
+    username?: string;
+  } | null;
+  document_acknowledgements: {
+    id: number;
+    local_po_id: number | null;
+    is_acknowledged: boolean | null;
+    acknowledged_at?: Date | string | null;
+    local_pos: { name: string } | null;
+    users?: { id: number; full_name: string } | null;
+  }[];
+}
 
 export interface DocumentsQueryResult {
-  documents: any[];
+  documents: DocumentItem[];
   pagination: {
     page: number;
     limit: number;
@@ -15,22 +77,88 @@ export interface DocumentsQueryResult {
   };
 }
 
+export function documentsQueryKey(filters: GetDocumentsFilter = {}) {
+  return [DOCUMENTS_QUERY_KEY, filters] as const;
+}
+
+export function fetchDocumentsQuery(
+  filters: GetDocumentsFilter = {},
+): Promise<DocumentsQueryResult> {
+  return getDocuments(filters) as Promise<DocumentsQueryResult>;
+}
+
 /**
- * Custom TanStack Query hook for fetching and caching THP Region 6 documents
- * Supports real-time filtering (keyword, dept, docType, priority, date range, status, page)
+ * Custom TanStack Query v5 hook for fetching and caching THP Region 6 documents.
+ * Uses placeholderData: keepPreviousData for smooth page/filter transitions.
  */
 export function useDocuments(
   filters: GetDocumentsFilter = {},
   initialData?: DocumentsQueryResult,
 ) {
   return useQuery({
-    queryKey: [DOCUMENTS_QUERY_KEY, filters],
-    queryFn: async () => {
-      const res = await getDocuments(filters);
-      return res as DocumentsQueryResult;
-    },
+    queryKey: documentsQueryKey(filters),
+    queryFn: () => fetchDocumentsQuery(filters),
     initialData,
     placeholderData: keepPreviousData,
-    staleTime: 1000 * 30, // 30 seconds cache fresh
+    staleTime: 1000 * 30,
+    gcTime: 1000 * 60 * 5,
+  });
+}
+
+/**
+ * TanStack Query mutation: Acknowledge a document (Local PO)
+ */
+export function useAcknowledgeDocumentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (docId: number) => acknowledgeDocument(docId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+    },
+  });
+}
+
+/**
+ * TanStack Query mutation: Soft-delete a single document (move to trash)
+ */
+export function useSoftDeleteDocumentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (docId: number) => softDeleteDocument(docId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+    },
+  });
+}
+
+/**
+ * TanStack Query mutation: Bulk publish or unpublish documents
+ */
+export function useBulkPublishDocumentsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ids,
+      isPublished,
+    }: {
+      ids: number[];
+      isPublished: boolean;
+    }) => bulkUpdateDocumentPublishStatus(ids, isPublished),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+    },
+  });
+}
+
+/**
+ * TanStack Query mutation: Bulk soft-delete documents (move to trash)
+ */
+export function useBulkSoftDeleteDocumentsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: number[]) => bulkSoftDeleteDocuments(ids),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+    },
   });
 }

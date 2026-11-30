@@ -22,31 +22,45 @@ export function Skeleton({ className = "", ...props }: SkeletonProps) {
 /**
  * Skeleton rows for the Documents dynamic data table
  */
-export function DocumentTableSkeletonRows({ rows = 6 }: { rows?: number }) {
+export function DocumentTableSkeletonRows({
+  rows = 6,
+  showCheckbox = false,
+  showPublishCol = false,
+}: {
+  rows?: number;
+  showCheckbox?: boolean;
+  showPublishCol?: boolean;
+}) {
   return (
     <>
       {Array.from({ length: rows }).map((_, i) => (
         <tr
           key={i}
-          className="border-b border-slate-100 dark:border-slate-800/60"
+          className="border-b border-[#f1f5f9] dark:border-slate-800/60"
         >
+          {showCheckbox && (
+            <td className="py-3.5 pl-4 pr-2 text-center">
+              <Skeleton className="w-4 h-4 mx-auto rounded-[4px]" />
+            </td>
+          )}
+
           {/* 1. ลำดับ */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3 text-center">
             <Skeleton className="w-5 h-4 mx-auto rounded" />
           </td>
 
           {/* 2. ชั้นความเร็ว (Priority pill) */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-14 h-5 mx-auto rounded-full" />
           </td>
 
           {/* 3. ส่วนงาน (Department tag) */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3 text-center">
             <Skeleton className="w-10 h-5 mx-auto rounded-md" />
           </td>
 
           {/* 4. ประเภทเอกสาร (Doc Type badge) */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-20 h-5 mx-auto rounded-md" />
           </td>
 
@@ -61,21 +75,27 @@ export function DocumentTableSkeletonRows({ rows = 6 }: { rows?: number }) {
             </div>
           </td>
 
+          {showPublishCol && (
+            <td className="py-3.5 px-3 text-center">
+              <Skeleton className="w-16 h-5 mx-auto rounded-full" />
+            </td>
+          )}
+
           {/* 6. ลงวันที่ */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-16 h-3.5 mx-auto rounded" />
           </td>
 
           {/* 7. การรับทราบ */}
-          <td className="py-3.5 px-4 text-center">
+          <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-14 h-4 mx-auto rounded-full" />
           </td>
 
           {/* 8. การจัดการ (Action buttons) */}
           <td className="py-3.5 px-4 text-center">
             <div className="inline-flex items-center justify-center gap-1.5">
-              <Skeleton className="w-7 h-7 rounded-md" />
-              <Skeleton className="w-7 h-7 rounded-md" />
+              <Skeleton className="w-8 h-8 rounded-[6px]" />
+              <Skeleton className="w-8 h-8 rounded-[6px]" />
             </div>
           </td>
         </tr>
@@ -142,69 +162,78 @@ export function DocumentsPageSkeleton() {
   return (
     <div className="space-y-6">
       {/* Top Header Skeleton */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <Skeleton className="w-8 h-8 rounded-lg" />
-            <Skeleton className="w-36 h-7 rounded-md" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="w-11 h-11 rounded-[14px] shrink-0" />
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <Skeleton className="w-40 h-7 rounded-md" />
+              <Skeleton className="w-16 h-5 rounded-full" />
+            </div>
+            <Skeleton className="w-72 sm:w-96 h-3.5 rounded" />
           </div>
-          <Skeleton className="w-72 sm:w-96 h-4 rounded mt-2" />
         </div>
-        <Skeleton className="w-40 h-9 rounded-lg shrink-0" />
+        <Skeleton className="w-44 h-10 rounded-[10px] shrink-0" />
       </div>
 
       {/* Dynamic Data Table Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] overflow-hidden">
         {/* Table Header & Filter Toolbar Skeleton */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 border-b border-[#e2e8f0] dark:border-slate-800 space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <Skeleton className="w-48 h-5 rounded" />
-              <Skeleton className="w-16 h-4 rounded-full" />
+              <Skeleton className="w-52 h-5 rounded" />
+              <Skeleton className="w-18 h-5 rounded-full" />
             </div>
-            <Skeleton className="w-64 h-3.5 rounded" />
+            <Skeleton className="w-72 h-3.5 rounded" />
           </div>
 
-          {/* Filter Toolbar Skeletons */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Skeleton className="w-full sm:w-72 h-8 rounded-md" />
-            <Skeleton className="w-32 sm:w-40 h-8 rounded-md" />
-            <Skeleton className="w-32 sm:w-40 h-8 rounded-md" />
-            <Skeleton className="w-28 sm:w-32 h-8 rounded-md" />
-            <Skeleton className="w-44 h-8 rounded-md" />
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col lg:flex-row gap-2.5">
+              <Skeleton className="h-10 flex-1 rounded-[10px]" />
+              <Skeleton className="h-10 w-full lg:w-64 rounded-[10px]" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Skeleton className="h-10 w-full sm:w-44 rounded-[10px]" />
+              <Skeleton className="h-10 w-full sm:w-48 rounded-[10px]" />
+              <Skeleton className="h-10 w-full sm:w-44 rounded-[10px]" />
+              <Skeleton className="h-10 w-full sm:w-52 rounded-[10px]" />
+            </div>
           </div>
         </div>
 
         {/* Table Skeletons */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-slate-400 uppercase tracking-wider text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-[#f8fafc] dark:bg-slate-800/60 text-[#64748b] text-[12px] font-medium border-b border-[#e2e8f0] dark:border-slate-800">
               <tr>
-                <th className="py-2.5 px-4 w-14 text-center">ลำดับ</th>
-                <th className="py-2.5 px-4 w-24 text-center">ชั้นความเร็ว</th>
-                <th className="py-2.5 px-4 w-20 text-center">ส่วนงาน</th>
-                <th className="py-2.5 px-4 w-28 text-center">ประเภทเอกสาร</th>
+                <th className="py-2.5 pl-4 pr-2 w-10 text-center" />
+                <th className="py-2.5 px-3 w-12 text-center">#</th>
+                <th className="py-2.5 px-3.5 w-28">ชั้นความเร็ว</th>
+                <th className="py-2.5 px-3 w-22">ส่วนงาน</th>
+                <th className="py-2.5 px-3.5 w-32">ประเภทเอกสาร</th>
                 <th className="py-2.5 px-4">เลขที่ / ชื่อเรื่อง</th>
-                <th className="py-2.5 px-4 w-24 text-center">ลงวันที่</th>
-                <th className="py-2.5 px-4 w-24 text-center">การรับทราบ</th>
-                <th className="py-2.5 px-4 w-28 text-center">การจัดการ</th>
+                <th className="py-2.5 px-3 w-28 text-center">สถานะ</th>
+                <th className="py-2.5 px-3.5 w-24">ลงวันที่</th>
+                <th className="py-2.5 px-3.5 w-28 text-center">การรับทราบ</th>
+                <th className="py-2.5 px-4 w-32 text-center">จัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-              <DocumentTableSkeletonRows rows={8} />
+            <tbody className="divide-y divide-[#f1f5f9] dark:divide-slate-800/70 text-xs">
+              <DocumentTableSkeletonRows rows={8} showCheckbox showPublishCol />
             </tbody>
           </table>
         </div>
 
         {/* Pagination Footer Skeleton */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20">
+        <div className="px-5 py-3.5 border-t border-[#e2e8f0] dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#f8fafc]/80 dark:bg-slate-800/30">
           <Skeleton className="w-44 h-4 rounded" />
           <div className="flex items-center gap-1.5">
-            <Skeleton className="w-18 h-7 rounded-md" />
-            <Skeleton className="w-8 h-7 rounded-md" />
-            <Skeleton className="w-8 h-7 rounded-md" />
-            <Skeleton className="w-8 h-7 rounded-md" />
-            <Skeleton className="w-16 h-7 rounded-md" />
+            <Skeleton className="w-18 h-7 rounded-[6px]" />
+            <Skeleton className="w-7 h-7 rounded-[6px]" />
+            <Skeleton className="w-7 h-7 rounded-[6px]" />
+            <Skeleton className="w-7 h-7 rounded-[6px]" />
+            <Skeleton className="w-16 h-7 rounded-[6px]" />
           </div>
         </div>
       </div>
@@ -401,52 +430,96 @@ export function NewsPageSkeleton() {
 export function SystemsPageSkeleton() {
   return (
     <div className="space-y-6">
-      {/* Header Skeleton */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <Skeleton className="w-8 h-8 rounded-lg" />
-            <Skeleton className="w-44 h-7 rounded-md" />
+      {/* Header & KPI Widgets Skeleton */}
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+          <div className="flex items-center gap-3.5">
+            <Skeleton className="w-11 h-11 rounded-[14px] shrink-0" />
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="w-56 h-7 rounded-md" />
+                <Skeleton className="w-20 h-5 rounded-full" />
+              </div>
+              <Skeleton className="w-72 sm:w-96 h-3.5 rounded" />
+            </div>
           </div>
-          <Skeleton className="w-72 sm:w-96 h-3.5 rounded" />
-        </div>
-        <Skeleton className="w-36 h-9 rounded-lg shrink-0" />
-      </div>
-
-      {/* Category Pills Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="w-28 h-8 rounded-lg shrink-0" />
-        ))}
-      </div>
-
-      {/* Main Systems Content Container Skeleton */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <Skeleton className="w-64 h-8 rounded-md" />
-          <Skeleton className="w-36 h-8 rounded-md" />
+          <Skeleton className="w-44 h-10 rounded-[10px] shrink-0" />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-          {Array.from({ length: 6 }).map((_, j) => (
+        {/* 4 KPI Cards Skeleton */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {Array.from({ length: 4 }).map((_, i) => (
             <div
-              key={j}
-              className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 space-y-3"
+              key={i}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] space-y-3"
             >
               <div className="flex items-center justify-between">
-                <Skeleton className="w-10 h-10 rounded-lg" />
-                <Skeleton className="w-16 h-5 rounded-md" />
+                <Skeleton className="w-24 h-3.5 rounded" />
+                <Skeleton className="w-8 h-8 rounded-[10px]" />
               </div>
-              <Skeleton className="w-3/4 h-4 rounded" />
-              <Skeleton className="w-full h-3 rounded" />
-              <div className="pt-2 flex items-center justify-between">
-                <Skeleton className="w-20 h-3 rounded" />
-                <Skeleton className="w-16 h-6 rounded-md" />
+              <div className="flex items-baseline gap-2">
+                <Skeleton className="w-14 h-7 rounded" />
+                <Skeleton className="w-14 h-3.5 rounded" />
               </div>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Elevated Filter Toolbar Skeleton */}
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col xl:flex-row xl:items-center gap-2.5">
+        <Skeleton className="h-10 flex-1 rounded-[10px]" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Skeleton className="h-10 w-full sm:w-48 rounded-[10px]" />
+          <Skeleton className="h-10 w-full sm:w-52 rounded-[10px]" />
+          <Skeleton className="h-10 w-36 rounded-[10px]" />
+        </div>
+      </div>
+
+      {/* Elevated Grouped Table Card Skeletons */}
+      {Array.from({ length: 2 }).map((_, groupIdx) => (
+        <div
+          key={groupIdx}
+          className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] overflow-hidden"
+        >
+          <div className="px-5 py-3.5 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Skeleton className="w-24 h-5 rounded-md" />
+              <Skeleton className="w-44 h-5 rounded" />
+            </div>
+            <Skeleton className="w-16 h-5 rounded-full" />
+          </div>
+          <div className="px-4 py-2.5 bg-[#f8fafc] dark:bg-slate-800/60 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center gap-4">
+            <Skeleton className="w-8 h-3.5" />
+            <Skeleton className="w-48 h-3.5" />
+            <Skeleton className="w-28 h-3.5 ml-auto" />
+            <Skeleton className="w-16 h-3.5" />
+          </div>
+          {Array.from({ length: 3 }).map((_, rowIdx) => (
+            <div
+              key={rowIdx}
+              className="px-4 py-3.5 border-b border-[#f1f5f9] dark:border-slate-800/70 flex items-center gap-4"
+            >
+              <Skeleton className="w-6 h-4" />
+              <div className="flex items-center gap-3 flex-1">
+                <Skeleton className="w-8 h-8 rounded-[10px] shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <Skeleton className="w-56 h-4 rounded" />
+                  <Skeleton className="w-40 h-3 rounded" />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Skeleton className="w-20 h-7 rounded-[8px]" />
+                <Skeleton className="w-20 h-7 rounded-[8px]" />
+              </div>
+              <div className="flex items-center gap-1">
+                <Skeleton className="w-8 h-8 rounded-[6px]" />
+                <Skeleton className="w-8 h-8 rounded-[6px]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

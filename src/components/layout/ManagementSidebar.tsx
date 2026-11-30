@@ -86,7 +86,7 @@ export default function ManagementSidebar({
       ],
     },
     {
-      title: "งานสารบรรณ & สั่งการ",
+      title: "งานสารบรรณ",
       items: [
         {
           label: "บันทึกข้อความและคำสั่ง",
@@ -501,10 +501,10 @@ export default function ManagementSidebar({
 
   return (
     <>
-      {/* Desktop Fixed Sidebar with Dynamic Width (Expanded: 256px, Collapsed: 72px) */}
+      {/* Desktop Fixed Sidebar with Dynamic Width (Expanded: 240px on lg / 256px on xl+, Collapsed: 72px) */}
       <aside
         className={`hidden lg:block h-screen fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out ${
-          collapsed ? "w-[72px]" : "w-64"
+          collapsed ? "w-[72px]" : "w-60 xl:w-64"
         }`}
       >
         {renderSidebarInner(false)}

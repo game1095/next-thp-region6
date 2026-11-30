@@ -1,33 +1,46 @@
 "use client";
 
-import React, { useState, useEffect, useTransition, useMemo } from "react";
-import Link from "next/link";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  useLegacyTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  type LegacyColumnDef,
-} from "@tanstack/react-table/legacy";
-import { flexRender, type SortingState } from "@tanstack/react-table";
+  useTable,
+  tableFeatures,
+  createColumnHelper,
+  rowSortingFeature,
+  createSortedRowModel,
+  sortFns,
+  rowSelectionFeature,
+  rowPaginationFeature,
+  type SortingState,
+  type RowSelectionState,
+  type PaginationState,
+  type Updater,
+} from "@tanstack/react-table";
+import { useQueryClient } from "@tanstack/react-query";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge, {
   departmentColors,
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
-import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
+import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
+import { type GetDocumentsFilter } from "@/actions/documents";
 import {
-  acknowledgeDocument,
-  softDeleteDocument,
-  type GetDocumentsFilter,
-} from "@/actions/documents";
-import { useDocuments, DOCUMENTS_QUERY_KEY } from "@/hooks/useDocuments";
-import { useQueryClient } from "@tanstack/react-query";
+  useDocuments,
+  useAcknowledgeDocumentMutation,
+  useSoftDeleteDocumentMutation,
+  useBulkPublishDocumentsMutation,
+  useBulkSoftDeleteDocumentsMutation,
+  documentsQueryKey,
+  fetchDocumentsQuery,
+  DOCUMENTS_QUERY_KEY,
+  type DocumentItem,
+} from "@/hooks/useDocuments";
 import { DocumentTableSkeletonRows } from "@/components/ui/Skeleton";
 import {
   Search,
   Eye,
+  EyeOff,
   FileEdit,
   Trash2,
   CheckCircle2,
@@ -46,16 +59,22 @@ import {
   FileText,
   ExternalLink,
   ArrowDownToLine,
+  Globe,
+  Check,
+  Minus,
+  RotateCcw,
+  Building2,
+  SlidersHorizontal,
+  AlertCircle,
 } from "lucide-react";
 import CircularProgress from "@mui/material/CircularProgress";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  iconButtonTapProps,
-  buttonTapProps,
   modalBackdropVariants,
   modalDialogVariants,
+  dropdownPopVariants,
 } from "@/lib/animations";
 import {
   sweetAlertSuccess,
@@ -65,44 +84,57 @@ import {
 } from "@/lib/sweetalert";
 import { doc_priority } from "@prisma/client";
 
+export type { DocumentItem };
+
 interface Department {
   id: number;
   code: string;
   name: string;
 }
 
-interface DocumentItem {
+interface DocType {
   id: number;
-  doc_no: string | null;
-  title: string;
-  content?: string | null;
-  doc_date: Date | string | null;
-  department_id: number | null;
-  priority: doc_priority | null;
-  is_pinned: boolean | null;
-  contact_phone: string | null;
-  deleted_at?: Date | string | null;
-  departments: Department | null;
-  document_types?: { id: number; name: string } | null;
-  document_files: { id: number; file_name: string; file_url: string }[];
-  document_links?: {
-    id: number;
-    link_title: string | null;
-    link_url: string;
-  }[];
-  document_acknowledgements: {
-    id: number;
-    local_po_id: number | null;
-    is_acknowledged: boolean | null;
-    local_pos: { name: string } | null;
-  }[];
+  name: string;
 }
+
+interface LocalPo {
+  id: number;
+  po_code: string;
+  name: string;
+}
+
+interface DocumentColumnMeta {
+  headerClassName?: string;
+  cellClassName?: string;
+}
+
+// Stable module-level TanStack Table v9 features & helpers (prevents row model invalidation)
+const documentsTableFeatures = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns,
+  rowSelectionFeature,
+  rowPaginationFeature,
+});
+
+const columnHelper = createColumnHelper<
+  typeof documentsTableFeatures,
+  DocumentItem
+>();
+
+const EMPTY_DOCUMENTS: DocumentItem[] = [];
+
+const PAGE_SIZE_OPTIONS: SelectOption[] = [
+  { value: 15, label: "15 / หน้า" },
+  { value: 30, label: "30 / หน้า" },
+  { value: 50, label: "50 / หน้า" },
+];
 
 interface DocumentTableProps {
   initialDocuments: DocumentItem[];
   departments: Department[];
-  docTypes?: any[];
-  localPos?: any[];
+  docTypes?: DocType[];
+  localPos?: LocalPo[];
   total: number;
   totalPages: number;
   currentPage: number;
@@ -111,9 +143,10 @@ interface DocumentTableProps {
   currentDept?: string;
   currentDocType?: string;
   currentPriority?: string;
+  currentPublishStatus?: "all" | "published" | "draft";
+  onPublishStatusChange?: (status: "all" | "published" | "draft") => void;
   currentStartDate?: string;
   currentEndDate?: string;
-  onFilterChange?: (filters: any) => void;
 }
 
 export default function DocumentTable({
@@ -124,11 +157,13 @@ export default function DocumentTable({
   total,
   totalPages,
   currentPage,
-  pageSize = 15,
+  pageSize: initialPageSize = 15,
   currentQuery = "",
   currentDept = "ALL",
   currentDocType = "ALL",
   currentPriority = "ALL",
+  currentPublishStatus = "all",
+  onPublishStatusChange,
   currentStartDate = "",
   currentEndDate = "",
 }: DocumentTableProps) {
@@ -136,7 +171,12 @@ export default function DocumentTable({
   const queryClient = useQueryClient();
   const { data: session } = useSession();
 
-  // State for all filters
+  const userRole = session?.user?.role;
+  const userDeptId = session?.user?.department_id;
+  const userPoId = session?.user?.local_po_id;
+  const canBulkManage = userRole === "admin" || userRole === "department_user";
+
+  // Filter states
   const [keyword, setKeyword] = useState(currentQuery);
   const [debouncedKeyword, setDebouncedKeyword] = useState(currentQuery);
   const [selectedDept, setSelectedDept] = useState<string>(currentDept);
@@ -144,22 +184,43 @@ export default function DocumentTable({
     useState<string>(currentDocType);
   const [selectedPriority, setSelectedPriority] =
     useState<string>(currentPriority);
+  const [localPublishStatus, setLocalPublishStatus] = useState<
+    "all" | "published" | "draft"
+  >(currentPublishStatus);
+  const selectedPublishStatus = onPublishStatusChange
+    ? currentPublishStatus
+    : localPublishStatus;
   const [startDate, setStartDate] = useState<string>(currentStartDate);
   const [endDate, setEndDate] = useState<string>(currentEndDate);
-  const [page, setPage] = useState<number>(currentPage);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
-  const [selectedDoc, setSelectedDoc] = useState<any | null>(null);
-  const [editingDoc, setEditingDoc] = useState<any | null>(null);
 
-  // In-App PDF Preview State
-  const [pdfModalDoc, setPdfModalDoc] = useState<any | null>(null);
+  // TanStack Table v9 controlled states (Pagination, Sorting, Row Selection)
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: Math.max(0, (currentPage || 1) - 1),
+    pageSize: initialPageSize,
+  });
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+
+  // Modal & action states
+  const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
+  const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
+  const [pdfModalDoc, setPdfModalDoc] = useState<DocumentItem | null>(null);
   const [activePdfIndex, setActivePdfIndex] = useState<number>(0);
+
+  // TanStack Query v5 Mutations
+  const acknowledgeMutation = useAcknowledgeDocumentMutation();
+  const softDeleteMutation = useSoftDeleteDocumentMutation();
+  const bulkPublishMutation = useBulkPublishDocumentsMutation();
+  const bulkDeleteMutation = useBulkSoftDeleteDocumentsMutation();
+
+  const isBulkMutating =
+    bulkPublishMutation.isPending || bulkDeleteMutation.isPending;
 
   const activeDocPdfFiles = useMemo(() => {
     if (!pdfModalDoc?.document_files) return [];
     return pdfModalDoc.document_files.filter(
-      (f: any) =>
+      (f) =>
         f.file_name?.toLowerCase().endsWith(".pdf") ||
         f.file_url?.toLowerCase().endsWith(".pdf"),
     );
@@ -167,15 +228,15 @@ export default function DocumentTable({
 
   const activePdf = activeDocPdfFiles[activePdfIndex] || activeDocPdfFiles[0];
 
-  const handleOpenPdf = (doc: any, pdfIndex = 0) => {
+  const handleOpenPdf = useCallback((doc: DocumentItem, pdfIndex = 0) => {
     setPdfModalDoc(doc);
     setActivePdfIndex(pdfIndex);
-  };
+  }, []);
 
-  const handleClosePdf = () => {
+  const handleClosePdf = useCallback(() => {
     setPdfModalDoc(null);
     setActivePdfIndex(0);
-  };
+  }, []);
 
   // Close PDF modal on Escape key
   useEffect(() => {
@@ -186,77 +247,71 @@ export default function DocumentTable({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pdfModalDoc]);
+  }, [pdfModalDoc, handleClosePdf]);
 
-  // Department Dropdown Options
-  const departmentOptions: SelectOption[] = [
-    { value: "ALL", label: "ทุกส่วนงาน" },
-    ...departments.map((dept) => ({
-      value: dept.code,
-      label: dept.code,
-      dotColor: departmentColors[dept.code]?.border || "#94a3b8",
-    })),
-  ];
+  // Dropdown Options
+  const departmentOptions: SelectOption[] = useMemo(
+    () => [
+      { value: "ALL", label: "ทุกส่วนงาน" },
+      ...departments.map((dept) => ({
+        value: dept.code,
+        label: dept.code,
+        subLabel: dept.name,
+        dotColor: departmentColors[dept.code]?.border || "#94a3b8",
+      })),
+    ],
+    [departments],
+  );
 
-  // Document Type Dropdown Options (Color accents matching docTypeStyles)
-  const docTypeDotColors: Record<string, string> = {
-    คำสั่ง: "#6366f1",
-    บันทึกข้อความ: "#0284c7",
-    หนังสือเวียน: "#10b981",
-  };
+  const docTypeOptions: SelectOption[] = useMemo(() => {
+    const docTypeDotColors: Record<string, string> = {
+      คำสั่ง: "#6366f1",
+      บันทึกข้อความ: "#0284c7",
+      หนังสือเวียน: "#10b981",
+    };
+    return [
+      { value: "ALL", label: "ทุกประเภทเอกสาร" },
+      ...docTypes.map((dt) => ({
+        value: String(dt.id),
+        label: dt.name,
+        dotColor: docTypeDotColors[dt.name] || "#64748b",
+      })),
+    ];
+  }, [docTypes]);
 
-  const docTypeOptions: SelectOption[] = [
-    { value: "ALL", label: "ทุกประเภทเอกสาร" },
-    ...docTypes.map((dt: any) => ({
-      value: String(dt.id),
-      label: dt.name,
-      dotColor: docTypeDotColors[dt.name] || "#64748b",
-    })),
-  ];
+  const priorityOptions: SelectOption[] = useMemo(
+    () => [
+      { value: "ALL", label: "ทุกชั้นความเร็ว" },
+      { value: "normal", label: "ปกติ", dotColor: "#64748b" },
+      { value: "urgent", label: "ด่วน", dotColor: "#0284c7" },
+      { value: "very_urgent", label: "ด่วนมาก", dotColor: "#ea580c" },
+      { value: "most_urgent", label: "ด่วนที่สุด", dotColor: "#dc2626" },
+    ],
+    [],
+  );
 
-  // Priority Dropdown Options
-  const priorityOptions: SelectOption[] = [
-    { value: "ALL", label: "ทุกชั้นความเร็ว" },
-    { value: "normal", label: "ปกติ", dotColor: "#64748b" },
-    { value: "urgent", label: "ด่วน", dotColor: "#3b82f6" },
-    { value: "very_urgent", label: "ด่วนมาก", dotColor: "#f97316" },
-    { value: "most_urgent", label: "ด่วนที่สุด", dotColor: "#ef4444" },
-  ];
+  const publishStatusOptions: SelectOption[] = useMemo(
+    () => [
+      { value: "all", label: "ทุกสถานะเผยแพร่" },
+      { value: "published", label: "เผยแพร่แล้ว", dotColor: "#10b981" },
+      { value: "draft", label: "แบบร่าง / ยังไม่เผยแพร่", dotColor: "#f59e0b" },
+    ],
+    [],
+  );
 
   // Debounce search keyword (300ms)
   useEffect(() => {
     const handler = setTimeout(() => {
-      setDebouncedKeyword(keyword);
-      setPage(1);
+      setDebouncedKeyword((prev) => {
+        if (prev !== keyword) {
+          setPagination((p) => ({ ...p, pageIndex: 0 }));
+          setRowSelection({});
+        }
+        return keyword;
+      });
     }, 300);
     return () => clearTimeout(handler);
   }, [keyword]);
-
-  // Sync external props (e.g. browser back/forward)
-  useEffect(() => {
-    setKeyword(currentQuery);
-    setDebouncedKeyword(currentQuery);
-  }, [currentQuery]);
-
-  useEffect(() => {
-    setSelectedDept(currentDept);
-  }, [currentDept]);
-
-  useEffect(() => {
-    setSelectedDocType(currentDocType);
-  }, [currentDocType]);
-
-  useEffect(() => {
-    setSelectedPriority(currentPriority);
-  }, [currentPriority]);
-
-  useEffect(() => {
-    setStartDate(currentStartDate);
-  }, [currentStartDate]);
-
-  useEffect(() => {
-    setEndDate(currentEndDate);
-  }, [currentEndDate]);
 
   // Department Object for ID lookup
   const selectedDeptObj = useMemo(() => {
@@ -264,11 +319,11 @@ export default function DocumentTable({
     return departments.find((d) => d.code === selectedDept);
   }, [departments, selectedDept]);
 
-  // TanStack Query Filters (Only active/non-soft-deleted documents)
+  // TanStack Query Filters (Every server-owned slice in the query key)
   const queryFilters: GetDocumentsFilter = useMemo(
     () => ({
-      page,
-      limit: pageSize,
+      page: pagination.pageIndex + 1,
+      limit: pagination.pageSize,
       keyword: debouncedKeyword.trim() || undefined,
       departmentCode: selectedDept !== "ALL" ? selectedDept : undefined,
       departmentId: selectedDeptObj?.id,
@@ -278,93 +333,109 @@ export default function DocumentTable({
         selectedPriority !== "ALL"
           ? (selectedPriority as doc_priority)
           : undefined,
+      publishStatus:
+        selectedPublishStatus !== "all" ? selectedPublishStatus : undefined,
       startDate: startDate.trim() || undefined,
       endDate: endDate.trim() || undefined,
       status: "active",
     }),
     [
-      page,
-      pageSize,
+      pagination.pageIndex,
+      pagination.pageSize,
       debouncedKeyword,
       selectedDept,
       selectedDeptObj,
       selectedDocType,
       selectedPriority,
+      selectedPublishStatus,
       startDate,
       endDate,
     ],
   );
 
-  // Check if current filter is identical to initial server props
-  const isInitialFilter = useMemo(() => {
-    const isDeptMatch =
-      selectedDept === currentDept ||
-      (selectedDept === "ALL" && (!currentDept || currentDept === "ALL"));
-    const isDocTypeMatch =
-      selectedDocType === currentDocType ||
-      (selectedDocType === "ALL" &&
-        (!currentDocType || currentDocType === "ALL"));
-    const isPriorityMatch =
-      selectedPriority === currentPriority ||
-      (selectedPriority === "ALL" &&
-        (!currentPriority || currentPriority === "ALL"));
-    const isKeywordMatch =
-      (debouncedKeyword || "").trim() === (currentQuery || "").trim();
-    const isStartDateMatch =
-      (startDate || "").trim() === (currentStartDate || "").trim();
-    const isEndDateMatch =
-      (endDate || "").trim() === (currentEndDate || "").trim();
-    const isPageMatch = page === (currentPage || 1);
+  // Capture SSR-seeded snapshot so client filter/page changes always query fresh data
+  const [initialServerFilters] = useState(() => ({
+    dept: currentDept || "ALL",
+    docType: currentDocType || "ALL",
+    priority: currentPriority || "ALL",
+    publishStatus: currentPublishStatus,
+    query: (currentQuery || "").trim(),
+    startDate: (currentStartDate || "").trim(),
+    endDate: (currentEndDate || "").trim(),
+    pageIndex: Math.max(0, (currentPage || 1) - 1),
+    pageSize: initialPageSize,
+  }));
 
-    return (
-      isDeptMatch &&
-      isDocTypeMatch &&
-      isPriorityMatch &&
-      isKeywordMatch &&
-      isStartDateMatch &&
-      isEndDateMatch &&
-      isPageMatch
-    );
-  }, [
-    selectedDept,
-    currentDept,
-    selectedDocType,
-    currentDocType,
-    selectedPriority,
-    currentPriority,
-    debouncedKeyword,
-    currentQuery,
-    startDate,
-    currentStartDate,
-    endDate,
-    currentEndDate,
-    page,
-    currentPage,
-  ]);
+  const isInitialFilter = useMemo(
+    () =>
+      selectedDept === initialServerFilters.dept &&
+      selectedDocType === initialServerFilters.docType &&
+      selectedPriority === initialServerFilters.priority &&
+      selectedPublishStatus === initialServerFilters.publishStatus &&
+      (debouncedKeyword || "").trim() === initialServerFilters.query &&
+      (startDate || "").trim() === initialServerFilters.startDate &&
+      (endDate || "").trim() === initialServerFilters.endDate &&
+      pagination.pageIndex === initialServerFilters.pageIndex &&
+      pagination.pageSize === initialServerFilters.pageSize,
+    [
+      selectedDept,
+      selectedDocType,
+      selectedPriority,
+      selectedPublishStatus,
+      debouncedKeyword,
+      startDate,
+      endDate,
+      pagination.pageIndex,
+      pagination.pageSize,
+      initialServerFilters,
+    ],
+  );
 
-  // Only pass initialData on initial filter match so TanStack Query doesn't seed new filters with old data
   const initialData = isInitialFilter
     ? {
         documents: initialDocuments,
         pagination: {
           page: currentPage,
-          limit: pageSize,
+          limit: initialPageSize,
           total,
           totalPages,
         },
       }
     : undefined;
 
-  // Primary TanStack Query Data Fetcher
-  const { data, isFetching } = useDocuments(queryFilters, initialData);
+  // Primary TanStack Query v5 Data Fetcher
+  const { data, isPending, isFetching, isPlaceholderData } = useDocuments(
+    queryFilters,
+    initialData,
+  );
 
-  const documentsList = data?.documents || [];
+  const documentsList = data?.documents ?? EMPTY_DOCUMENTS;
   const totalCount = data?.pagination?.total ?? total;
-  const totalPagesCount = data?.pagination?.totalPages ?? totalPages;
-  const activePage = data?.pagination?.page ?? page;
+  const activePage = pagination.pageIndex + 1;
 
-  const fromItem = totalCount === 0 ? 0 : (activePage - 1) * pageSize + 1;
-  const toItem = Math.min(activePage * pageSize, totalCount);
+  // TanStack Query v5: Prefetch next page for instant pagination
+  useEffect(() => {
+    const serverTotalPages =
+      data?.pagination?.totalPages ?? Math.ceil(totalCount / pagination.pageSize);
+    if (activePage < serverTotalPages) {
+      const nextFilters: GetDocumentsFilter = {
+        ...queryFilters,
+        page: activePage + 1,
+      };
+      queryClient.prefetchQuery({
+        queryKey: documentsQueryKey(nextFilters),
+        queryFn: () => fetchDocumentsQuery(nextFilters),
+        staleTime: 1000 * 30,
+      });
+    }
+  }, [
+    activePage,
+    data?.pagination?.totalPages,
+    totalCount,
+    pagination.pageSize,
+    queryFilters,
+    queryClient,
+  ]);
 
   // Update URL without full page reload
   useEffect(() => {
@@ -373,6 +444,8 @@ export default function DocumentTable({
     if (selectedDept !== "ALL") params.set("dept", selectedDept);
     if (selectedDocType !== "ALL") params.set("docType", selectedDocType);
     if (selectedPriority !== "ALL") params.set("priority", selectedPriority);
+    if (selectedPublishStatus !== "all")
+      params.set("publish", selectedPublishStatus);
     if (startDate) params.set("startDate", startDate);
     if (endDate) params.set("endDate", endDate);
     if (activePage > 1) params.set("page", String(activePage));
@@ -386,35 +459,86 @@ export default function DocumentTable({
     selectedDept,
     selectedDocType,
     selectedPriority,
+    selectedPublishStatus,
     startDate,
     endDate,
     activePage,
   ]);
 
+  // RBAC helper for row management / selection
+  const isRowManageable = useCallback(
+    (doc: DocumentItem) => {
+      if (userRole === "admin") return true;
+      if (userRole === "department_user" && doc.department_id === userDeptId) {
+        return true;
+      }
+      return false;
+    },
+    [userRole, userDeptId],
+  );
+
+  // Pagination updater (clears row selection & scrolls smoothly)
+  const handlePaginationChange = useCallback(
+    (updater: Updater<PaginationState>) => {
+      setPagination((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        if (next.pageIndex !== prev.pageIndex && typeof window !== "undefined") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return next;
+      });
+      setRowSelection({});
+    },
+    [],
+  );
+
+  // Filter handlers
   const handleDeptChange = (val: string) => {
     setSelectedDept(val);
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
   const handleDocTypeChange = (val: string) => {
     setSelectedDocType(val);
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
   const handlePriorityChange = (val: string) => {
     setSelectedPriority(val);
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
+  };
+
+  const handlePublishStatusChange = (val: "all" | "published" | "draft") => {
+    setLocalPublishStatus(val);
+    onPublishStatusChange?.(val);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
   const handleStartDateChange = (val: string) => {
     setStartDate(val);
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
   const handleEndDateChange = (val: string) => {
     setEndDate(val);
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
+
+  const hasActiveFilters = Boolean(
+    keyword.trim() ||
+      selectedDept !== "ALL" ||
+      selectedDocType !== "ALL" ||
+      selectedPriority !== "ALL" ||
+      selectedPublishStatus !== "all" ||
+      startDate ||
+      endDate,
+  );
 
   const handleResetFilters = () => {
     setKeyword("");
@@ -422,97 +546,186 @@ export default function DocumentTable({
     setSelectedDept("ALL");
     setSelectedDocType("ALL");
     setSelectedPriority("ALL");
+    setLocalPublishStatus("all");
+    onPublishStatusChange?.("all");
     setStartDate("");
     setEndDate("");
-    setPage(1);
+    setRowSelection({});
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
-  const handlePageChange = (newPage: number) => {
-    if (newPage < 1 || newPage > totalPagesCount || newPage === activePage)
-      return;
-    setPage(newPage);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
+  // Single Soft Delete (TanStack Query Mutation)
+  const handleSoftDelete = useCallback(
+    async (doc: DocumentItem) => {
+      const confirmed = await sweetAlertConfirm({
+        title: "ยืนยันการย้ายเอกสารไปถังขยะ?",
+        text: `ต้องการย้ายเอกสาร "${doc.title}" ไปไว้ในถังขยะใช่หรือไม่?`,
+        confirmButtonText: "ย้ายไปถังขยะ",
+        cancelButtonText: "ยกเลิก",
+        isDanger: true,
+        icon: "warning",
+      });
+      if (!confirmed) return;
 
-  const handleSoftDelete = async (doc: any) => {
-    const confirmed = await sweetAlertConfirm({
-      title: "ยืนยันการย้ายเอกสารไปถังขยะ?",
-      text: `ต้องการย้ายเอกสาร "${doc.title}" ไปไว้ในถังขยะใช่หรือไม่?`,
-      confirmButtonText: "ย้ายไปถังขยะ",
-      cancelButtonText: "ยกเลิก",
-      isDanger: true,
-      icon: "warning",
-    });
-    if (confirmed) {
       try {
-        const res = await softDeleteDocument(doc.id);
+        const res = await softDeleteMutation.mutateAsync(doc.id);
         if (res.success) {
+          setRowSelection((prev) => {
+            const next = { ...prev };
+            delete next[String(doc.id)];
+            return next;
+          });
           sweetAlertToast("info", "ย้ายเอกสารไปไว้ในถังขยะแล้ว");
-          queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
           router.refresh();
         }
-      } catch (err: any) {
-        sweetAlertToast("error", err.message || "ไม่สามารถย้ายเอกสารได้");
+      } catch (err: unknown) {
+        sweetAlertToast(
+          "error",
+          err instanceof Error ? err.message : "ไม่สามารถย้ายเอกสารได้",
+        );
       }
-    }
-  };
+    },
+    [softDeleteMutation, router],
+  );
 
-  const handleAcknowledge = async (docId: number) => {
-    try {
-      setAcknowledgingId(docId);
-      await acknowledgeDocument(docId);
-      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
-      await sweetAlertSuccess(
-        "รับทราบเอกสารแล้ว",
-        "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-      );
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "เกิดข้อผิดพลาดในการกดรับทราบ",
-      );
-    } finally {
-      setAcknowledgingId(null);
-    }
-  };
+  // Acknowledge Document (TanStack Query Mutation)
+  const handleAcknowledge = useCallback(
+    async (docId: number) => {
+      try {
+        setAcknowledgingId(docId);
+        await acknowledgeMutation.mutateAsync(docId);
+        router.refresh();
+        await sweetAlertSuccess(
+          "รับทราบเอกสารแล้ว",
+          "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
+        );
+      } catch (err: unknown) {
+        await sweetAlertError(
+          "เกิดข้อผิดพลาด",
+          err instanceof Error
+            ? err.message
+            : "เกิดข้อผิดพลาดในการกดรับทราบ",
+        );
+      } finally {
+        setAcknowledgingId(null);
+      }
+    },
+    [acknowledgeMutation, router],
+  );
 
-  const userPoId = session?.user?.local_po_id;
+  // TanStack Table v9 Column Definitions (createColumnHelper)
+  const columns = useMemo(() => {
+    const cols = [
+      ...(canBulkManage
+        ? [
+            columnHelper.display({
+              id: "select",
+              header: ({ table: tbl }) => {
+                const isAllSelected = tbl.getIsAllPageRowsSelected();
+                const isSomeSelected = tbl.getIsSomePageRowsSelected();
+                const hasSelectable = tbl
+                  .getRowModel()
+                  .rows.some((r) => r.getCanSelect());
+                return (
+                  <div className="flex items-center justify-center">
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      title={
+                        isAllSelected
+                          ? "ยกเลิกการเลือกทั้งหมด"
+                          : "เลือกทั้งหมดในหน้านี้"
+                      }
+                      className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all ${
+                        !hasSelectable
+                          ? "opacity-40 cursor-not-allowed bg-white dark:bg-slate-800 border-[#cbd5e1] dark:border-slate-600"
+                          : isAllSelected || isSomeSelected
+                            ? "cursor-pointer bg-[#0284c7] border-[#0284c7] text-white shadow-2xs"
+                            : "cursor-pointer bg-white dark:bg-slate-800 border-[#cbd5e1] dark:border-slate-600 hover:border-[#0284c7]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        disabled={!hasSelectable}
+                        checked={isAllSelected}
+                        onChange={tbl.getToggleAllPageRowsSelectedHandler()}
+                        aria-label="เลือกเอกสารทั้งหมดในหน้านี้"
+                      />
+                      {isAllSelected ? (
+                        <Check size={11} strokeWidth={3} />
+                      ) : isSomeSelected ? (
+                        <Minus size={11} strokeWidth={3} />
+                      ) : null}
+                    </label>
+                  </div>
+                );
+              },
+              cell: ({ row }) => {
+                if (!row.getCanSelect()) {
+                  return <div className="w-4 h-4 mx-auto" />;
+                }
+                const isSelected = row.getIsSelected();
+                return (
+                  <div
+                    className="flex items-center justify-center"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <label
+                      className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all cursor-pointer ${
+                        isSelected
+                          ? "bg-[#0284c7] border-[#0284c7] text-white shadow-2xs"
+                          : "bg-white dark:bg-slate-800 border-[#cbd5e1] dark:border-slate-600 hover:border-[#0284c7]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={isSelected}
+                        onChange={row.getToggleSelectedHandler()}
+                        aria-label={`เลือกเอกสาร ${row.original.title}`}
+                      />
+                      {isSelected && <Check size={11} strokeWidth={3} />}
+                    </label>
+                  </div>
+                );
+              },
+              enableSorting: false,
+              meta: {
+                headerClassName: "py-2.5 pl-4 pr-2 w-10 text-center",
+                cellClassName: "py-3.5 pl-4 pr-2 text-center",
+              } satisfies DocumentColumnMeta,
+            }),
+          ]
+        : []),
 
-  // TanStack Table Column Definitions (architecture.md compliant)
-  const columns = useMemo<LegacyColumnDef<DocumentItem>[]>(
-    () => [
-      {
+      columnHelper.accessor((row) => (row.is_pinned ? -999999 : row.id), {
         id: "index",
-        header: () => <div className="text-center">ลำดับ</div>,
-        accessorFn: (row) => (row.is_pinned ? -999999 : row.id),
+        header: () => <div className="text-center">#</div>,
         cell: ({ row }) => {
           const doc = row.original;
           return (
-            <div className="text-center text-slate-400 font-mono">
+            <div className="text-center text-[#94a3b8] font-mono text-xs">
               {doc.is_pinned ? (
                 <span
                   title="ปักหมุดเอกสารสำคัญ"
-                  className="inline-flex justify-center text-sky-600"
+                  className="inline-flex justify-center text-[#0284c7]"
                 >
                   <Pin size={15} strokeWidth={2} className="rotate-45" />
                 </span>
               ) : (
-                (activePage - 1) * pageSize + row.index + 1
+                pagination.pageIndex * pagination.pageSize + row.index + 1
               )}
             </div>
           );
         },
         meta: {
-          headerClassName: "py-2.5 px-4 w-14 text-center",
-          cellClassName: "py-3.5 px-4 text-center text-slate-400 font-mono",
-        },
-      },
-      {
-        id: "priority",
-        header: "ชั้นความเร็ว",
-        accessorFn: (row) => {
+          headerClassName: "py-2.5 px-3 w-12 text-center",
+          cellClassName: "py-3.5 px-3 text-center text-[#94a3b8] font-mono",
+        } satisfies DocumentColumnMeta,
+      }),
+
+      columnHelper.accessor(
+        (row) => {
           const order: Record<string, number> = {
             most_urgent: 4,
             very_urgent: 3,
@@ -521,16 +734,20 @@ export default function DocumentTable({
           };
           return order[row.priority || "normal"] || 0;
         },
-        cell: ({ row }) => <PriorityBadge priority={row.original.priority} />,
-        meta: {
-          headerClassName: "py-2.5 px-4 w-28",
-          cellClassName: "py-3.5 px-4",
+        {
+          id: "priority",
+          header: "ชั้นความเร็ว",
+          cell: ({ row }) => <PriorityBadge priority={row.original.priority} />,
+          meta: {
+            headerClassName: "py-2.5 px-3.5 w-28 whitespace-nowrap",
+            cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
+          } satisfies DocumentColumnMeta,
         },
-      },
-      {
+      ),
+
+      columnHelper.accessor((row) => row.departments?.code || "", {
         id: "department",
         header: "ส่วนงาน",
-        accessorFn: (row) => row.departments?.code || "",
         cell: ({ row }) => (
           <DepartmentBadge
             code={row.original.departments?.code}
@@ -538,91 +755,121 @@ export default function DocumentTable({
           />
         ),
         meta: {
-          headerClassName: "py-2.5 px-4 w-24",
-          cellClassName: "py-3.5 px-4",
-        },
-      },
-      {
+          headerClassName: "py-2.5 px-3 w-22 whitespace-nowrap",
+          cellClassName: "py-3.5 px-3 whitespace-nowrap",
+        } satisfies DocumentColumnMeta,
+      }),
+
+      columnHelper.accessor((row) => row.document_types?.name || "", {
         id: "doc_type",
         header: "ประเภทเอกสาร",
-        accessorFn: (row) => row.document_types?.name || "",
         cell: ({ row }) => (
           <DocumentTypeBadge name={row.original.document_types?.name} />
         ),
         meta: {
           headerClassName: "py-2.5 px-3.5 w-32 whitespace-nowrap",
           cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
-        },
-      },
-      {
+        } satisfies DocumentColumnMeta,
+      }),
+
+      columnHelper.accessor("title", {
         id: "title",
         header: "เลขที่ / ชื่อเรื่อง",
-        accessorFn: (row) => row.title,
         cell: ({ row }) => {
           const doc = row.original;
-          const rowPdfFiles = doc.document_files.filter(
-            (f) =>
-              f.file_name?.toLowerCase().endsWith(".pdf") ||
-              f.file_url?.toLowerCase().endsWith(".pdf"),
-          );
-
           return (
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-0.5 transition-transform duration-150 group-hover:translate-x-[2px]">
               {doc.doc_no && (
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono text-[11px] text-[#64748b] dark:text-slate-400">
                   {doc.doc_no}
                 </span>
               )}
-              <span className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors line-clamp-1">
+              <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors line-clamp-1">
                 {doc.title}
               </span>
-              <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
-                {doc.document_files.length > 0 && (
-                  <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                    <Paperclip size={12} strokeWidth={1.75} />
-                    <span>{doc.document_files.length} ไฟล์แนบ</span>
-                  </div>
-                )}
-                {doc.document_links && doc.document_links.length > 0 && (
-                  <div className="flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-medium">
-                    <LinkIcon size={12} strokeWidth={1.75} />
-                    <span>{doc.document_links.length} ลิงก์</span>
-                  </div>
-                )}
-              </div>
+              {(doc.document_files.length > 0 ||
+                (doc.document_links && doc.document_links.length > 0)) && (
+                <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
+                  {doc.document_files.length > 0 && (
+                    <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <Paperclip size={12} strokeWidth={1.75} />
+                      <span>{doc.document_files.length} ไฟล์แนบ</span>
+                    </div>
+                  )}
+                  {doc.document_links && doc.document_links.length > 0 && (
+                    <div className="flex items-center gap-1 text-[11px] text-[#0284c7] dark:text-sky-400 font-medium">
+                      <LinkIcon size={12} strokeWidth={1.75} />
+                      <span>{doc.document_links.length} ลิงก์</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         },
         meta: {
           headerClassName: "py-2.5 px-4",
           cellClassName: "py-3.5 px-4",
+        } satisfies DocumentColumnMeta,
+      }),
+
+      ...(canBulkManage
+        ? [
+            columnHelper.accessor((row) => (row.is_published === false ? 0 : 1), {
+              id: "publish_status",
+              header: () => <div className="text-center">สถานะ</div>,
+              cell: ({ row }) => {
+                const isPublished = row.original.is_published !== false;
+                return (
+                  <div className="text-center">
+                    {isPublished ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                        <span>เผยแพร่แล้ว</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#fffbeb] dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/70">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+                        <span>แบบร่าง</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              },
+              meta: {
+                headerClassName:
+                  "py-2.5 px-3 w-28 text-center whitespace-nowrap",
+                cellClassName: "py-3.5 px-3 text-center whitespace-nowrap",
+              } satisfies DocumentColumnMeta,
+            }),
+          ]
+        : []),
+
+      columnHelper.accessor(
+        (row) => (row.doc_date ? new Date(row.doc_date).getTime() : 0),
+        {
+          id: "doc_date",
+          header: "ลงวันที่",
+          cell: ({ row }) => (
+            <span className="text-[#64748b] dark:text-slate-400 text-xs whitespace-nowrap">
+              {row.original.doc_date
+                ? new Date(row.original.doc_date).toLocaleDateString("th-TH", {
+                    year: "2-digit",
+                    month: "short",
+                    day: "numeric",
+                  })
+                : "—"}
+            </span>
+          ),
+          meta: {
+            headerClassName: "py-2.5 px-3.5 w-24 whitespace-nowrap",
+            cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
+          } satisfies DocumentColumnMeta,
         },
-      },
-      {
-        id: "doc_date",
-        header: "ลงวันที่",
-        accessorFn: (row) =>
-          row.doc_date ? new Date(row.doc_date).getTime() : 0,
-        cell: ({ row }) => (
-          <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            {row.original.doc_date
-              ? new Date(row.original.doc_date).toLocaleDateString("th-TH", {
-                  year: "2-digit",
-                  month: "short",
-                  day: "numeric",
-                })
-              : "-"}
-          </span>
-        ),
-        meta: {
-          headerClassName: "py-2.5 px-4 w-28",
-          cellClassName: "py-3.5 px-4 whitespace-nowrap",
-        },
-      },
-      {
-        id: "acknowledgement",
-        header: () => <div className="text-center">การรับทราบ</div>,
-        accessorFn: (row) => {
+      ),
+
+      columnHelper.accessor(
+        (row) => {
           const userAck = userPoId
             ? row.document_acknowledgements.find(
                 (a) => a.local_po_id === userPoId,
@@ -632,80 +879,84 @@ export default function DocumentTable({
           return row.document_acknowledgements.filter((a) => a.is_acknowledged)
             .length;
         },
-        cell: ({ row }) => {
-          const doc = row.original;
-          const userAck = userPoId
-            ? doc.document_acknowledgements.find(
-                (ack) => ack.local_po_id === userPoId,
-              )
-            : null;
-          const ackCount = doc.document_acknowledgements.filter(
-            (a) => a.is_acknowledged,
-          ).length;
-          const totalTarget = doc.document_acknowledgements.length;
+        {
+          id: "acknowledgement",
+          header: () => <div className="text-center">การรับทราบ</div>,
+          cell: ({ row }) => {
+            const doc = row.original;
+            const userAck = userPoId
+              ? doc.document_acknowledgements.find(
+                  (ack) => ack.local_po_id === userPoId,
+                )
+              : null;
+            const ackCount = doc.document_acknowledgements.filter(
+              (a) => a.is_acknowledged,
+            ).length;
+            const totalTarget = doc.document_acknowledgements.length;
 
-          return (
-            <div className="text-center">
-              {userPoId && userAck ? (
-                userAck.is_acknowledged ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                    <CheckCircle2 size={12} strokeWidth={2} />
-                    <span>รับทราบแล้ว</span>
+            return (
+              <div className="text-center">
+                {userPoId && userAck ? (
+                  userAck.is_acknowledged ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                      <CheckCircle2 size={12} strokeWidth={2} />
+                      <span>รับทราบแล้ว</span>
+                    </span>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleAcknowledge(doc.id);
+                      }}
+                      disabled={acknowledgingId === doc.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#0284c7] hover:bg-[#0369a1] text-white transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+                    >
+                      {acknowledgingId === doc.id ? (
+                        <CircularProgress size={12} color="inherit" />
+                      ) : (
+                        <Clock3 size={12} strokeWidth={2} />
+                      )}
+                      <span>กดรับทราบ</span>
+                    </motion.button>
+                  )
+                ) : totalTarget > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-mono text-[#64748b] dark:text-slate-400">
+                    <span
+                      className={
+                        ackCount === totalTarget
+                          ? "text-[#10b981] font-semibold"
+                          : ""
+                      }
+                    >
+                      {ackCount}/{totalTarget}
+                    </span>
+                    <span className="font-sans text-[11px] text-[#94a3b8]">
+                      ปณ.
+                    </span>
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAcknowledge(doc.id);
-                    }}
-                    disabled={acknowledgingId === doc.id}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
-                  >
-                    {acknowledgingId === doc.id ? (
-                      <CircularProgress size={12} color="inherit" />
-                    ) : (
-                      <Clock3 size={12} strokeWidth={2} />
-                    )}
-                    <span>กดรับทราบ</span>
-                  </button>
-                )
-              ) : totalTarget > 0 ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span
-                    className={
-                      ackCount === totalTarget
-                        ? "text-emerald-600 font-semibold"
-                        : ""
-                    }
-                  >
-                    {ackCount}/{totalTarget} ปณ.
+                  <span className="text-slate-300 dark:text-slate-600 text-xs">
+                    —
                   </span>
-                </span>
-              ) : (
-                <span className="text-slate-300 dark:text-slate-600 text-[11px]">
-                  -
-                </span>
-              )}
-            </div>
-          );
+                )}
+              </div>
+            );
+          },
+          meta: {
+            headerClassName: "py-2.5 px-3.5 w-28 text-center whitespace-nowrap",
+            cellClassName: "py-3.5 px-3.5 text-center whitespace-nowrap",
+          } satisfies DocumentColumnMeta,
         },
-        meta: {
-          headerClassName: "py-2.5 px-4 w-32 text-center",
-          cellClassName: "py-3.5 px-4 text-center",
-        },
-      },
-      {
+      ),
+
+      columnHelper.display({
         id: "actions",
-        header: () => <div className="text-center">การจัดการ</div>,
+        header: () => <div className="text-center">จัดการ</div>,
         cell: ({ row }) => {
           const doc = row.original;
-          const userRole = session?.user?.role;
-          const userDeptId = session?.user?.department_id;
-          const canManage =
-            userRole === "admin" ||
-            (userRole === "department_user" &&
-              doc.department_id === userDeptId);
+          const canManage = isRowManageable(doc);
 
           const rowPdfFiles = doc.document_files.filter(
             (f) =>
@@ -718,7 +969,6 @@ export default function DocumentTable({
               className="inline-flex items-center justify-center gap-1"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* PDF Preview Ghost Pill */}
               {rowPdfFiles.length > 0 && (
                 <motion.button
                   type="button"
@@ -730,25 +980,24 @@ export default function DocumentTable({
                       : `เปิดดูไฟล์ PDF (${rowPdfFiles.length} ไฟล์)`
                   }
                   aria-label="เปิดดูไฟล์ PDF"
-                  className="w-8 h-8 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer relative"
+                  className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer relative"
                 >
                   <FileText size={15} strokeWidth={1.75} />
                   {rowPdfFiles.length > 1 && (
-                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
+                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#ef4444] text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
                       {rowPdfFiles.length}
                     </span>
                   )}
                 </motion.button>
               )}
 
-              {/* View Ghost Pill */}
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}
                 onClick={() => setSelectedDoc(doc)}
                 title="เปิดดูรายละเอียดเอกสาร"
                 aria-label="เปิดดูรายละเอียด"
-                className="w-8 h-8 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-[#0284c7] hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors flex items-center justify-center cursor-pointer"
               >
                 <Eye size={15} strokeWidth={1.75} />
               </motion.button>
@@ -758,9 +1007,9 @@ export default function DocumentTable({
                   type="button"
                   whileTap={{ scale: 0.92 }}
                   onClick={() => setEditingDoc(doc)}
-                  title="แก้ไขบันทึกข้อความ (Edit)"
+                  title="แก้ไขบันทึกข้อความ"
                   aria-label="แก้ไขบันทึกข้อความ"
-                  className="w-8 h-8 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
                 >
                   <FileEdit size={15} strokeWidth={1.75} />
                 </motion.button>
@@ -771,9 +1020,9 @@ export default function DocumentTable({
                   type="button"
                   whileTap={{ scale: 0.92 }}
                   onClick={() => handleSoftDelete(doc)}
-                  title="ย้ายไปถังขยะ (Delete)"
+                  title="ย้ายไปถังขยะ"
                   aria-label="ย้ายไปถังขยะ"
-                  className="w-8 h-8 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer"
                 >
                   <Trash2 size={15} strokeWidth={1.75} />
                 </motion.button>
@@ -783,180 +1032,408 @@ export default function DocumentTable({
         },
         enableSorting: false,
         meta: {
-          headerClassName: "py-2.5 px-4 w-28 text-center whitespace-nowrap",
-          cellClassName: "py-3 px-4 text-center whitespace-nowrap",
-        },
-      },
-    ],
-    [activePage, pageSize, session, userPoId, acknowledgingId],
-  );
+          headerClassName: "py-2.5 px-4 w-32 text-center whitespace-nowrap",
+          cellClassName: "py-3.5 px-4 text-center whitespace-nowrap",
+        } satisfies DocumentColumnMeta,
+      }),
+    ];
 
-  // TanStack Table Instance with Sorting (architecture.md)
-  const table = useLegacyTable({
+    return columnHelper.columns(cols);
+  }, [
+    canBulkManage,
+    isRowManageable,
+    pagination.pageIndex,
+    pagination.pageSize,
+    userPoId,
+    acknowledgingId,
+    handleAcknowledge,
+    handleSoftDelete,
+    handleOpenPdf,
+  ]);
+
+  // Native TanStack Table v9 Instance (useTable + modular tableFeatures)
+  const table = useTable({
+    features: documentsTableFeatures,
     data: documentsList,
     columns,
+    getRowId: (row) => String(row.id),
+    enableRowSelection: (row) => canBulkManage && isRowManageable(row.original),
+    manualPagination: true,
+    rowCount: totalCount,
     state: {
+      pagination,
       sorting,
+      rowSelection,
     },
+    onPaginationChange: handlePaginationChange,
     onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    onRowSelectionChange: setRowSelection,
   });
+
+  // Derive selected rows directly from TanStack Table v9 row selection model
+  const selectedRows = table.getSelectedRowModel().rows;
+  const selectedDocIds = selectedRows.map((r) => r.original.id);
+  const selectedPublishedCount = selectedRows.filter(
+    (r) => r.original.is_published !== false,
+  ).length;
+  const selectedDraftCount = selectedRows.length - selectedPublishedCount;
+
+  // Bulk Publish / Unpublish (TanStack Query Mutation)
+  const handleBulkPublish = async (isPublished: boolean) => {
+    if (selectedDocIds.length === 0 || isBulkMutating) return;
+
+    const confirmed = await sweetAlertConfirm({
+      title: isPublished
+        ? "ยืนยันการเผยแพร่เอกสารจำนวนมาก?"
+        : "ยืนยันการยกเลิกเผยแพร่เอกสาร?",
+      text: isPublished
+        ? `คุณต้องการเผยแพร่เอกสารที่เลือกทั้งหมด ${selectedDocIds.length} ฉบับใช่หรือไม่?`
+        : `คุณต้องการยกเลิกการเผยแพร่เอกสารที่เลือกทั้งหมด ${selectedDocIds.length} ฉบับ (เปลี่ยนเป็นแบบร่าง) ใช่หรือไม่?`,
+      confirmButtonText: isPublished
+        ? `เผยแพร่ (${selectedDocIds.length} ฉบับ)`
+        : `ยกเลิกเผยแพร่ (${selectedDocIds.length} ฉบับ)`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: false,
+      icon: isPublished ? "question" : "warning",
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await bulkPublishMutation.mutateAsync({
+        ids: selectedDocIds,
+        isPublished,
+      });
+      if (res.success) {
+        table.resetRowSelection(true);
+        router.refresh();
+        sweetAlertToast(
+          "success",
+          isPublished
+            ? `เผยแพร่เอกสารเรียบร้อยแล้ว ${res.count} ฉบับ`
+            : `ยกเลิกการเผยแพร่เอกสารแล้ว ${res.count} ฉบับ`,
+        );
+      }
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        err instanceof Error
+          ? err.message
+          : "ไม่สามารถเปลี่ยนสถานะการเผยแพร่ได้",
+      );
+    }
+  };
+
+  // Bulk Soft Delete (TanStack Query Mutation)
+  const handleBulkDelete = async () => {
+    if (selectedDocIds.length === 0 || isBulkMutating) return;
+
+    const confirmed = await sweetAlertConfirm({
+      title: "ยืนยันการลบเอกสารจำนวนมาก?",
+      text: `คุณต้องการย้ายเอกสารที่เลือกทั้งหมด ${selectedDocIds.length} ฉบับไปไว้ในถังขยะใช่หรือไม่? (สามารถกู้คืนได้จากเมนูถังขยะ)`,
+      confirmButtonText: `ย้ายไปถังขยะ (${selectedDocIds.length} ฉบับ)`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: true,
+      icon: "warning",
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await bulkDeleteMutation.mutateAsync(selectedDocIds);
+      if (res.success) {
+        table.resetRowSelection(true);
+        router.refresh();
+        sweetAlertToast(
+          "info",
+          `ย้ายเอกสารไปไว้ในถังขยะเรียบร้อยแล้ว ${res.count} ฉบับ`,
+        );
+      }
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        err instanceof Error ? err.message : "ไม่สามารถลบเอกสารที่เลือกได้",
+      );
+    }
+  };
+
+  // Pagination display values from TanStack Table v9
+  const totalPagesCount = Math.max(1, table.getPageCount());
+  const fromItem =
+    totalCount === 0
+      ? 0
+      : table.state.pagination.pageIndex * table.state.pagination.pageSize + 1;
+  const toItem = Math.min(
+    (table.state.pagination.pageIndex + 1) * table.state.pagination.pageSize,
+    totalCount,
+  );
 
   return (
     <div className="space-y-4">
-      {/* Table Card (design.md: data-table-container) */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-colors">
-        {/* Header and Filter Controls */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-              <span>บันทึกข้อความและเอกสารทั้งหมด</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-normal">
-                {keyword.trim() ||
-                selectedDept !== "ALL" ||
-                selectedDocType !== "ALL" ||
-                selectedPriority !== "ALL" ||
-                startDate ||
-                endDate
-                  ? `พบ ${totalCount} ฉบับ`
-                  : `ทั้งหมด ${totalCount} ฉบับ`}
-              </span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              ติดตามสถานะเอกสาร การสั่งการ และการรับทราบของที่ทำการไปรษณีย์
-            </p>
+      {/* Elevated Data Table Card (design.md: data-table-container) */}
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-colors">
+        {/* Card Header & Omni-Filter Toolbar */}
+        <div className="p-4 sm:p-5 border-b border-[#e2e8f0] dark:border-slate-800 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[17px] sm:text-lg font-semibold text-[#0f172a] dark:text-white flex items-center gap-2 leading-[1.4]">
+                <span>บันทึกข้อความและเอกสารทั้งหมด</span>
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-300 font-medium font-mono">
+                  {hasActiveFilters
+                    ? `พบ ${totalCount} ฉบับ`
+                    : `ทั้งหมด ${totalCount} ฉบับ`}
+                </span>
+                {isFetching && !isPending && (
+                  <CircularProgress size={13} sx={{ color: "#0284c7" }} />
+                )}
+              </h2>
+              <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
+                {canBulkManage
+                  ? "คลิกแถวเพื่อดูรายละเอียด หรือทำเครื่องหมายหลายรายการ (รองรับ Shift+คลิก) เพื่อเผยแพร่ ยกเลิกเผยแพร่ หรือลบพร้อมกัน"
+                  : "ติดตามสถานะเอกสาร การสั่งการ และการรับทราบของที่ทำการไปรษณีย์"}
+              </p>
+            </div>
+
+            {hasActiveFilters && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-white bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-[8px] transition-colors cursor-pointer self-start sm:self-auto"
+              >
+                <RotateCcw size={13} strokeWidth={1.75} />
+                <span>ล้างตัวกรอง</span>
+              </motion.button>
+            )}
           </div>
 
           {/* Filter Toolbar */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Keyword Search Input */}
-            <div className="relative min-w-[240px] sm:w-80 flex-1 sm:flex-initial">
-              <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                <Search size={14} strokeWidth={1.75} />
-              </span>
-              <input
-                type="text"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="ค้นหาเลขที่, ชื่อเรื่อง, รายละเอียด..."
-                className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
-              />
-              {isFetching ? (
-                <span className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-                  <CircularProgress size={13} sx={{ color: "#0284c7" }} />
-                </span>
-              ) : keyword ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKeyword("");
-                    setDebouncedKeyword("");
-                    setPage(1);
-                  }}
-                  className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                  title="ล้างคำค้นหา"
-                >
-                  <X size={14} strokeWidth={1.75} />
-                </button>
-              ) : null}
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center">
+              {/* Keyword Search Input */}
+              <div className="relative flex-1 min-w-[240px]">
+                <Search
+                  size={16}
+                  strokeWidth={1.75}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, หรือรายละเอียดเอกสาร..."
+                  className="w-full pl-10 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                />
+                {isFetching ? (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                    <CircularProgress size={14} sx={{ color: "#0284c7" }} />
+                  </span>
+                ) : keyword ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKeyword("");
+                      setDebouncedKeyword("");
+                      setRowSelection({});
+                      setPagination((p) => ({ ...p, pageIndex: 0 }));
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-[#94a3b8] hover:text-[#334155] hover:bg-slate-200/60 dark:hover:text-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    title="ล้างคำค้นหา"
+                  >
+                    <X size={14} strokeWidth={1.75} />
+                  </button>
+                ) : null}
+              </div>
+
+              {/* Date Range Filter */}
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-[#f8fafc] dark:bg-slate-800/80 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] px-3 py-2 text-xs text-[#334155] dark:text-slate-200 min-w-0">
+                <Calendar
+                  size={14}
+                  strokeWidth={1.75}
+                  className="text-[#94a3b8] shrink-0"
+                />
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => handleStartDateChange(e.target.value)}
+                  title="ตั้งแต่วันที่"
+                  aria-label="ตั้งแต่วันที่"
+                  className="bg-transparent text-[#334155] dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+                />
+                <span className="text-[#94a3b8] text-[11px]">–</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => handleEndDateChange(e.target.value)}
+                  title="ถึงวันที่"
+                  aria-label="ถึงวันที่"
+                  className="bg-transparent text-[#334155] dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+                />
+                {(startDate || endDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartDate("");
+                      setEndDate("");
+                      setRowSelection({});
+                      setPagination((p) => ({ ...p, pageIndex: 0 }));
+                    }}
+                    className="text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 ml-0.5 cursor-pointer"
+                    title="ล้างตัวกรองวันที่"
+                  >
+                    <X size={13} strokeWidth={1.75} />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Department Filter */}
-            <CustomSelect
-              value={selectedDept}
-              onChange={handleDeptChange}
-              options={departmentOptions}
-              size="sm"
-              className="w-36 sm:w-44"
-            />
-
-            {/* Document Type Filter */}
-            <CustomSelect
-              value={selectedDocType}
-              onChange={handleDocTypeChange}
-              options={docTypeOptions}
-              size="sm"
-              className="w-36 sm:w-44"
-            />
-
-            {/* Priority Filter */}
-            <CustomSelect
-              value={selectedPriority}
-              onChange={handlePriorityChange}
-              options={priorityOptions}
-              size="sm"
-              className="w-32 sm:w-36"
-            />
-
-            {/* Date Range Filter (Notion / Linear style) */}
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1 text-xs text-slate-700 dark:text-slate-200">
-              <Calendar
-                size={13}
-                strokeWidth={1.75}
-                className="text-slate-400 shrink-0"
+            {/* Dropdown Filters Row (Responsive Grid for all laptop & desktop widths) */}
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${
+                canBulkManage ? "lg:grid-cols-4" : "lg:grid-cols-3"
+              }`}
+            >
+              <CustomSelect
+                value={selectedDept}
+                onChange={handleDeptChange}
+                options={departmentOptions}
+                size="md"
+                fullWidth
+                leadingIcon={<Building2 size={14} strokeWidth={1.75} />}
               />
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                title="ตั้งแต่วันที่"
-                aria-label="ตั้งแต่วันที่"
-                className="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+
+              <CustomSelect
+                value={selectedDocType}
+                onChange={handleDocTypeChange}
+                options={docTypeOptions}
+                size="md"
+                fullWidth
+                leadingIcon={<SlidersHorizontal size={14} strokeWidth={1.75} />}
               />
-              <span className="text-slate-400 text-[11px]">-</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => handleEndDateChange(e.target.value)}
-                title="ถึงวันที่"
-                aria-label="ถึงวันที่"
-                className="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+
+              <CustomSelect
+                value={selectedPriority}
+                onChange={handlePriorityChange}
+                options={priorityOptions}
+                size="md"
+                fullWidth
+                leadingIcon={<AlertCircle size={14} strokeWidth={1.75} />}
               />
-              {(startDate || endDate) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartDate("");
-                    setEndDate("");
-                    setPage(1);
-                  }}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-0.5 cursor-pointer"
-                  title="ล้างตัวกรองวันที่"
-                >
-                  <X size={13} strokeWidth={1.75} />
-                </button>
+
+              {canBulkManage && (
+                <CustomSelect
+                  value={selectedPublishStatus}
+                  onChange={(val) =>
+                    handlePublishStatusChange(
+                      val as "all" | "published" | "draft",
+                    )
+                  }
+                  options={publishStatusOptions}
+                  size="md"
+                  fullWidth
+                  leadingIcon={<Globe size={14} strokeWidth={1.75} />}
+                />
               )}
             </div>
-
-            {/* Reset Filters */}
-            {(keyword.trim() ||
-              selectedDept !== "ALL" ||
-              selectedDocType !== "ALL" ||
-              selectedPriority !== "ALL" ||
-              startDate ||
-              endDate) && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
-                title="ล้างตัวกรอง"
-              >
-                ล้างตัวกรอง
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Dynamic Data Table (Powered by TanStack Table - architecture.md) */}
+        {/* Contextual Bulk Actions Bar (driven by TanStack Table v9 RowSelection) */}
+        <AnimatePresence initial={false}>
+          {canBulkManage && selectedDocIds.length > 0 && (
+            <motion.div
+              variants={dropdownPopVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="px-4 sm:px-5 py-3 bg-[#0f172a] dark:bg-slate-800 text-white border-b border-slate-800 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 font-semibold font-mono">
+                  <CheckCircle2 size={13} strokeWidth={2} />
+                  <span>เลือกแล้ว {selectedDocIds.length} ฉบับ</span>
+                </span>
+
+                <span className="text-slate-400 hidden md:inline">
+                  (เผยแพร่แล้ว {selectedPublishedCount} • แบบร่าง{" "}
+                  {selectedDraftCount})
+                </span>
+
+                <button
+                  type="button"
+                  disabled={isBulkMutating}
+                  onClick={() => table.resetRowSelection(true)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <X size={13} strokeWidth={1.75} />
+                  <span>ยกเลิกการเลือก</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Bulk Publish */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  disabled={isBulkMutating}
+                  onClick={() => handleBulkPublish(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#10b981] hover:bg-emerald-600 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {bulkPublishMutation.isPending &&
+                  bulkPublishMutation.variables?.isPublished ? (
+                    <CircularProgress size={13} color="inherit" />
+                  ) : (
+                    <Globe size={14} strokeWidth={1.75} />
+                  )}
+                  <span>เผยแพร่ ({selectedDocIds.length})</span>
+                </motion.button>
+
+                {/* Bulk Unpublish */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  disabled={isBulkMutating}
+                  onClick={() => handleBulkPublish(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#f59e0b] hover:bg-amber-600 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {bulkPublishMutation.isPending &&
+                  bulkPublishMutation.variables?.isPublished === false ? (
+                    <CircularProgress size={13} color="inherit" />
+                  ) : (
+                    <EyeOff size={14} strokeWidth={1.75} />
+                  )}
+                  <span>ยกเลิกเผยแพร่</span>
+                </motion.button>
+
+                {/* Bulk Soft Delete */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  disabled={isBulkMutating}
+                  onClick={handleBulkDelete}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#ef4444] hover:bg-rose-600 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {bulkDeleteMutation.isPending ? (
+                    <CircularProgress size={13} color="inherit" />
+                  ) : (
+                    <Trash2 size={14} strokeWidth={1.75} />
+                  )}
+                  <span>ลบที่เลือก</span>
+                </motion.button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Dynamic Data Table (Native TanStack Table v9) */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#f8fafc] dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 font-semibold text-xs border-b border-slate-200 dark:border-slate-800">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-[#f8fafc] dark:bg-slate-800/60 text-[#64748b] dark:text-slate-400 font-medium text-[12px] border-b border-[#e2e8f0] dark:border-slate-800">
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr key={headerGroup.id}>
                   {headerGroup.headers.map((header) => {
                     const meta = header.column.columnDef.meta as
-                      | { headerClassName?: string }
+                      | DocumentColumnMeta
                       | undefined;
                     const canSort = header.column.getCanSort();
                     const isSorted = header.column.getIsSorted();
@@ -980,28 +1457,25 @@ export default function DocumentTable({
                         <div
                           className={`inline-flex items-center gap-1.5 ${isCenter ? "justify-center w-full" : ""}`}
                         >
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(
-                                header.column.columnDef.header,
-                                header.getContext(),
-                              )}
+                          {header.isPlaceholder ? null : (
+                            <table.FlexRender header={header} />
+                          )}
                           {canSort && (
                             <span className="inline-flex items-center transition-opacity">
                               {isSorted === "asc" ? (
                                 <ArrowUp
                                   size={13}
-                                  className="text-sky-600 dark:text-sky-400 stroke-[2.2]"
+                                  className="text-[#0284c7] dark:text-sky-400 stroke-[2.2]"
                                 />
                               ) : isSorted === "desc" ? (
                                 <ArrowDown
                                   size={13}
-                                  className="text-sky-600 dark:text-sky-400 stroke-[2.2]"
+                                  className="text-[#0284c7] dark:text-sky-400 stroke-[2.2]"
                                 />
                               ) : (
                                 <ArrowUpDown
                                   size={12}
-                                  className="text-slate-400 opacity-0 group-hover:opacity-70 transition-opacity"
+                                  className="text-[#94a3b8] opacity-0 group-hover:opacity-75 transition-opacity"
                                 />
                               )}
                             </span>
@@ -1013,146 +1487,158 @@ export default function DocumentTable({
                 </tr>
               ))}
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {isFetching ? (
-                <DocumentTableSkeletonRows rows={Math.min(pageSize, 8)} />
+            <tbody
+              className={`divide-y divide-[#f1f5f9] dark:divide-slate-800/70 text-[13.5px] transition-opacity duration-150 ${
+                isPlaceholderData || (isFetching && !isPending)
+                  ? "opacity-60"
+                  : "opacity-100"
+              }`}
+            >
+              {isPending ? (
+                <DocumentTableSkeletonRows
+                  rows={Math.min(pagination.pageSize, 8)}
+                  showCheckbox={canBulkManage}
+                  showPublishCol={canBulkManage}
+                />
               ) : table.getRowModel().rows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={columns.length}
-                    className="py-14 text-center text-slate-400"
+                    className="py-16 px-4 text-center"
                   >
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mb-1">
-                        <Inbox size={24} strokeWidth={1.75} />
+                    <div className="max-w-sm mx-auto space-y-3">
+                      <div className="w-14 h-14 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] ring-8 ring-slate-100/70 dark:ring-slate-800/40 flex items-center justify-center mx-auto">
+                        <Inbox size={22} strokeWidth={1.75} />
                       </div>
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                        {keyword.trim()
-                          ? `ไม่พบบันทึกข้อความที่ตรงกับ "${keyword.trim()}"`
-                          : "ไม่พบเอกสารในส่วนงานนี้"}
-                      </p>
-                      <p className="text-xs text-slate-400 max-w-sm">
-                        ระบบค้นหาครอบคลุมทั้งเลขที่บันทึก, ชื่อเรื่อง,
-                        และเนื้อหารายละเอียดของเอกสาร
-                      </p>
-                      {(keyword.trim() ||
-                        selectedDept !== "ALL" ||
-                        selectedDocType !== "ALL" ||
-                        selectedPriority !== "ALL" ||
-                        startDate ||
-                        endDate) && (
+                      <div className="space-y-1">
+                        <p className="text-[15px] font-semibold text-[#0f172a] dark:text-slate-200">
+                          {keyword.trim()
+                            ? `ไม่พบบันทึกข้อความที่ตรงกับ "${keyword.trim()}"`
+                            : "ไม่พบเอกสารตามเงื่อนไขที่เลือก"}
+                        </p>
+                        <p className="text-[13px] text-[#64748b] dark:text-slate-400">
+                          ระบบค้นหาครอบคลุมทั้งเลขที่บันทึก, ชื่อเรื่อง,
+                          และเนื้อหารายละเอียดของเอกสาร
+                        </p>
+                      </div>
+                      {hasActiveFilters && (
                         <button
                           type="button"
                           onClick={handleResetFilters}
-                          className="mt-2 px-3.5 py-1.5 text-xs rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-400 font-semibold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0284c7] dark:text-sky-400 text-xs font-semibold transition-colors cursor-pointer"
                         >
-                          ล้างเงื่อนไขการค้นหาทั้งหมด
+                          <RotateCcw size={13} strokeWidth={2} />
+                          <span>ล้างเงื่อนไขการค้นหาทั้งหมด</span>
                         </button>
                       )}
                     </div>
                   </td>
                 </tr>
               ) : (
-                table.getRowModel().rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() => setSelectedDoc(row.original)}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta as
-                        | { cellClassName?: string }
-                        | undefined;
-                      return (
-                        <td
-                          key={cell.id}
-                          className={meta?.cellClassName || "py-3.5 px-4"}
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))
+                table.getRowModel().rows.map((row) => {
+                  const isRowSelected = row.getIsSelected();
+                  return (
+                    <tr
+                      key={row.id}
+                      onClick={() => setSelectedDoc(row.original)}
+                      className={`transition-colors duration-150 cursor-pointer group ${
+                        isRowSelected
+                          ? "bg-[#e0f2fe]/40 dark:bg-sky-950/30 hover:bg-[#e0f2fe]/60 dark:hover:bg-sky-950/40"
+                          : "hover:bg-[#f8fafc] dark:hover:bg-slate-800/40"
+                      }`}
+                    >
+                      {row.getAllCells().map((cell) => {
+                        const meta = cell.column.columnDef.meta as
+                          | DocumentColumnMeta
+                          | undefined;
+                        return (
+                          <td
+                            key={cell.id}
+                            className={meta?.cellClassName || "py-3.5 px-4"}
+                          >
+                            <table.FlexRender cell={cell} />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Dynamic Pagination Footer (15 items per page) */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 bg-slate-50/40 dark:bg-slate-800/20">
-          <div className="flex items-center gap-2">
+        {/* Pagination Footer (driven by TanStack Table v9 RowPagination) */}
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[#e2e8f0] dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748b] dark:text-slate-400 bg-[#f8fafc]/80 dark:bg-slate-800/30">
+          <div className="flex flex-wrap items-center gap-3">
             <span>
               แสดง{" "}
-              <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                {fromItem}
-              </strong>{" "}
-              ถึง{" "}
-              <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                {toItem}
+              <strong className="text-[#0f172a] dark:text-slate-200 font-mono">
+                {fromItem}–{toItem}
               </strong>{" "}
               จากทั้งหมด{" "}
-              <strong className="text-slate-800 dark:text-slate-200 font-mono">
+              <strong className="text-[#0f172a] dark:text-slate-200 font-mono">
                 {totalCount}
               </strong>{" "}
               ฉบับ
             </span>
             {totalPagesCount > 1 && (
-              <span className="text-slate-400 font-normal">
-                (หน้า {activePage} จาก {totalPagesCount})
+              <span className="text-[#94a3b8] font-normal">
+                (หน้า {activePage} / {totalPagesCount})
               </span>
             )}
-            {isFetching && (
-              <CircularProgress
-                size={13}
-                sx={{ color: "#0284c7" }}
-                className="ml-1"
-              />
-            )}
+            <CustomSelect
+              value={table.state.pagination.pageSize}
+              onChange={(val) => {
+                table.setPageSize(Number(val));
+                table.setPageIndex(0);
+              }}
+              options={PAGE_SIZE_OPTIONS}
+              size="sm"
+              placement="top"
+              searchable={false}
+              className="w-28"
+            />
           </div>
 
           {totalPagesCount > 1 && (
-            <div className="flex items-center gap-1.5">
-              {/* Previous Page Button */}
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => handlePageChange(activePage - 1)}
-                disabled={activePage <= 1 || isFetching}
-                className="px-3 py-1.5 rounded-md border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-35 disabled:cursor-not-allowed transition-all font-medium flex items-center gap-1 shadow-2xs cursor-pointer"
+                onClick={() => table.previousPage()}
+                disabled={!table.getCanPreviousPage() || isFetching}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-[#e2e8f0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#334155] dark:text-slate-300 hover:bg-[#f1f5f9] dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
-                <ChevronLeft size={15} strokeWidth={1.75} />
-                <span>ก่อนหน้า</span>
+                <ChevronLeft size={14} strokeWidth={1.75} />
+                <span className="hidden sm:inline">ก่อนหน้า</span>
               </button>
 
-              {/* Page number indicators */}
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 mx-1">
                 {Array.from({ length: totalPagesCount }, (_, i) => i + 1)
-                  .filter((p) => {
-                    return (
+                  .filter(
+                    (p) =>
                       p === 1 ||
                       p === totalPagesCount ||
-                      Math.abs(p - activePage) <= 1
-                    );
-                  })
+                      Math.abs(p - activePage) <= 1,
+                  )
                   .map((p, idx, arr) => {
                     const prev = arr[idx - 1];
                     const showEllipsis = prev && p - prev > 1;
                     return (
                       <React.Fragment key={p}>
                         {showEllipsis && (
-                          <span className="px-1 text-slate-400">...</span>
+                          <span className="px-1.5 text-[#94a3b8] select-none">
+                            …
+                          </span>
                         )}
                         <button
                           type="button"
-                          onClick={() => handlePageChange(p)}
+                          onClick={() => table.setPageIndex(p - 1)}
                           disabled={isFetching}
-                          className={`w-8 h-8 rounded-md text-xs font-semibold transition-all select-none flex items-center justify-center cursor-pointer ${
+                          className={`min-w-[30px] h-[30px] px-2 rounded-[6px] font-mono text-xs font-medium transition-all select-none flex items-center justify-center cursor-pointer ${
                             p === activePage
-                              ? "bg-sky-600 text-white shadow-xs"
-                              : "bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-sky-500/40 hover:text-sky-700 dark:hover:text-sky-300 shadow-2xs"
+                              ? "bg-[#0284c7] text-white shadow-[0_1px_2px_0_rgba(2,132,199,0.3)]"
+                              : "text-[#64748b] dark:text-slate-400 hover:bg-[#f1f5f9] dark:hover:bg-slate-800 hover:text-[#0f172a] dark:hover:text-white"
                           }`}
                         >
                           {p}
@@ -1162,15 +1648,14 @@ export default function DocumentTable({
                   })}
               </div>
 
-              {/* Next Page Button */}
               <button
                 type="button"
-                onClick={() => handlePageChange(activePage + 1)}
-                disabled={activePage >= totalPagesCount || isFetching}
-                className="px-3 py-1.5 rounded-md border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-35 disabled:cursor-not-allowed transition-all font-medium flex items-center gap-1 shadow-2xs cursor-pointer"
+                onClick={() => table.nextPage()}
+                disabled={!table.getCanNextPage() || isFetching}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-[#e2e8f0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#334155] dark:text-slate-300 hover:bg-[#f1f5f9] dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
-                <span>ถัดไป</span>
-                <ChevronRight size={15} strokeWidth={1.75} />
+                <span className="hidden sm:inline">ถัดไป</span>
+                <ChevronRight size={14} strokeWidth={1.75} />
               </button>
             </div>
           )}
@@ -1215,41 +1700,39 @@ export default function DocumentTable({
         />
       )}
 
-      {/* In-App PDF Viewer Modal (design.md & ux.md compliant) */}
+      {/* Full-Screen In-App PDF Viewer Modal (design.md v2.0) */}
       <AnimatePresence>
         {pdfModalDoc && activePdf && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-            {/* Backdrop */}
+          <div className="fixed inset-0 z-50 flex">
             <motion.div
               variants={modalBackdropVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+              className="fixed inset-0 bg-[#0f172a]/85"
               onClick={handleClosePdf}
             />
 
-            {/* Modal Dialog */}
             <motion.div
               variants={modalDialogVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative w-full max-w-5xl h-[90vh] max-h-[900px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-slate-200/90 dark:border-slate-800 z-10 my-auto"
+              className="relative w-screen h-dvh bg-white dark:bg-slate-900 overflow-hidden flex flex-col z-10"
             >
               {/* Header */}
-              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+              <div className="px-5 py-3.5 bg-[#0f172a] text-white flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-[10px] bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
                     <FileText size={18} strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded-[6px] bg-slate-800 text-slate-300 shrink-0">
                         {pdfModalDoc.doc_no || "ไม่ระบุเลขที่"}
                       </span>
                       {pdfModalDoc.departments && (
-                        <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-sky-950 text-sky-300 border border-sky-800/60 shrink-0">
+                        <span className="text-[11px] px-2 py-0.5 rounded-[6px] font-medium bg-sky-950 text-sky-300 border border-sky-800/60 shrink-0">
                           {pdfModalDoc.departments.code}
                         </span>
                       )}
@@ -1271,34 +1754,31 @@ export default function DocumentTable({
 
                 {/* Right Actions */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {/* Open in new tab */}
                   <a
                     href={activePdf.file_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors"
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors"
                     title="เปิดไฟล์ในแท็บใหม่"
                   >
                     <ExternalLink size={14} strokeWidth={1.75} />
                     <span>เปิดแท็บใหม่</span>
                   </a>
 
-                  {/* Download */}
                   <a
                     href={activePdf.file_url}
                     download={activePdf.file_name}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition-colors shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-medium transition-colors shadow-2xs"
                     title="ดาวน์โหลดไฟล์ PDF"
                   >
                     <ArrowDownToLine size={14} strokeWidth={1.75} />
                     <span className="hidden sm:inline">ดาวน์โหลด</span>
                   </a>
 
-                  {/* Close button */}
                   <button
                     type="button"
                     onClick={handleClosePdf}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer ml-1"
+                    className="p-1.5 text-slate-400 hover:text-white rounded-[8px] hover:bg-slate-800 transition-colors cursor-pointer ml-1"
                     title="ปิดหน้าต่าง (Esc)"
                     aria-label="Close PDF Viewer"
                   >
@@ -1307,21 +1787,21 @@ export default function DocumentTable({
                 </div>
               </div>
 
-              {/* Multi-PDF Tabs if more than 1 PDF file */}
+              {/* Multi-PDF Tabs */}
               {activeDocPdfFiles.length > 1 && (
-                <div className="px-4 py-2 bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0">
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 mr-1">
+                <div className="px-4 py-2 bg-[#f1f5f9] dark:bg-slate-950 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0">
+                  <span className="text-[11px] font-semibold text-[#64748b] dark:text-slate-400 shrink-0 mr-1">
                     ไฟล์ PDF ({activeDocPdfFiles.length}):
                   </span>
-                  {activeDocPdfFiles.map((f: any, idx: number) => (
+                  {activeDocPdfFiles.map((f, idx) => (
                     <button
                       key={f.id || idx}
                       type="button"
                       onClick={() => setActivePdfIndex(idx)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] text-xs font-medium transition-colors cursor-pointer shrink-0 ${
                         activePdfIndex === idx
                           ? "bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-2xs border border-rose-200 dark:border-rose-900 font-semibold"
-                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/60"
+                          : "text-[#64748b] dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/60"
                       }`}
                     >
                       <FileText size={13} strokeWidth={1.75} />
@@ -1334,7 +1814,7 @@ export default function DocumentTable({
               )}
 
               {/* PDF Preview Iframe */}
-              <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0 relative">
+              <div className="flex-1 w-full bg-[#f1f5f9] dark:bg-slate-950 min-h-0 relative">
                 <iframe
                   src={activePdf.file_url}
                   className="w-full h-full border-0"
@@ -1343,14 +1823,14 @@ export default function DocumentTable({
               </div>
 
               {/* Footer */}
-              <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 shrink-0">
+              <div className="px-5 py-2.5 bg-[#f8fafc] dark:bg-slate-900 border-t border-[#e2e8f0] dark:border-slate-800 flex items-center justify-between text-xs text-[#64748b] dark:text-slate-400 shrink-0">
                 <div className="flex items-center gap-2 truncate">
-                  <span className="inline-flex items-center gap-1 text-[11px]">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px]">
+                    <span className="w-2 h-2 rounded-full bg-[#10b981]" />
                     <span>THP In-App PDF Viewer</span>
                   </span>
                   <span>•</span>
-                  <span className="truncate text-slate-600 dark:text-slate-300 font-medium">
+                  <span className="truncate text-[#334155] dark:text-slate-300 font-medium">
                     {activePdf.file_name}
                   </span>
                 </div>
@@ -1363,7 +1843,7 @@ export default function DocumentTable({
                       handleClosePdf();
                       setSelectedDoc(docToOpen);
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-[6px] text-xs font-medium text-[#0284c7] dark:text-sky-400 hover:bg-[#e0f2fe]/60 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
                   >
                     <Eye size={13} strokeWidth={1.75} />
                     <span>ดูรายละเอียดเอกสารเต็ม</span>
@@ -1371,7 +1851,7 @@ export default function DocumentTable({
                   <button
                     type="button"
                     onClick={handleClosePdf}
-                    className="px-3 py-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                    className="px-3 py-1 rounded-[6px] bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#334155] dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
                   >
                     ปิด
                   </button>

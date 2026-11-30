@@ -403,7 +403,7 @@ export default function UsersSection({
         icon={<Users size={20} strokeWidth={1.75} />}
         onRefresh={() => router.refresh()}
       >
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)]">
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
               ผู้ใช้งานทั้งหมด
@@ -454,9 +454,9 @@ export default function UsersSection({
       </AdminSectionHeader>
 
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-1 max-w-md">
-            <div className="relative flex-1">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0 lg:max-w-2xl">
+            <div className="relative flex-1 min-w-0">
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -475,14 +475,14 @@ export default function UsersSection({
               onChange={(val) => setUserRoleFilter(String(val))}
               options={USER_ROLE_FILTER_OPTIONS}
               size="sm"
-              className="w-48 sm:w-56 shrink-0"
+              className="w-full sm:w-52 md:w-56 shrink-0"
               leadingIcon={<Shield size={13} strokeWidth={1.75} />}
             />
           </div>
 
           <button
             onClick={() => setCreateModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer shrink-0 self-start md:self-auto"
           >
             <PlusCircle size={15} strokeWidth={1.75} />
             <span>เพิ่มผู้ใช้งานใหม่</span>

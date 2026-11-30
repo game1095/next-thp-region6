@@ -104,7 +104,7 @@ function UserFormDialogBody({
   const isEdit = mode === "edit";
 
   const [loading, setLoading] = useState(false);
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(isEdit && user ? user.username : "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState(isEdit && user ? user.full_name : "");
@@ -154,7 +154,12 @@ function UserFormDialogBody({
     const newPass = `Thp6@${randomDigits}`;
     setPassword(newPass);
     setShowPassword(true);
-    sweetAlertToast("info", `สร้างรหัสผ่านเริ่มต้น: ${newPass}`);
+    sweetAlertToast(
+      "info",
+      isEdit
+        ? `สร้างรหัสผ่านใหม่: ${newPass}`
+        : `สร้างรหัสผ่านเริ่มต้น: ${newPass}`,
+    );
   };
 
   const handleRoleChange = (val: string | number) => {
@@ -175,10 +180,43 @@ function UserFormDialogBody({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const trimmedUsername = username.trim();
+    const trimmedFullName = fullName.trim();
+    const trimmedPassword = password.trim();
+
+    if (!trimmedUsername || !trimmedFullName) {
+      await sweetAlertError(
+        "ข้อมูลไม่ครบถ้วน",
+        "กรุณากรอกชื่อผู้ใช้งาน (Username) และชื่อ-นามสกุลให้ครบถ้วน",
+      );
+      return;
+    }
+
+    if (/\s/.test(trimmedUsername)) {
+      await sweetAlertError(
+        "ชื่อผู้ใช้งานไม่ถูกต้อง",
+        "ชื่อผู้ใช้งาน (Username) ต้องไม่มีช่องว่าง",
+      );
+      return;
+    }
+
     if (isEdit) {
-      if (!user || !fullName.trim()) return;
+      if (!user) return;
+      if (trimmedPassword && trimmedPassword.length < 6) {
+        await sweetAlertError(
+          "รหัสผ่านสั้นเกินไป",
+          "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร",
+        );
+        return;
+      }
     } else {
-      if (!username || !password || !fullName) return;
+      if (!trimmedPassword || trimmedPassword.length < 6) {
+        await sweetAlertError(
+          "รหัสผ่านไม่ถูกต้อง",
+          "กรุณากรอกรหัสผ่านอย่างน้อย 6 ตัวอักษร",
+        );
+        return;
+      }
     }
 
     if (role === "department_user" && !deptId) {
@@ -197,7 +235,9 @@ function UserFormDialogBody({
     try {
       if (isEdit && user) {
         await updateUserAdmin(user.id, {
-          full_name: fullName.trim(),
+          username: trimmedUsername,
+          password: trimmedPassword || undefined,
+          full_name: trimmedFullName,
           phone_number: phoneNumber.trim() || undefined,
           role,
           department_id:
@@ -210,9 +250,9 @@ function UserFormDialogBody({
         router.refresh();
       } else {
         await createUserAdmin({
-          username: username.trim(),
-          password: password.trim(),
-          full_name: fullName.trim(),
+          username: trimmedUsername,
+          password: trimmedPassword,
+          full_name: trimmedFullName,
           phone_number: phoneNumber.trim() || undefined,
           role,
           department_id:
@@ -286,83 +326,99 @@ function UserFormDialogBody({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Credentials section (Create mode only) */}
-        {!isEdit && (
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              <KeyRound size={12} className="text-sky-500" />
-              <span>ข้อมูลบัญชีและรหัสผ่าน (Credentials)</span>
+        {/* Credentials section (Create & Edit modes) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <KeyRound size={12} className="text-sky-500" />
+            <span>ข้อมูลบัญชีและรหัสผ่าน (Credentials)</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Username */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                ชื่อผู้ใช้งาน (Username){" "}
+                <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <AtSign
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  required
+                  maxLength={50}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="เช่น user_rp, user_tk"
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all placeholder:font-sans placeholder:text-slate-400"
+                />
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {/* Username */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  ชื่อผู้ใช้งาน (Username){" "}
-                  <span className="text-rose-500">*</span>
+            {/* Password (required in create, optional in edit) */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {isEdit ? (
+                    <>
+                      รหัสผ่านใหม่{" "}
+                      <span className="font-normal text-slate-400">
+                        (ไม่บังคับ)
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      รหัสผ่านเริ่มต้น <span className="text-rose-500">*</span>
+                    </>
+                  )}
                 </label>
-                <div className="relative">
-                  <AtSign
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="เช่น user_rp, user_tk"
-                    className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all placeholder:font-sans placeholder:text-slate-400"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={handleGeneratePassword}
+                  className="text-[11px] text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
+                  title="สุ่มรหัสผ่านอัตโนมัติ"
+                >
+                  <Sparkles size={11} />
+                  <span>สุ่มรหัส</span>
+                </button>
               </div>
-
-              {/* Initial Password */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    รหัสผ่านเริ่มต้น <span className="text-rose-500">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="text-[11px] text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
-                    title="สุ่มรหัสผ่านอัตโนมัติ"
-                  >
-                    <Sparkles size={11} />
-                    <span>สุ่มรหัส</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <Lock
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                  />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="อย่างน้อย 6 ตัวอักษร"
-                    className="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-mono placeholder:font-sans placeholder:text-slate-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
-                    tabIndex={-1}
-                    title={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
-                  >
-                    {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
+              <div className="relative">
+                <Lock
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required={!isEdit}
+                  minLength={isEdit && !password ? undefined : 6}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={
+                    isEdit
+                      ? "เว้นว่างหากไม่เปลี่ยน (อย่างน้อย 6 ตัวอักษร)"
+                      : "อย่างน้อย 6 ตัวอักษร"
+                  }
+                  className="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-mono placeholder:font-sans placeholder:text-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+                  tabIndex={-1}
+                  title={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
               </div>
             </div>
           </div>
-        )}
+        </div>
 
         {/* Personal Info */}
-        <div className={isEdit ? "space-y-2.5" : "space-y-2.5 pt-1"}>
+        <div className="space-y-2.5 pt-1">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             <UserCheck size={12} className="text-sky-500" />
             <span>ข้อมูลส่วนตัวและการติดต่อ (Personal Info)</span>
@@ -500,7 +556,7 @@ function UserFormDialogBody({
             <Info size={13} className="text-slate-400 shrink-0" />
             <span>
               {isEdit
-                ? 'หากต้องการเปลี่ยนรหัสผ่าน ให้ใช้ฟังก์ชัน "รีเซ็ตรหัสผ่าน" ในตาราง'
+                ? "เว้นว่างช่องรหัสผ่านหากไม่ต้องการเปลี่ยนรหัสผ่านเดิม"
                 : "เจ้าหน้าที่สามารถเปลี่ยนรหัสผ่านได้หลังเข้าสู่ระบบครั้งแรก"}
             </span>
           </div>

@@ -1,11 +1,11 @@
-import React from 'react';
-import { getServerSession } from 'next-auth';
-import { redirect } from 'next/navigation';
-import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
-import { getDocuments } from '@/actions/documents';
-import DocumentsClient from './DocumentsClient';
-import { user_role } from '@prisma/client';
+import React from "react";
+import { getServerSession } from "next-auth";
+import { redirect } from "next/navigation";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getDocuments } from "@/actions/documents";
+import DocumentsClient from "./DocumentsClient";
+import { doc_priority } from "@prisma/client";
 
 export const revalidate = 0;
 
@@ -17,18 +17,25 @@ export default async function DocumentsPage({
   const session = await getServerSession(authOptions);
 
   if (!session?.user?.id) {
-    redirect('/login?callbackUrl=/documents');
+    redirect("/login?callbackUrl=/documents");
   }
 
   const resolvedParams = await searchParams;
-  const page = typeof resolvedParams.page === 'string' ? parseInt(resolvedParams.page, 10) : 1;
-  const keyword = typeof resolvedParams.q === 'string' ? resolvedParams.q : undefined;
-  
+  const page =
+    typeof resolvedParams.page === "string"
+      ? parseInt(resolvedParams.page, 10)
+      : 1;
+  const keyword =
+    typeof resolvedParams.q === "string" ? resolvedParams.q : undefined;
+
   let departmentId: number | undefined = undefined;
   let departmentCode: string | undefined = undefined;
 
   // Resolve department filter for all user roles
-  if (typeof resolvedParams.dept === 'string' && resolvedParams.dept !== 'ALL') {
+  if (
+    typeof resolvedParams.dept === "string" &&
+    resolvedParams.dept !== "ALL"
+  ) {
     const parsed = parseInt(resolvedParams.dept, 10);
     if (!isNaN(parsed)) {
       departmentId = parsed;
@@ -43,12 +50,21 @@ export default async function DocumentsPage({
   }
 
   const priorityParam =
-    typeof resolvedParams.priority === 'string' && resolvedParams.priority !== 'ALL'
-      ? (resolvedParams.priority as any)
+    typeof resolvedParams.priority === "string" &&
+    resolvedParams.priority !== "ALL"
+      ? (resolvedParams.priority as doc_priority)
       : undefined;
 
+  const publishStatusParam: "all" | "published" | "draft" =
+    resolvedParams.publish === "published" || resolvedParams.publish === "draft"
+      ? resolvedParams.publish
+      : "all";
+
   let docTypeId: number | undefined = undefined;
-  if (typeof resolvedParams.docType === 'string' && resolvedParams.docType !== 'ALL') {
+  if (
+    typeof resolvedParams.docType === "string" &&
+    resolvedParams.docType !== "ALL"
+  ) {
     const parsed = parseInt(resolvedParams.docType, 10);
     if (!isNaN(parsed)) {
       docTypeId = parsed;
@@ -56,11 +72,13 @@ export default async function DocumentsPage({
   }
 
   const startDateParam =
-    typeof resolvedParams.startDate === 'string' && resolvedParams.startDate.trim() !== ''
+    typeof resolvedParams.startDate === "string" &&
+    resolvedParams.startDate.trim() !== ""
       ? resolvedParams.startDate.trim()
       : undefined;
   const endDateParam =
-    typeof resolvedParams.endDate === 'string' && resolvedParams.endDate.trim() !== ''
+    typeof resolvedParams.endDate === "string" &&
+    resolvedParams.endDate.trim() !== ""
       ? resolvedParams.endDate.trim()
       : undefined;
 
@@ -73,32 +91,31 @@ export default async function DocumentsPage({
       departmentCode,
       docTypeId,
       priority: priorityParam,
+      publishStatus: publishStatusParam,
       startDate: startDateParam,
       endDate: endDateParam,
-      status: 'active',
+      status: "active",
     }),
     prisma.departments.findMany({
       where: { is_active: true },
-      orderBy: { code: 'asc' },
+      orderBy: { code: "asc" },
     }),
     prisma.document_types.findMany({
       where: { is_active: true },
-      orderBy: { id: 'asc' },
+      orderBy: { id: "asc" },
     }),
     prisma.local_pos.findMany({
       where: { is_active: true },
-      orderBy: { po_code: 'asc' },
+      orderBy: { po_code: "asc" },
     }),
   ]);
 
   const currentDept =
-    typeof resolvedParams.dept === 'string'
-      ? resolvedParams.dept
-      : 'ALL';
+    typeof resolvedParams.dept === "string" ? resolvedParams.dept : "ALL";
 
   return (
     <DocumentsClient
-      initialDocuments={docResult.documents as any}
+      initialDocuments={docResult.documents}
       departments={departments}
       docTypes={docTypes}
       localPos={localPos}
@@ -106,12 +123,21 @@ export default async function DocumentsPage({
       totalPages={docResult.pagination.totalPages}
       currentPage={docResult.pagination.page}
       currentUser={session.user}
-      currentQuery={keyword || ''}
+      currentQuery={keyword || ""}
       currentDept={currentDept}
-      currentDocType={typeof resolvedParams.docType === 'string' ? resolvedParams.docType : 'ALL'}
-      currentPriority={typeof resolvedParams.priority === 'string' ? resolvedParams.priority : 'ALL'}
-      currentStartDate={startDateParam || ''}
-      currentEndDate={endDateParam || ''}
+      currentDocType={
+        typeof resolvedParams.docType === "string"
+          ? resolvedParams.docType
+          : "ALL"
+      }
+      currentPriority={
+        typeof resolvedParams.priority === "string"
+          ? resolvedParams.priority
+          : "ALL"
+      }
+      currentPublishStatus={publishStatusParam}
+      currentStartDate={startDateParam || ""}
+      currentEndDate={endDateParam || ""}
     />
   );
 }

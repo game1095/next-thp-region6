@@ -293,7 +293,7 @@ export default function DocumentForm({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl xl:max-w-5xl mx-auto space-y-6">
       {/* Top back link and title */}
       <div className="flex items-center justify-between">
         <Link
@@ -305,7 +305,7 @@ export default function DocumentForm({
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-8 transition-colors">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 lg:p-8 transition-colors">
         <div className="border-b border-slate-100 dark:border-slate-800 pb-5 mb-6">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">
             สร้างบันทึกข้อความ / ออกเลขคำสั่งใหม่

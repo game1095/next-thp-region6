@@ -204,7 +204,7 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
         icon={<History size={20} strokeWidth={1.75} />}
         onRefresh={() => router.refresh()}
       >
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           <button
             type="button"
             onClick={() => {
@@ -327,8 +327,8 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
 
       <section className="bg-white dark:bg-slate-900 rounded-[14px] border border-slate-200 dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)]">
         {/* Panel Header */}
-        <div className="px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
+        <div className="px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-800/60 flex items-center justify-center shrink-0">
               <History size={18} strokeWidth={1.75} />
             </div>
@@ -349,7 +349,7 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
           </div>
 
           {/* Severity Quick-Filter Segmented Control */}
-          <div className="inline-flex items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 self-start lg:self-auto">
+          <div className="inline-flex flex-wrap items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 self-start xl:self-auto max-w-full">
             {(
               [
                 { key: "ALL", label: "ทั้งหมด", count: auditLogs.length },
@@ -402,8 +402,8 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
         </div>
 
         {/* Search & Multi-Filter Toolbar */}
-        <div className="px-5 py-3.5 sm:px-6 bg-[#f8fafc]/70 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="relative flex-1 max-w-lg">
+        <div className="px-5 py-3.5 sm:px-6 bg-[#f8fafc]/70 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="relative flex-1 xl:max-w-lg min-w-0">
             <Search
               size={15}
               strokeWidth={1.75}

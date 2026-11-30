@@ -6,7 +6,16 @@ import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useThemeMode } from "@/providers/AppThemeProvider";
 import OmniSearch from "@/components/shared/OmniSearch";
-import { Menu, Search, Sun, Moon, Globe, LogOut } from "lucide-react";
+import {
+  Menu,
+  Search,
+  Sun,
+  Moon,
+  Globe,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { dropdownPopVariants } from "@/lib/animations";
 
@@ -48,32 +57,49 @@ export default function ManagementHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-20 w-full h-14 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 transition-colors">
-        {/* Left: Mobile hamburger & breadcrumb */}
-        <div className="flex items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-20 w-full h-14 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-5 lg:px-6 xl:px-8 flex items-center justify-between gap-3 transition-colors">
+        {/* Left: Mobile hamburger / Desktop sidebar toggle & breadcrumb */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
+            type="button"
             onClick={onOpenMobileSidebar}
-            className="lg:hidden p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer transition-colors"
+            className="lg:hidden p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer transition-colors shrink-0"
             aria-label="Toggle mobile menu"
           >
             <Menu size={18} strokeWidth={1.75} />
           </button>
 
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400 font-medium hidden sm:inline">
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="hidden lg:inline-flex p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer transition-colors shrink-0"
+              title={collapsed ? "ขยายแถบเมนู (Ctrl+B)" : "ย่อแถบเมนู (Ctrl+B)"}
+              aria-label={collapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={17} strokeWidth={1.75} />
+              ) : (
+                <PanelLeftClose size={17} strokeWidth={1.75} />
+              )}
+            </button>
+          )}
+
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <span className="text-slate-400 font-medium hidden md:inline shrink-0">
               {isAdminRoute ? "ระบบบริหารจัดการของผู้ดูแล" : "จัดการระบบ"}
             </span>
-            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">
+            <span className="text-slate-300 dark:text-slate-700 hidden md:inline shrink-0">
               /
             </span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">
+            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
               {getPageTitle(pathname)}
             </span>
           </div>
         </div>
 
         {/* Right: Search, Theme toggle, User avatar */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Search Trigger (Omni-Search Ctrl+K) */}
           <button
             onClick={() => setSearchOpen(true)}

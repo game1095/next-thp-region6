@@ -118,9 +118,9 @@ export default function DocumentDetailsClient({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl xl:max-w-6xl mx-auto space-y-6">
       {/* Top back bar & Action buttons */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/documents"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
@@ -129,7 +129,7 @@ export default function DocumentDetailsClient({
           <span>กลับไปหน้ารายการเอกสาร</span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {pdfFiles.length > 0 && (
             <button
               type="button"
@@ -377,26 +377,30 @@ export default function DocumentDetailsClient({
         )}
       </div>
 
-      {/* In-App PDF Viewer Modal */}
+      {/* Full-Screen In-App PDF Viewer Modal */}
       {pdfPreviewUrl && (
-        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col p-4 sm:p-8 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between text-white pb-3 max-w-6xl w-full mx-auto">
-            <h3 className="font-bold text-sm truncate flex items-center gap-2">
+        <div className="fixed inset-0 z-50 w-screen h-dvh bg-[#0f172a] flex flex-col animate-in fade-in duration-200">
+          <div className="px-5 py-3 bg-[#0f172a] border-b border-slate-800 flex items-center justify-between text-white shrink-0">
+            <h3 className="font-semibold text-sm truncate flex items-center gap-2">
               <FileText
                 size={18}
                 strokeWidth={1.75}
-                className="text-rose-400"
+                className="text-rose-400 shrink-0"
               />
-              <span>ดูตัวอย่างเอกสาร PDF (In-App PDF Viewer)</span>
+              <span className="truncate">
+                ดูตัวอย่างเอกสาร PDF (In-App PDF Viewer)
+              </span>
             </h3>
             <button
+              type="button"
               onClick={() => setPdfPreviewUrl(null)}
-              className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer shrink-0"
+              title="ปิดหน้าต่าง"
             >
               <X size={20} strokeWidth={1.75} />
             </button>
           </div>
-          <div className="flex-1 max-w-6xl w-full mx-auto bg-slate-100 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
+          <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 overflow-hidden min-h-0">
             <iframe
               src={pdfPreviewUrl}
               className="w-full h-full border-0"

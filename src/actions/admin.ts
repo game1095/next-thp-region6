@@ -229,6 +229,8 @@ export async function resetUserPasswordAdmin(userId: number, newPassword: string
 export async function updateUserAdmin(
   userId: number,
   data: {
+    username?: string;
+    password?: string;
     full_name: string;
     phone_number?: string;
     role: user_role;
@@ -237,6 +239,54 @@ export async function updateUserAdmin(
   }
 ) {
   const adminId = await checkAdmin();
+
+  const existingUser = await prisma.users.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, full_name: true },
+  });
+
+  if (!existingUser) {
+    throw new Error('ไม่พบข้อมูลผู้ใช้งานที่ต้องการแก้ไข');
+  }
+
+  const trimmedFullName = data.full_name?.trim();
+  if (!trimmedFullName) {
+    throw new Error('กรุณากรอกชื่อ-นามสกุล');
+  }
+
+  // Validate username if provided
+  let nextUsername = existingUser.username;
+  if (data.username !== undefined) {
+    const trimmedUsername = data.username.trim();
+    if (!trimmedUsername) {
+      throw new Error('กรุณากรอกชื่อผู้ใช้งาน (Username)');
+    }
+    if (/\s/.test(trimmedUsername)) {
+      throw new Error('ชื่อผู้ใช้งาน (Username) ต้องไม่มีช่องว่าง');
+    }
+    if (trimmedUsername.length > 50) {
+      throw new Error('ชื่อผู้ใช้งาน (Username) ต้องไม่เกิน 50 ตัวอักษร');
+    }
+    if (trimmedUsername !== existingUser.username) {
+      const duplicate = await prisma.users.findUnique({
+        where: { username: trimmedUsername },
+        select: { id: true },
+      });
+      if (duplicate && duplicate.id !== userId) {
+        throw new Error(`ชื่อผู้ใช้งาน "${trimmedUsername}" มีอยู่ในระบบแล้ว`);
+      }
+      nextUsername = trimmedUsername;
+    }
+  }
+
+  // Validate and hash new password if provided
+  let passwordHash: string | undefined;
+  if (data.password !== undefined && data.password !== '') {
+    if (data.password.length < 6) {
+      throw new Error('รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+    }
+    passwordHash = await bcrypt.hash(data.password, 10);
+  }
 
   // Validate affiliation strictly by role
   let deptId: number | null = null;
@@ -257,8 +307,10 @@ export async function updateUserAdmin(
   await prisma.users.update({
     where: { id: userId },
     data: {
-      full_name: data.full_name,
-      phone_number: data.phone_number || null,
+      username: nextUsername,
+      ...(passwordHash ? { password_hash: passwordHash } : {}),
+      full_name: trimmedFullName,
+      phone_number: data.phone_number?.trim() || null,
       role: data.role,
       department_id: deptId,
       local_po_id: localPoId,
@@ -270,7 +322,18 @@ export async function updateUserAdmin(
     action: 'UPDATE_USER',
     tableName: 'users',
     recordId: userId,
-    details: data,
+    details: {
+      username: nextUsername,
+      ...(nextUsername !== existingUser.username
+        ? { previous_username: existingUser.username }
+        : {}),
+      full_name: trimmedFullName,
+      phone_number: data.phone_number?.trim() || null,
+      role: data.role,
+      department_id: deptId,
+      local_po_id: localPoId,
+      password_changed: Boolean(passwordHash),
+    },
   });
 
   revalidatePath('/admin', 'layout');

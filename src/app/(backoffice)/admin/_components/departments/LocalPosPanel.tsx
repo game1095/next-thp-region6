@@ -331,8 +331,8 @@ export default function LocalPosPanel({
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="px-5 py-3.5 sm:px-6 bg-[#f8fafc]/70 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+      <div className="px-5 py-3.5 sm:px-6 bg-[#f8fafc]/70 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 min-w-0">
           {/* Search Input */}
           <div className="relative flex-1 max-w-md">
             <Search
@@ -379,8 +379,8 @@ export default function LocalPosPanel({
         </div>
 
         {/* Status Segmented Filter Pills */}
-        <div className="flex items-center justify-between sm:justify-end gap-3">
-          <div className="inline-flex items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
+        <div className="flex items-center justify-between sm:justify-end gap-3 max-w-full overflow-x-auto">
+          <div className="inline-flex flex-wrap items-center p-1 rounded-[10px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
             {(
               [
                 { key: "ALL", label: "ทั้งหมด", count: localPos.length },

@@ -22,6 +22,7 @@ export interface GetDocumentsFilter {
   departmentCode?: string;
   docTypeId?: number;
   priority?: doc_priority;
+  publishStatus?: 'all' | 'published' | 'draft';
   startDate?: string;
   endDate?: string;
   page?: number;
@@ -37,6 +38,7 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     departmentCode,
     docTypeId,
     priority,
+    publishStatus,
     startDate,
     endDate,
     page = 1,
@@ -130,13 +132,17 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
 
   if (onlyPublished) {
     where.is_published = true;
+  } else if (publishStatus === 'published') {
+    where.is_published = true;
+  } else if (publishStatus === 'draft') {
+    where.is_published = false;
   }
 
   if (docTypeId !== undefined && !isNaN(docTypeId) && docTypeId > 0) {
     where.doc_type_id = docTypeId;
   }
 
-  if (priority && priority !== ('ALL' as any)) {
+  if (priority && String(priority) !== 'ALL') {
     where.priority = priority;
   }
 
@@ -686,6 +692,199 @@ export async function softDeleteDocument(id: number) {
   return { success: true };
 }
 
+export interface DocumentSummaryStats {
+  total: number;
+  published: number;
+  draft: number;
+  urgent: number;
+  pendingAck: number;
+}
+
+export async function getDocumentSummaryStats(): Promise<DocumentSummaryStats> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return { total: 0, published: 0, draft: 0, urgent: 0, pendingAck: 0 };
+  }
+
+  const baseWhere: Prisma.documentsWhereInput = {
+    deleted_at: null,
+  };
+
+  if (session.user.role === user_role.department_user) {
+    baseWhere.department_id = session.user.department_id || -1;
+  } else if (session.user.role === user_role.local_po_user) {
+    const userPoId = session.user.local_po_id;
+    const poConditions: Prisma.documentsWhereInput[] = [
+      { document_acknowledgements: { none: {} } },
+    ];
+    if (userPoId) {
+      poConditions.push({
+        document_acknowledgements: {
+          some: { local_po_id: userPoId },
+        },
+      });
+    }
+    baseWhere.AND = [{ OR: poConditions }];
+  }
+
+  const [total, published, draft, urgent, pendingAck] = await Promise.all([
+    prisma.documents.count({ where: baseWhere }),
+    prisma.documents.count({ where: { ...baseWhere, is_published: true } }),
+    prisma.documents.count({ where: { ...baseWhere, is_published: false } }),
+    prisma.documents.count({
+      where: {
+        ...baseWhere,
+        priority: { in: [doc_priority.very_urgent, doc_priority.most_urgent] },
+      },
+    }),
+    session.user.role === user_role.local_po_user && session.user.local_po_id
+      ? prisma.documents.count({
+          where: {
+            deleted_at: null,
+            document_acknowledgements: {
+              some: {
+                local_po_id: session.user.local_po_id,
+                is_acknowledged: false,
+              },
+            },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  return { total, published, draft, urgent, pendingAck };
+}
+
+export async function bulkUpdateDocumentPublishStatus(
+  ids: number[],
+  isPublished: boolean
+) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์เปลี่ยนสถานะการเผยแพร่เอกสาร');
+  }
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกเอกสารอย่างน้อย 1 รายการ');
+  }
+
+  const userId = parseInt(session.user.id, 10);
+
+  const scopeWhere: Prisma.documentsWhereInput = {
+    id: { in: validIds },
+    deleted_at: null,
+  };
+
+  if (session.user.role === user_role.department_user) {
+    scopeWhere.department_id = session.user.department_id || -1;
+  }
+
+  const targetDocs = await prisma.documents.findMany({
+    where: scopeWhere,
+    select: { id: true, title: true, doc_no: true },
+  });
+
+  if (targetDocs.length === 0) {
+    throw new Error('ไม่พบเอกสารที่ท่านมีสิทธิ์ดำเนินการ');
+  }
+
+  const allowedIds = targetDocs.map((d) => d.id);
+
+  await prisma.documents.updateMany({
+    where: { id: { in: allowedIds } },
+    data: {
+      is_published: isPublished,
+      updated_at: new Date(),
+    },
+  });
+
+  await logAudit({
+    userId,
+    action: isPublished ? 'BULK_PUBLISH' : 'BULK_UNPUBLISH',
+    tableName: 'documents',
+    details: {
+      count: allowedIds.length,
+      document_ids: allowedIds,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/dashboard');
+  revalidatePath('/documents');
+  return { success: true, count: allowedIds.length };
+}
+
+export async function bulkSoftDeleteDocuments(ids: number[]) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    throw new Error('ท่านไม่มีสิทธิ์ลบเอกสาร');
+  }
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกเอกสารอย่างน้อย 1 รายการ');
+  }
+
+  const userId = parseInt(session.user.id, 10);
+
+  const scopeWhere: Prisma.documentsWhereInput = {
+    id: { in: validIds },
+    deleted_at: null,
+  };
+
+  if (session.user.role === user_role.department_user) {
+    scopeWhere.department_id = session.user.department_id || -1;
+  }
+
+  const targetDocs = await prisma.documents.findMany({
+    where: scopeWhere,
+    select: { id: true, title: true, doc_no: true },
+  });
+
+  if (targetDocs.length === 0) {
+    throw new Error('ไม่พบเอกสารที่ท่านมีสิทธิ์ลบ');
+  }
+
+  const allowedIds = targetDocs.map((d) => d.id);
+
+  await prisma.documents.updateMany({
+    where: { id: { in: allowedIds } },
+    data: {
+      deleted_at: new Date(),
+      updated_at: new Date(),
+    },
+  });
+
+  await logAudit({
+    userId,
+    action: 'BULK_SOFT_DELETE',
+    tableName: 'documents',
+    details: {
+      count: allowedIds.length,
+      document_ids: allowedIds,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/dashboard');
+  revalidatePath('/documents');
+  revalidatePath('/admin/trash');
+  return { success: true, count: allowedIds.length };
+}
+
 export async function restoreDocument(id: number) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
@@ -975,7 +1174,7 @@ export async function getPublicDocuments(
     where.doc_type_id = docTypeId;
   }
 
-  if (priority && (priority as any) !== 'ALL') {
+  if (priority && String(priority) !== 'ALL') {
     where.priority = priority;
   }
 

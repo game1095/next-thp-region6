@@ -135,12 +135,12 @@ export default function ExportSection({
 
       <div className="space-y-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <FileSpreadsheet
                   size={16}
-                  className="text-emerald-600 dark:text-emerald-400"
+                  className="text-emerald-600 dark:text-emerald-400 shrink-0"
                 />
                 <span>
                   ส่งออกรายงานการรับทราบเอกสารสั่งการ (Acknowledgement Export)
@@ -152,7 +152,7 @@ export default function ExportSection({
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleLoadExportData}
@@ -176,8 +176,8 @@ export default function ExportSection({
           </div>
 
           {/* Filter Search */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="relative flex-1 sm:max-w-sm">
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"

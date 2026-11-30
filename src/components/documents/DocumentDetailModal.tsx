@@ -622,16 +622,16 @@ export default function DocumentDetailModal({
             </div>
           </motion.div>
 
-          {/* In-App PDF Viewer Sub-Modal */}
+          {/* Full-Screen In-App PDF Viewer Sub-Modal */}
           <AnimatePresence>
             {pdfPreviewUrl && (
-              <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
+              <div className="fixed inset-0 z-60 flex">
                 <motion.div
                   variants={modalBackdropVariants}
                   initial="initial"
                   animate="animate"
                   exit="exit"
-                  className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
+                  className="fixed inset-0 bg-slate-950/90"
                   onClick={() => setPdfPreviewUrl(null)}
                 />
                 <motion.div
@@ -639,25 +639,29 @@ export default function DocumentDetailModal({
                   initial="initial"
                   animate="animate"
                   exit="exit"
-                  className="relative w-full max-w-5xl h-[85vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-slate-700 z-10"
+                  className="relative w-screen h-dvh bg-white dark:bg-slate-900 overflow-hidden flex flex-col z-10"
                 >
-                  <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-                    <span className="text-xs font-semibold flex items-center gap-2">
+                  <div className="px-5 py-3 bg-[#0f172a] text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+                    <span className="text-xs sm:text-sm font-semibold flex items-center gap-2 truncate">
                       <FileText
                         size={16}
                         strokeWidth={1.75}
-                        className="text-rose-400"
+                        className="text-rose-400 shrink-0"
                       />
-                      <span>ตัวอย่างเอกสาร PDF (In-App PDF Viewer)</span>
+                      <span className="truncate">
+                        ตัวอย่างเอกสาร PDF (In-App PDF Viewer)
+                      </span>
                     </span>
                     <button
+                      type="button"
                       onClick={() => setPdfPreviewUrl(null)}
-                      className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                      title="ปิดหน้าต่าง (Esc)"
                     >
-                      <X size={16} strokeWidth={1.75} />
+                      <X size={18} strokeWidth={1.75} />
                     </button>
                   </div>
-                  <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950">
+                  <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0">
                     <iframe
                       src={pdfPreviewUrl}
                       className="w-full h-full border-0"

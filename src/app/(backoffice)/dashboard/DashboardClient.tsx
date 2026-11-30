@@ -521,9 +521,9 @@ export default function DashboardClient({
         )}
       </div>
 
-      {/* 2. Metric Cards with generous whitespace (gap-4 sm:gap-5) & multi-layer elevation */}
+      {/* 2. Metric Cards with generous whitespace & multi-layer elevation */}
       {data.role === "admin" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {/* Card 1: Total Docs */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:hover:border-slate-700 transition-all">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
@@ -711,19 +711,19 @@ export default function DashboardClient({
         </div>
       )}
 
-      {/* 3. Cohesive Two-Column Layout (Worklist 70% : Utilities 30%) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Worklist Table (8 Cols) */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
+      {/* 3. Cohesive Two-Column Layout (Stacked on <=1279px laptops so table has full width; 8:4 on xl / 9:3 on 2xl) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
+        {/* Left Column: Worklist Table */}
+        <div className="xl:col-span-8 2xl:col-span-9 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
           {/* Worklist Header, Search Bar & Filter Controls (Notion/Linear enterprise styling) */}
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3">
             {/* Top Bar: Title & Count + Segmented Status Tabs */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-bold text-sm text-slate-900 dark:text-white">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
                   บันทึกข้อความและคำสั่งล่าสุด
                 </span>
-                <span className="text-[11px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-mono">
+                <span className="text-[11px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-mono shrink-0">
                   {searchResults !== null
                     ? `พบ ${totalFound ?? displayDocs.length}`
                     : displayDocs.length}
@@ -731,7 +731,7 @@ export default function DashboardClient({
               </div>
 
               {/* Quick Status Tabs */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs shrink-0 self-start sm:self-auto">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs shrink-0 self-start md:self-auto max-w-full">
                 <button
                   type="button"
                   onClick={() => setFilterTab("all")}
@@ -825,7 +825,7 @@ export default function DashboardClient({
               />
 
               {/* Date Range Filter */}
-              <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 rounded-lg px-2.5 py-1 text-xs text-slate-700 dark:text-slate-200 shrink-0">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 rounded-lg px-2.5 py-1 text-xs text-slate-700 dark:text-slate-200 max-w-full">
                 <Calendar
                   size={13}
                   strokeWidth={1.75}
@@ -1047,8 +1047,8 @@ export default function DashboardClient({
           </div>
         </div>
 
-        {/* Right Column: Unified Operations & Activity Panel (Single Continuous Container) */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+        {/* Right Column: Unified Operations & Activity Panel (2-col on md-lg, 1-col sidebar on xl+) */}
+        <div className="xl:col-span-4 2xl:col-span-3 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 divide-y md:divide-y-0 md:divide-x xl:divide-x-0 xl:divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
           {/* Section 1: Quick Management Shortcuts (For Admin) */}
           {data.role === "admin" && (
             <div className="p-4 sm:p-5 space-y-2.5">

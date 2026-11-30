@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
   useLegacyTable,
@@ -11,7 +11,7 @@ import { flexRender } from "@tanstack/react-table";
 import DepartmentBadge, {
   departmentColors,
 } from "@/components/shared/DepartmentBadge";
-import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
+import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import {
   createSystemManual,
   updateSystemManual,
@@ -22,7 +22,6 @@ import {
   BookOpen,
   ExternalLink,
   FileText,
-  Plus,
   PlusCircle,
   X,
   FileEdit,
@@ -31,16 +30,15 @@ import {
   SlidersHorizontal,
   Upload,
   Link as LinkIcon,
-  Download,
-  Maximize2,
-  RefreshCw,
-  FolderOpen,
-  Sparkles,
+  ArrowDownToLine,
+  RotateCcw,
   Layers,
   Laptop,
   List,
   LayoutGrid,
   Building2,
+  Save,
+  FolderOpen,
 } from "lucide-react";
 import CircularProgress from "@mui/material/CircularProgress";
 import { motion, AnimatePresence } from "framer-motion";
@@ -48,10 +46,10 @@ import {
   fadeUpVariants,
   modalBackdropVariants,
   modalDialogVariants,
+  smoothTransition,
 } from "@/lib/animations";
 import {
   sweetAlertToast,
-  sweetAlertSuccess,
   sweetAlertError,
   sweetAlertConfirm,
 } from "@/lib/sweetalert";
@@ -77,7 +75,16 @@ interface SystemsClientProps {
   categories: SystemCategory[];
 }
 
-// TanStack Table: Category Systems & Manuals Table (architecture.md)
+function formatDisplayHost(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname + (parsed.pathname !== "/" ? parsed.pathname : "");
+  } catch {
+    return url;
+  }
+}
+
+// TanStack Table: Category Systems & Manuals Table (design.md: data-table-container & table-action-group)
 function CategoryManualsTable({
   manuals,
   categoryId,
@@ -99,7 +106,7 @@ function CategoryManualsTable({
         id: "index",
         header: () => <div className="text-center">#</div>,
         cell: ({ row }) => (
-          <div className="text-center font-mono text-slate-400 text-[11px]">
+          <div className="text-center font-mono text-[#94a3b8] text-xs">
             {row.index + 1}
           </div>
         ),
@@ -110,25 +117,32 @@ function CategoryManualsTable({
       },
       {
         id: "title",
-        header: "ชื่อระบบงาน / เอกสาร SOP",
+        header: "ชื่อระบบงาน / คู่มือ SOP",
         cell: ({ row }) => {
           const sys = row.original;
+          const isPdfOnly = Boolean(sys.manual_file_url && !sys.link_url);
           return (
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-100/80 dark:border-sky-900/40">
-                {sys.manual_file_url && !sys.link_url ? (
+            <div className="flex items-center gap-3 min-w-0 transition-transform duration-150 group-hover:translate-x-[2px]">
+              <div
+                className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 border ${
+                  isPdfOnly
+                    ? "bg-[#fef2f2] dark:bg-rose-950/50 text-[#ef4444] dark:text-rose-400 border-rose-200/60 dark:border-rose-800/50"
+                    : "bg-[#e0f2fe]/75 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border-sky-200/60 dark:border-sky-800/50"
+                }`}
+              >
+                {isPdfOnly ? (
                   <FileText size={15} strokeWidth={1.75} />
                 ) : (
                   <Laptop size={15} strokeWidth={1.75} />
                 )}
               </div>
               <div className="min-w-0">
-                <span className="font-semibold text-slate-900 dark:text-white block truncate leading-snug">
+                <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-white block truncate leading-snug">
                   {sys.title}
                 </span>
                 {sys.link_url && (
-                  <span className="text-[10px] text-slate-400 font-mono truncate block max-w-md">
-                    {sys.link_url}
+                  <span className="text-[11px] text-[#94a3b8] font-mono truncate block max-w-md mt-0.5">
+                    {formatDisplayHost(sys.link_url)}
                   </span>
                 )}
               </div>
@@ -145,38 +159,40 @@ function CategoryManualsTable({
         cell: ({ row }) => {
           const sys = row.original;
           return (
-            <div className="inline-flex items-center gap-1.5 justify-center">
+            <div className="inline-flex items-center gap-2 justify-center">
               {sys.link_url && (
-                <a
+                <motion.a
+                  whileTap={{ scale: 0.98 }}
                   href={sys.link_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 font-semibold transition-colors shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#e0f2fe]/80 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 text-xs font-medium transition-colors"
                   title="เปิดเข้าระบบงานจริง"
                 >
                   <span>เข้าระบบ</span>
-                  <ExternalLink size={11} strokeWidth={2} />
-                </a>
+                  <ExternalLink size={12} strokeWidth={1.75} />
+                </motion.a>
               )}
               {sys.manual_file_url && (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => onOpenPdf(sys.manual_file_url!, sys.title)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-semibold transition-colors cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#fef2f2] hover:bg-rose-100/90 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-xs font-medium transition-colors cursor-pointer"
                   title="เปิดอ่านคู่มือปฏิบัติงาน (PDF)"
                 >
-                  <FileText size={11} strokeWidth={2} />
+                  <FileText size={12} strokeWidth={1.75} />
                   <span>ดูคู่มือ</span>
-                </button>
+                </motion.button>
               )}
               {!sys.link_url && !sys.manual_file_url && (
-                <span className="text-slate-400 text-xs">-</span>
+                <span className="text-[#94a3b8] text-xs">—</span>
               )}
             </div>
           );
         },
         meta: {
-          headerClassName: "py-2.5 px-4 text-center whitespace-nowrap",
+          headerClassName: "py-2.5 px-4 text-center whitespace-nowrap w-56",
           cellClassName: "py-3 px-4 text-center whitespace-nowrap",
         },
       },
@@ -186,7 +202,7 @@ function CategoryManualsTable({
       cols.push({
         id: "actions",
         header: () => (
-          <div className="text-right whitespace-nowrap">การจัดการ</div>
+          <div className="text-right whitespace-nowrap">จัดการ</div>
         ),
         cell: ({ row }) => {
           const sys = row.original;
@@ -196,19 +212,21 @@ function CategoryManualsTable({
                 type="button"
                 whileTap={{ scale: 0.92 }}
                 onClick={() => onEdit(sys, categoryId)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
                 title="แก้ไขข้อมูลระบบงาน / คู่มือ"
+                aria-label="แก้ไขข้อมูลระบบงาน"
               >
-                <FileEdit size={14} strokeWidth={1.75} />
+                <FileEdit size={15} strokeWidth={1.75} />
               </motion.button>
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}
                 onClick={() => onDelete(sys)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer"
                 title="ลบระบบงาน / คู่มือนี้"
+                aria-label="ลบระบบงาน"
               >
-                <Trash2 size={14} strokeWidth={1.75} />
+                <Trash2 size={15} strokeWidth={1.75} />
               </motion.button>
             </div>
           );
@@ -231,12 +249,12 @@ function CategoryManualsTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs">
+      <table className="w-full text-left border-collapse">
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
             <tr
               key={headerGroup.id}
-              className="border-b border-slate-100 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 font-semibold bg-white dark:bg-slate-900"
+              className="bg-[#f8fafc] dark:bg-slate-800/60 border-b border-[#e2e8f0] dark:border-slate-800 text-[12px] font-medium text-[#64748b] dark:text-slate-400 select-none"
             >
               {headerGroup.headers.map((header) => {
                 const meta = header.column.columnDef.meta as
@@ -259,11 +277,11 @@ function CategoryManualsTable({
             </tr>
           ))}
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+        <tbody className="divide-y divide-[#f1f5f9] dark:divide-slate-800/70 text-[13.5px]">
           {table.getRowModel().rows.map((row) => (
             <tr
               key={row.id}
-              className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
+              className="hover:bg-[#f8fafc] dark:hover:bg-slate-800/40 transition-colors duration-150 group"
             >
               {row.getVisibleCells().map((cell) => {
                 const meta = cell.column.columnDef.meta as
@@ -332,6 +350,24 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     session?.user?.role === "admin" ||
     session?.user?.role === "department_user";
 
+  // Close active modals on Escape key
+  useEffect(() => {
+    if (!createModalOpen && !editModalOpen && !pdfPreviewUrl) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (pdfPreviewUrl) {
+        setPdfPreviewUrl(null);
+      } else if (editModalOpen && !loading && !uploadingFile) {
+        setEditModalOpen(false);
+        setSelectedSystemForEdit(null);
+      } else if (createModalOpen && !loading && !uploadingFile) {
+        setCreateModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [createModalOpen, editModalOpen, pdfPreviewUrl, loading, uploadingFile]);
+
   // Category options for dropdown
   const categoryOptions: SelectOption[] = useMemo(() => {
     return categories.map((c) => ({
@@ -363,12 +399,13 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     () => [
       {
         value: "ALL",
-        label: "ทุกส่วน",
-        icon: <Building2 size={13} className="text-slate-400" />,
+        label: "ทุกส่วนงาน",
+        icon: <Building2 size={14} strokeWidth={1.75} className="text-[#94a3b8]" />,
       },
       ...departmentsList.map((d) => ({
         value: d.code,
-        label: `${d.code}`,
+        label: d.code,
+        subLabel: d.name,
         dotColor: departmentColors[d.code]?.color || "#0284c7",
       })),
     ],
@@ -381,14 +418,14 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       {
         value: "ALL",
         label: "ทุกประเภททรัพยากร",
-        icon: <Layers size={13} className="text-slate-400" />,
+        icon: <Layers size={14} strokeWidth={1.75} className="text-[#94a3b8]" />,
       },
       {
         value: "MANUAL",
         label: "เฉพาะที่มีคู่มือ PDF",
-        icon: <FileText size={13} className="text-rose-500" />,
+        icon: <FileText size={14} strokeWidth={1.75} className="text-[#ef4444]" />,
         badge: (
-          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 rounded">
+          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#fef2f2] text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 rounded">
             PDF
           </span>
         ),
@@ -396,9 +433,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       {
         value: "LINK",
         label: "เฉพาะที่มีลิงก์เข้าระบบ",
-        icon: <ExternalLink size={13} className="text-sky-500" />,
+        icon: <ExternalLink size={14} strokeWidth={1.75} className="text-[#0284c7]" />,
         badge: (
-          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-300 rounded">
+          <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#e0f2fe] text-[#0369a1] dark:bg-sky-950/60 dark:text-sky-300 rounded">
             Web
           </span>
         ),
@@ -431,21 +468,17 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
   const filteredCategories = useMemo(() => {
     return categories
       .map((cat) => {
-        // Filter department
         if (selectedDeptFilter !== "ALL") {
           if (!cat.departments || cat.departments.code !== selectedDeptFilter) {
             return null;
           }
         }
 
-        // Filter systems inside category
         const filteredSystems = cat.systems_manuals.filter((sys) => {
-          // Type filter
           if (selectedTypeFilter === "MANUAL" && !sys.manual_file_url)
             return false;
           if (selectedTypeFilter === "LINK" && !sys.link_url) return false;
 
-          // Search query
           if (!searchQuery.trim()) return true;
           const q = searchQuery.toLowerCase();
           return (
@@ -471,10 +504,28 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       .filter(Boolean) as SystemCategory[];
   }, [categories, searchQuery, selectedDeptFilter, selectedTypeFilter]);
 
+  const filteredItemsCount = useMemo(() => {
+    return filteredCategories.reduce(
+      (acc, cat) => acc + cat.systems_manuals.length,
+      0,
+    );
+  }, [filteredCategories]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    selectedDeptFilter !== "ALL" ||
+    selectedTypeFilter !== "ALL";
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setSelectedDeptFilter("ALL");
+    setSelectedTypeFilter("ALL");
+  };
+
   // Handlers: Create System
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = (presetCategoryId?: number) => {
     setTitle("");
-    setCategoryId(categories[0]?.id || 1);
+    setCategoryId(presetCategoryId ?? categories[0]?.id ?? 1);
     setLinkUrl("");
     setManualFileUrl("");
     setSelectedFile(null);
@@ -490,7 +541,6 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     try {
       let finalManualUrl = manualFileUrl.trim();
 
-      // If user selected a file to upload
       if (manualMode === "upload" && selectedFile) {
         setUploadingFile(true);
         const formData = new FormData();
@@ -509,11 +559,12 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
 
       setCreateModalOpen(false);
       sweetAlertToast("success", "เพิ่มระบบงานและคู่มือเรียบร้อยแล้ว");
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "เกิดข้อผิดพลาดในการบันทึกระบบงาน",
-      );
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "เกิดข้อผิดพลาดในการบันทึกระบบงาน";
+      await sweetAlertError("เกิดข้อผิดพลาด", message);
     } finally {
       setLoading(false);
       setUploadingFile(false);
@@ -564,18 +615,17 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       setEditModalOpen(false);
       setSelectedSystemForEdit(null);
       sweetAlertToast("success", "แก้ไขข้อมูลระบบงานและคู่มือเรียบร้อยแล้ว");
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "ไม่สามารถแก้ไขข้อมูลได้",
-      );
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "ไม่สามารถแก้ไขข้อมูลได้";
+      await sweetAlertError("เกิดข้อผิดพลาด", message);
     } finally {
       setLoading(false);
       setUploadingFile(false);
     }
   };
 
-  // Handlers: Delete System (User Request)
+  // Handlers: Delete System
   const handleDelete = async (sys: SystemManual) => {
     const confirmed = await sweetAlertConfirm({
       title: "ยืนยันการลบระบบงาน/คู่มือ?",
@@ -591,11 +641,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     try {
       await deleteSystemManual(sys.id);
       sweetAlertToast("success", "ลบระบบงานและคู่มือเรียบร้อยแล้ว");
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "ไม่สามารถลบข้อมูลได้",
-      );
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "ไม่สามารถลบข้อมูลได้";
+      await sweetAlertError("เกิดข้อผิดพลาด", message);
     }
   };
 
@@ -613,197 +662,321 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       className="space-y-6"
     >
       {/* 1. Header & Executive Summary (design.md v2.0) */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300">
-                <BookOpen size={20} strokeWidth={2} />
-              </span>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-                ระบบงานและคู่มือการปฏิบัติงาน
-              </h1>
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
+              <BookOpen size={20} strokeWidth={1.75} />
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              ศูนย์รวมลิงก์เข้าสู่ระบบงานสารสนเทศทั้งหมดของ ปณท
-              และคลังคู่มือขั้นตอนการปฏิบัติงาน
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
+                  ระบบงานและคู่มือการปฏิบัติงาน
+                </h1>
+                <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
+                  {totalSystemsCount} รายการ
+                </span>
+              </div>
+              <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
+                ศูนย์รวมลิงก์เข้าสู่ระบบงานสารสนเทศทั้งหมดของ ปณท
+                และคลังคู่มือขั้นตอนการปฏิบัติงาน (SOP)
+              </p>
+            </div>
           </div>
 
           {canManage && (
             <motion.button
+              type="button"
               whileTap={{ scale: 0.98 }}
-              onClick={handleOpenCreateModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+              onClick={() => handleOpenCreateModal()}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer shrink-0 self-start sm:self-auto"
             >
-              <PlusCircle size={15} strokeWidth={1.75} />
+              <PlusCircle size={17} strokeWidth={1.75} />
               <span>เพิ่มระบบงาน / คู่มือใหม่</span>
             </motion.button>
           )}
         </div>
 
-        {/* Quick Executive Stats Widgets */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-            <span className="text-[11px] font-medium text-slate-400 block">
-              หมวดหมู่ระบบงาน
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-slate-900 dark:text-white">
+        {/* Executive KPI Summary Widgets (design.md: dashboard-widget) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <motion.div
+            whileHover={{ y: -2 }}
+            transition={smoothTransition}
+            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                หมวดหมู่ระบบงาน
+              </span>
+              <span className="w-8 h-8 rounded-[10px] bg-[#f1f5f9] dark:bg-slate-800 text-[#334155] dark:text-slate-300 flex items-center justify-center shrink-0">
+                <FolderOpen size={16} strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-2.5">
+              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
                 {categories.length}
               </span>
-              <span className="text-xs text-slate-400">หมวดหมู่</span>
+              <span className="text-xs text-[#94a3b8]">หมวดหมู่</span>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-            <span className="text-[11px] font-medium text-slate-400 block">
-              ระบบงานและคู่มือรวม
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-sky-600 dark:text-sky-400">
+          <motion.button
+            type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.99 }}
+            transition={smoothTransition}
+            onClick={() => setSelectedTypeFilter("ALL")}
+            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
+              selectedTypeFilter === "ALL"
+                ? "border-sky-300 dark:border-sky-700 ring-2 ring-sky-500/10"
+                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                ระบบงานและคู่มือรวม
+              </span>
+              <span className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Laptop size={16} strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-2.5">
+              <span className="text-2xl font-semibold font-mono text-[#0284c7] dark:text-sky-400 tracking-tight">
                 {totalSystemsCount}
               </span>
-              <span className="text-xs text-slate-400">รายการ</span>
+              <span className="text-xs text-[#94a3b8]">รายการ</span>
             </div>
-          </div>
+          </motion.button>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-            <span className="text-[11px] font-medium text-slate-400 block">
-              มีคู่มือ PDF ในระบบ
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-rose-600 dark:text-rose-400">
+          <motion.button
+            type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.99 }}
+            transition={smoothTransition}
+            onClick={() =>
+              setSelectedTypeFilter((prev) =>
+                prev === "MANUAL" ? "ALL" : "MANUAL",
+              )
+            }
+            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
+              selectedTypeFilter === "MANUAL"
+                ? "border-rose-300 dark:border-rose-700 ring-2 ring-rose-500/15"
+                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                มีคู่มือ PDF ในระบบ
+              </span>
+              <span className="w-8 h-8 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/60 text-[#ef4444] dark:text-rose-400 flex items-center justify-center shrink-0">
+                <FileText size={16} strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-2.5">
+              <span className="text-2xl font-semibold font-mono text-rose-600 dark:text-rose-400 tracking-tight">
                 {totalWithManualCount}
               </span>
-              <span className="text-xs text-slate-400">ไฟล์คู่มือ</span>
+              <span className="text-xs text-[#94a3b8]">ไฟล์คู่มือ</span>
             </div>
-          </div>
+          </motion.button>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-            <span className="text-[11px] font-medium text-slate-400 block">
-              ลิงก์เข้าระบบงานจริง
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
+          <motion.button
+            type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.99 }}
+            transition={smoothTransition}
+            onClick={() =>
+              setSelectedTypeFilter((prev) =>
+                prev === "LINK" ? "ALL" : "LINK",
+              )
+            }
+            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
+              selectedTypeFilter === "LINK"
+                ? "border-emerald-300 dark:border-emerald-700 ring-2 ring-emerald-500/15"
+                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                ลิงก์เข้าระบบงานจริง
+              </span>
+              <span className="w-8 h-8 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <ExternalLink size={16} strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5 mt-2.5">
+              <span className="text-2xl font-semibold font-mono text-emerald-600 dark:text-emerald-400 tracking-tight">
                 {totalWithLinkCount}
               </span>
-              <span className="text-xs text-slate-400">ระบบงาน</span>
+              <span className="text-xs text-[#94a3b8]">ระบบงาน</span>
             </div>
-          </div>
+          </motion.button>
         </div>
+      </div>
 
-        {/* 2. Omni-Search & Filter Toolbar (Notion / Linear Style) */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+      {/* 2. Elevated Omni-Search & Filter Toolbar (Notion / Linear Style) */}
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
           {/* Search Input */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-[240px]">
             <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              size={16}
+              strokeWidth={1.75}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
             />
             <input
               type="text"
-              placeholder="ค้นหาระบบงาน, หมวดหมู่, หรือคู่มือ..."
+              placeholder="ค้นหาชื่อระบบงาน, หมวดหมู่, ส่วนงาน, หรือคู่มือ SOP..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 shadow-2xs transition-all"
+              className="w-full pl-10 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                title="ล้างคำค้นหา"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-[#94a3b8] hover:text-[#334155] hover:bg-slate-200/60 dark:hover:text-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
               >
-                <X size={14} />
+                <X size={14} strokeWidth={1.75} />
               </button>
             )}
           </div>
 
           {/* Controls: Department filter + Type filter + View Switcher */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Department Filter Dropdown (design.md) */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <CustomSelect
               value={selectedDeptFilter}
               onChange={(val) => setSelectedDeptFilter(String(val))}
               options={departmentFilterOptions}
-              size="sm"
-              className="w-40 sm:w-52"
-              leadingIcon={<Building2 size={13} strokeWidth={1.75} />}
+              size="md"
+              className="w-full sm:w-48"
+              leadingIcon={<Building2 size={15} strokeWidth={1.75} />}
             />
 
-            {/* Type selector Dropdown (design.md) */}
             <CustomSelect
               value={selectedTypeFilter}
-              onChange={(val) => setSelectedTypeFilter(val)}
+              onChange={(val) =>
+                setSelectedTypeFilter(val as "ALL" | "MANUAL" | "LINK")
+              }
               options={typeFilterOptions}
-              size="sm"
-              className="w-44 sm:w-52"
-              leadingIcon={<SlidersHorizontal size={13} strokeWidth={1.75} />}
+              size="md"
+              className="w-full sm:w-52"
+              leadingIcon={<SlidersHorizontal size={15} strokeWidth={1.75} />}
             />
 
             {/* View Mode Toggle: Table vs Cards (Linear style) */}
-            <div className="flex items-center p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 shrink-0">
+            <div className="inline-flex items-center p-1 rounded-[10px] border border-[#e2e8f0] dark:border-slate-700 bg-[#f1f5f9] dark:bg-slate-800/80 shrink-0 ml-auto xl:ml-0">
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[7px] text-xs font-medium transition-all cursor-pointer ${
                   viewMode === "table"
-                    ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-2xs font-semibold"
-                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-white dark:bg-slate-900 text-[#0284c7] dark:text-sky-400 shadow-[0_1px_2px_0_rgba(15,23,42,0.06)] font-semibold"
+                    : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                 }`}
                 title="มุมมองตาราง (Table View)"
               >
-                <List size={13} strokeWidth={2} />
+                <List size={14} strokeWidth={1.75} />
                 <span>ตาราง</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[7px] text-xs font-medium transition-all cursor-pointer ${
                   viewMode === "grid"
-                    ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-2xs font-semibold"
-                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-white dark:bg-slate-900 text-[#0284c7] dark:text-sky-400 shadow-[0_1px_2px_0_rgba(15,23,42,0.06)] font-semibold"
+                    : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                 }`}
                 title="มุมมองการ์ด (Card View)"
               >
-                <LayoutGrid size={13} strokeWidth={2} />
+                <LayoutGrid size={14} strokeWidth={1.75} />
                 <span>การ์ด</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Active filter summary bar */}
+        {hasActiveFilters && (
+          <div className="pt-2.5 border-t border-[#f1f5f9] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#64748b] dark:text-slate-400">
+              พบทั้งหมด{" "}
+              <span className="font-mono font-semibold text-[#0f172a] dark:text-white">
+                {filteredItemsCount}
+              </span>{" "}
+              รายการ ใน{" "}
+              <span className="font-mono font-semibold text-[#0f172a] dark:text-white">
+                {filteredCategories.length}
+              </span>{" "}
+              หมวดหมู่
+            </span>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#64748b] hover:text-[#0f172a] dark:text-slate-300 dark:hover:text-white font-medium transition-colors cursor-pointer"
+            >
+              <RotateCcw size={12} strokeWidth={1.75} />
+              <span>ล้างตัวกรอง</span>
+            </motion.button>
+          </div>
+        )}
       </div>
 
       {/* 3. Categories & Systems Content */}
       {filteredCategories.length === 0 ? (
-        <div className="py-20 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <BookOpen
-            size={40}
-            strokeWidth={1.5}
-            className="text-slate-300 dark:text-slate-600 mx-auto mb-2"
-          />
-          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-            {searchQuery
-              ? "ไม่พบระบบงานหรือคู่มือที่ตรงกับคำค้นหา"
-              : "ยังไม่มีหมวดหมู่ระบบงานในขณะนี้"}
-          </p>
-          <p className="text-xs text-slate-400 mt-1">
-            ลองปรับเปลี่ยนคำค้นหา หรือกดปุ่ม &quot;เพิ่มระบบงาน /
-            คู่มือใหม่&quot; ด้านบน
-          </p>
+        <div className="py-16 px-4 text-center bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
+          <div className="max-w-sm mx-auto space-y-3">
+            <div className="w-14 h-14 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] ring-8 ring-slate-100/70 dark:ring-slate-800/40 flex items-center justify-center mx-auto">
+              <BookOpen size={22} strokeWidth={1.75} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-[15px] font-semibold text-[#0f172a] dark:text-slate-200">
+                {hasActiveFilters
+                  ? "ไม่พบระบบงานหรือคู่มือที่ตรงกับเงื่อนไข"
+                  : "ยังไม่มีหมวดหมู่ระบบงานในขณะนี้"}
+              </p>
+              <p className="text-[13px] text-[#64748b] dark:text-slate-400">
+                {hasActiveFilters
+                  ? "ลองปรับเปลี่ยนคำค้นหา หรือล้างตัวกรองเพื่อดูรายการทั้งหมด"
+                  : "กดปุ่ม 'เพิ่มระบบงาน / คู่มือใหม่' ด้านบนเพื่อเริ่มต้น"}
+              </p>
+            </div>
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0284c7] dark:text-sky-400 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <RotateCcw size={13} strokeWidth={2} />
+                <span>ล้างตัวกรองทั้งหมด</span>
+              </button>
+            ) : canManage ? (
+              <button
+                type="button"
+                onClick={() => handleOpenCreateModal()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              >
+                <PlusCircle size={14} strokeWidth={2} />
+                <span>เพิ่มระบบงาน / คู่มือใหม่</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : viewMode === "table" ? (
         /* ========================================================================= */
-        /* Table View: Elevated Notion-meets-Linear Grouped Data Table (Default)      */
+        /* Table View: Elevated Notion-meets-Linear Grouped Data Table (design.md)   */
         /* ========================================================================= */
-        <div className="space-y-6">
+        <div className="space-y-5">
           {filteredCategories.map((cat) => (
             <div
               key={cat.id}
-              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card overflow-hidden transition-colors"
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-colors"
             >
               {/* Category Group Header */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {cat.departments ? (
                     <DepartmentBadge
@@ -812,20 +985,34 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       showName
                     />
                   ) : (
-                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    <span className="px-2.5 py-0.5 rounded-[6px] text-xs font-medium bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-300 border border-[#e2e8f0] dark:border-slate-700 shrink-0">
                       ทั่วไป
                     </span>
                   )}
-                  <h2 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                  <h2 className="font-semibold text-[15px] text-[#0f172a] dark:text-white truncate">
                     {cat.name}
                   </h2>
                 </div>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-400 font-semibold font-mono shrink-0">
-                  {cat.systems_manuals.length} รายการ
-                </span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-300 font-medium font-mono">
+                    {cat.systems_manuals.length} รายการ
+                  </span>
+                  {canManage && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => handleOpenCreateModal(cat.id)}
+                      title={`เพิ่มรายการในหมวด ${cat.name}`}
+                      className="w-7 h-7 rounded-[6px] text-[#94a3b8] hover:text-[#0284c7] hover:bg-[#e0f2fe]/70 dark:hover:bg-sky-950/60 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <PlusCircle size={15} strokeWidth={1.75} />
+                    </motion.button>
+                  )}
+                </div>
               </div>
 
-              {/* Data Table (Powered by TanStack Table - architecture.md) */}
+              {/* Data Table */}
               <CategoryManualsTable
                 manuals={cat.systems_manuals}
                 categoryId={cat.id}
@@ -839,13 +1026,13 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
         </div>
       ) : (
         /* ========================================================================= */
-        /* Card View: Clean Linear Gallery Cards                                    */
+        /* Card View: Elevated Linear Gallery Cards (design.md: dashboard-widget)    */
         /* ========================================================================= */
         <div className="space-y-8">
           {filteredCategories.map((cat) => (
             <div key={cat.id} className="space-y-3.5">
               {/* Category Header */}
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <div className="flex items-center justify-between border-b border-[#e2e8f0] dark:border-slate-800 pb-2.5 gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {cat.departments ? (
                     <DepartmentBadge
@@ -854,122 +1041,156 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       showName
                     />
                   ) : (
-                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="px-2.5 py-0.5 rounded-[6px] text-xs font-medium bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-300 border border-[#e2e8f0] dark:border-slate-700">
                       ทั่วไป
                     </span>
                   )}
-                  <h2 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2 truncate">
-                    <span>{cat.name}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 font-semibold font-mono">
+                  <h2 className="font-semibold text-[16px] text-[#0f172a] dark:text-white flex items-center gap-2 truncate">
+                    <span className="truncate">{cat.name}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-400 font-medium font-mono shrink-0">
                       {cat.systems_manuals.length}
                     </span>
                   </h2>
                 </div>
+
+                {canManage && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleOpenCreateModal(cat.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] text-xs font-medium text-[#64748b] hover:text-[#0284c7] hover:bg-[#e0f2fe]/60 dark:hover:bg-sky-950/40 transition-colors cursor-pointer shrink-0"
+                  >
+                    <PlusCircle size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">เพิ่มในหมวดนี้</span>
+                  </motion.button>
+                )}
               </div>
 
               {/* Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {cat.systems_manuals.map((sys) => (
-                  <div
-                    key={sys.id}
-                    className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between group"
-                  >
-                    {/* Card Content Top */}
-                    <div className="space-y-2.5">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-100 dark:border-sky-900/60 mt-0.5">
-                          {sys.manual_file_url && !sys.link_url ? (
-                            <FileText size={16} strokeWidth={1.75} />
-                          ) : (
-                            <Laptop size={16} strokeWidth={1.75} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+                {cat.systems_manuals.map((sys) => {
+                  const isPdfOnly = Boolean(
+                    sys.manual_file_url && !sys.link_url,
+                  );
+
+                  return (
+                    <motion.div
+                      key={sys.id}
+                      whileHover={{ y: -2 }}
+                      transition={smoothTransition}
+                      className="bg-white dark:bg-slate-900 p-5 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between group"
+                    >
+                      {/* Card Content Top */}
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div
+                            className={`w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0 border ${
+                              isPdfOnly
+                                ? "bg-[#fef2f2] dark:bg-rose-950/50 text-[#ef4444] dark:text-rose-400 border-rose-200/60 dark:border-rose-800/50"
+                                : "bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border-sky-200/60 dark:border-sky-800/50"
+                            }`}
+                          >
+                            {isPdfOnly ? (
+                              <FileText size={18} strokeWidth={1.75} />
+                            ) : (
+                              <Laptop size={18} strokeWidth={1.75} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-semibold text-[14.5px] text-[#0f172a] dark:text-white line-clamp-2 leading-snug">
+                              {sys.title}
+                            </h3>
+                            {sys.link_url && (
+                              <p className="text-[11px] font-mono text-[#94a3b8] truncate mt-1">
+                                {formatDisplayHost(sys.link_url)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Resource tags */}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {sys.link_url && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium bg-[#e0f2fe]/70 dark:bg-sky-950/40 text-[#0369a1] dark:text-sky-300 border border-sky-200/60 dark:border-sky-800/60">
+                              <ExternalLink size={11} strokeWidth={1.75} />
+                              <span>ระบบงานออนไลน์</span>
+                            </span>
+                          )}
+                          {sys.manual_file_url && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium bg-[#fef2f2] dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60">
+                              <FileText size={11} strokeWidth={1.75} />
+                              <span>คู่มือ SOP (PDF)</span>
+                            </span>
                           )}
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                            {sys.title}
-                          </h3>
+                      </div>
+
+                      {/* Card Footer: Action Group */}
+                      <div className="flex items-center justify-between gap-2 pt-3.5 mt-4 border-t border-[#f1f5f9] dark:border-slate-800">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {sys.link_url && (
+                            <motion.a
+                              whileTap={{ scale: 0.98 }}
+                              href={sys.link_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#e0f2fe]/80 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 text-xs font-medium transition-colors"
+                              title="เปิดเข้าระบบงานจริง"
+                            >
+                              <span>เข้าระบบ</span>
+                              <ExternalLink size={12} strokeWidth={1.75} />
+                            </motion.a>
+                          )}
+
+                          {sys.manual_file_url && (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.98 }}
+                              onClick={() =>
+                                handleOpenPdfViewer(
+                                  sys.manual_file_url!,
+                                  sys.title,
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#fef2f2] hover:bg-rose-100/90 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-xs font-medium transition-colors cursor-pointer"
+                              title="เปิดอ่านคู่มือปฏิบัติงาน (PDF)"
+                            >
+                              <FileText size={12} strokeWidth={1.75} />
+                              <span>ดูคู่มือ</span>
+                            </motion.button>
+                          )}
                         </div>
-                      </div>
 
-                      {/* Resource tags */}
-                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                        {sys.link_url && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800/60">
-                            <ExternalLink size={10} strokeWidth={2} />
-                            <span>ระบบงาน</span>
-                          </span>
-                        )}
-                        {sys.manual_file_url && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60">
-                            <FileText size={10} strokeWidth={2} />
-                            <span>คู่มือ SOP</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                        {/* Ghost Management Action Pills (design.md: table-action-group) */}
+                        {canManage && (
+                          <div className="inline-flex items-center gap-1 shrink-0">
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              onClick={() => handleOpenEditModal(sys, cat.id)}
+                              className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer"
+                              title="แก้ไขข้อมูลระบบงาน / คู่มือ"
+                              aria-label="แก้ไขข้อมูลระบบงาน"
+                            >
+                              <FileEdit size={15} strokeWidth={1.75} />
+                            </motion.button>
 
-                    {/* Card Footer: Action Group */}
-                    <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-                      {/* Primary View / Open Actions */}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {sys.link_url && (
-                          <a
-                            href={sys.link_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors shadow-2xs"
-                            title="เปิดเข้าระบบงานจริง"
-                          >
-                            <span>เข้าระบบ</span>
-                            <ExternalLink size={11} strokeWidth={2} />
-                          </a>
-                        )}
-
-                        {sys.manual_file_url && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleOpenPdfViewer(
-                                sys.manual_file_url!,
-                                sys.title,
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors cursor-pointer shadow-2xs"
-                            title="เปิดอ่านคู่มือปฏิบัติงาน (PDF)"
-                          >
-                            <FileText size={12} strokeWidth={2} />
-                            <span>ดูคู่มือ</span>
-                          </button>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              onClick={() => handleDelete(sys)}
+                              className="w-8 h-8 rounded-[6px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center justify-center cursor-pointer"
+                              title="ลบระบบงาน / คู่มือนี้"
+                              aria-label="ลบระบบงาน"
+                            >
+                              <Trash2 size={15} strokeWidth={1.75} />
+                            </motion.button>
+                          </div>
                         )}
                       </div>
-
-                      {/* Management Action Buttons */}
-                      {canManage && (
-                        <div className="inline-flex items-center gap-1 shrink-0">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => handleOpenEditModal(sys, cat.id)}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-sky-600 hover:border-sky-300 hover:bg-sky-50 dark:hover:bg-slate-750 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-                            title="แก้ไขข้อมูลระบบงาน / คู่มือ"
-                          >
-                            <FileEdit size={14} strokeWidth={1.75} />
-                          </motion.button>
-
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => handleDelete(sys)}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-400 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-slate-750 transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
-                            title="ลบระบบงาน / คู่มือนี้"
-                          >
-                            <Trash2 size={14} strokeWidth={1.75} />
-                          </motion.button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    </motion.div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -987,50 +1208,71 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-              onClick={() => setCreateModalOpen(false)}
+              className="fixed inset-0 bg-[#0f172a]/45 backdrop-blur-sm"
+              onClick={() => !loading && !uploadingFile && setCreateModalOpen(false)}
             />
             <motion.div
               variants={modalDialogVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 z-10 max-h-[90vh] overflow-y-auto"
+              className="relative bg-white dark:bg-slate-900 rounded-[20px] max-w-lg w-full shadow-[0_25px_50px_-12px_rgba(15,23,42,0.22)] border border-[#e2e8f0] dark:border-slate-800 z-10 max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h2 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <PlusCircle
-                    size={18}
-                    className="text-sky-600 dark:text-sky-400"
-                  />
-                  <span>เพิ่มระบบงานและคู่มือใหม่</span>
-                </h2>
-                <button
-                  onClick={() => setCreateModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md cursor-pointer"
+              {/* Modal Header */}
+              <div className="px-6 py-5 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 ring-4 ring-sky-50/80 dark:ring-sky-950/30 flex items-center justify-center shrink-0">
+                    <PlusCircle size={20} strokeWidth={1.75} />
+                  </div>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-[#0f172a] dark:text-white leading-[1.3]">
+                      เพิ่มระบบงานและคู่มือใหม่
+                    </h2>
+                    <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
+                      ระบุชื่อระบบ หมวดหมู่ ลิงก์เข้าระบบ หรือแนบไฟล์คู่มือ PDF
+                    </p>
+                  </div>
+                </div>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={() => !loading && !uploadingFile && setCreateModalOpen(false)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] dark:hover:bg-slate-800 flex items-center justify-center text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 transition-colors cursor-pointer"
                 >
-                  <X size={18} strokeWidth={1.75} />
-                </button>
+                  <X size={17} strokeWidth={1.75} />
+                </motion.button>
               </div>
 
-              <form onSubmit={handleCreate} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    ชื่อระบบงาน / คู่มือ <span className="text-red-500">*</span>
+              <form onSubmit={handleCreate} className="p-6 space-y-4">
+                {/* Title */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
+                    ชื่อระบบงาน / คู่มือ{" "}
+                    <span className="text-[#ef4444]">*</span>
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="เช่น ระบบสารบรรณอิเล็กทรอนิกส์ (e-Doc)"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-                  />
+                  <div className="relative">
+                    <Laptop
+                      size={15}
+                      strokeWidth={1.75}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="เช่น ระบบสารบรรณอิเล็กทรอนิกส์ (e-Doc)"
+                      className="w-full pl-10 pr-3.5 py-2.5 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    หมวดหมู่ระบบงาน <span className="text-red-500">*</span>
+                {/* Category */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
+                    หมวดหมู่ระบบงาน <span className="text-[#ef4444]">*</span>
                   </label>
                   <CustomSelect
                     value={categoryId}
@@ -1043,39 +1285,41 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {/* Link URL */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
                     ลิงก์เข้าสู่ระบบงาน (URL)
                   </label>
                   <div className="relative">
                     <LinkIcon
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                      size={15}
+                      strokeWidth={1.75}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
                     />
                     <input
                       type="url"
                       value={linkUrl}
                       onChange={(e) => setLinkUrl(e.target.value)}
                       placeholder="https://edoc.thailandpost.com"
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-mono text-[11px]"
+                      className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                     />
                   </div>
                 </div>
 
                 {/* Manual file: Upload or URL Switch */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
                       คู่มือการใช้งาน (PDF)
                     </label>
-                    <div className="inline-flex rounded-md p-0.5 bg-slate-100 dark:bg-slate-800 text-[10px]">
+                    <div className="inline-flex rounded-[8px] p-0.5 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setManualMode("upload")}
-                        className={`px-2 py-0.5 rounded transition-colors ${
+                        className={`px-2.5 py-1 rounded-[6px] transition-all cursor-pointer ${
                           manualMode === "upload"
-                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-sky-600 dark:text-sky-400"
-                            : "text-slate-500"
+                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-[#0284c7] dark:text-sky-400"
+                            : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                         }`}
                       >
                         อัปโหลดไฟล์
@@ -1083,10 +1327,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       <button
                         type="button"
                         onClick={() => setManualMode("url")}
-                        className={`px-2 py-0.5 rounded transition-colors ${
+                        className={`px-2.5 py-1 rounded-[6px] transition-all cursor-pointer ${
                           manualMode === "url"
-                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-sky-600 dark:text-sky-400"
-                            : "text-slate-500"
+                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-[#0284c7] dark:text-sky-400"
+                            : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                         }`}
                       >
                         ใส่ลิงก์ URL
@@ -1108,26 +1352,47 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       />
                       <div
                         onClick={() => fileInputRef.current?.click()}
-                        className="p-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-center cursor-pointer hover:border-sky-500 transition-colors bg-slate-50/50 dark:bg-slate-800/30"
+                        className="p-4 border-2 border-dashed border-[#cbd5e1] dark:border-slate-700 rounded-[12px] text-center cursor-pointer hover:border-[#0284c7] hover:bg-[#e0f2fe]/25 dark:hover:bg-sky-950/20 transition-all bg-[#f8fafc] dark:bg-slate-800/40"
                       >
                         {selectedFile ? (
-                          <div className="flex items-center justify-center gap-2 text-xs text-slate-700 dark:text-slate-200 font-medium">
-                            <FileText
-                              size={16}
-                              className="text-rose-500 shrink-0"
-                            />
-                            <span className="truncate max-w-xs">
-                              {selectedFile.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              ({Math.round(selectedFile.size / 1024)} KB)
-                            </span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#334155] dark:text-slate-200 font-medium px-1">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText
+                                size={16}
+                                strokeWidth={1.75}
+                                className="text-[#ef4444] shrink-0"
+                              />
+                              <span className="truncate">
+                                {selectedFile.name}
+                              </span>
+                              <span className="text-[11px] text-[#94a3b8] font-mono shrink-0">
+                                ({Math.round(selectedFile.size / 1024)} KB)
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedFile(null);
+                                if (fileInputRef.current)
+                                  fileInputRef.current.value = "";
+                              }}
+                              title="เอาไฟล์ออก"
+                              className="p-1 rounded-md text-[#94a3b8] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                            >
+                              <X size={14} strokeWidth={1.75} />
+                            </button>
                           </div>
                         ) : (
-                          <div className="text-xs text-slate-500 flex flex-col items-center gap-1">
-                            <Upload size={18} className="text-slate-400" />
-                            <span>
-                              คลิกเพื่อเลือกไฟล์ PDF คู่มือ (สูงสุด 20 MB)
+                          <div className="text-xs text-[#64748b] dark:text-slate-400 flex flex-col items-center gap-1.5">
+                            <div className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 flex items-center justify-center text-[#64748b]">
+                              <Upload size={16} strokeWidth={1.75} />
+                            </div>
+                            <span className="font-medium text-[#334155] dark:text-slate-300">
+                              คลิกเพื่อเลือกไฟล์ PDF คู่มือ
+                            </span>
+                            <span className="text-[11px] text-[#94a3b8]">
+                              รองรับไฟล์ .pdf ขนาดสูงสุด 20 MB
                             </span>
                           </div>
                         )}
@@ -1136,26 +1401,29 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                   ) : (
                     <div className="relative">
                       <FileText
-                        size={14}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                        size={15}
+                        strokeWidth={1.75}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
                       />
                       <input
                         type="url"
                         value={manualFileUrl}
                         onChange={(e) => setManualFileUrl(e.target.value)}
                         placeholder="https://.../manual.pdf"
-                        className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-mono text-[11px]"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                       />
                     </div>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+                {/* Footer Buttons */}
+                <div className="pt-4 border-t border-[#f1f5f9] dark:border-slate-800 flex items-center justify-end gap-2.5">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
+                    disabled={loading || uploadingFile}
                     onClick={() => setCreateModalOpen(false)}
-                    className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-[10px] text-[13.5px] font-medium text-[#64748b] dark:text-slate-300 hover:text-[#0f172a] hover:bg-[#f1f5f9] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     ยกเลิก
                   </motion.button>
@@ -1163,17 +1431,19 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                     type="submit"
                     whileTap={{ scale: 0.98 }}
                     disabled={loading || uploadingFile}
-                    className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13.5px] font-medium shadow-sm transition-all disabled:opacity-50 cursor-pointer"
                   >
-                    {(loading || uploadingFile) && (
-                      <CircularProgress size={12} color="inherit" />
+                    {loading || uploadingFile ? (
+                      <CircularProgress size={14} color="inherit" />
+                    ) : (
+                      <Save size={15} strokeWidth={1.75} />
                     )}
                     <span>
                       {uploadingFile
                         ? "กำลังอัปโหลด..."
                         : loading
                           ? "กำลังบันทึก..."
-                          : "บันทึก"}
+                          : "บันทึกข้อมูล"}
                     </span>
                   </motion.button>
                 </div>
@@ -1184,7 +1454,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       </AnimatePresence>
 
       {/* ========================================================= */}
-      {/* Modal 2: Edit System & Manual (User Request)               */}
+      {/* Modal 2: Edit System & Manual (design.md v2.0)             */}
       {/* ========================================================= */}
       <AnimatePresence>
         {editModalOpen && selectedSystemForEdit && (
@@ -1194,8 +1464,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+              className="fixed inset-0 bg-[#0f172a]/45 backdrop-blur-sm"
               onClick={() => {
+                if (loading || uploadingFile) return;
                 setEditModalOpen(false);
                 setSelectedSystemForEdit(null);
               }}
@@ -1205,44 +1476,66 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 z-10 max-h-[90vh] overflow-y-auto"
+              className="relative bg-white dark:bg-slate-900 rounded-[20px] max-w-lg w-full shadow-[0_25px_50px_-12px_rgba(15,23,42,0.22)] border border-[#e2e8f0] dark:border-slate-800 z-10 max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h2 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <FileEdit
-                    size={18}
-                    className="text-sky-600 dark:text-sky-400"
-                  />
-                  <span>แก้ไขระบบงานและคู่มือ</span>
-                </h2>
-                <button
+              {/* Modal Header */}
+              <div className="px-6 py-5 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 ring-4 ring-sky-50/80 dark:ring-sky-950/30 flex items-center justify-center shrink-0">
+                    <FileEdit size={20} strokeWidth={1.75} />
+                  </div>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-[#0f172a] dark:text-white leading-[1.3]">
+                      แก้ไขระบบงานและคู่มือ
+                    </h2>
+                    <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
+                      ปรับปรุงรายละเอียด ลิงก์ระบบ หรืออัปเดตไฟล์คู่มือ PDF
+                    </p>
+                  </div>
+                </div>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
                   onClick={() => {
+                    if (loading || uploadingFile) return;
                     setEditModalOpen(false);
                     setSelectedSystemForEdit(null);
                   }}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] dark:hover:bg-slate-800 flex items-center justify-center text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 transition-colors cursor-pointer"
                 >
-                  <X size={18} strokeWidth={1.75} />
-                </button>
+                  <X size={17} strokeWidth={1.75} />
+                </motion.button>
               </div>
 
-              <form onSubmit={handleUpdate} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    ชื่อระบบงาน / คู่มือ <span className="text-red-500">*</span>
+              <form onSubmit={handleUpdate} className="p-6 space-y-4">
+                {/* Title */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
+                    ชื่อระบบงาน / คู่มือ{" "}
+                    <span className="text-[#ef4444]">*</span>
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-                  />
+                  <div className="relative">
+                    <Laptop
+                      size={15}
+                      strokeWidth={1.75}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    หมวดหมู่ระบบงาน <span className="text-red-500">*</span>
+                {/* Category */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
+                    หมวดหมู่ระบบงาน <span className="text-[#ef4444]">*</span>
                   </label>
                   <CustomSelect
                     value={editCategoryId}
@@ -1255,39 +1548,41 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {/* Link URL */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
                     ลิงก์เข้าสู่ระบบงาน (URL)
                   </label>
                   <div className="relative">
                     <LinkIcon
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                      size={15}
+                      strokeWidth={1.75}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
                     />
                     <input
                       type="url"
                       value={editLinkUrl}
                       onChange={(e) => setEditLinkUrl(e.target.value)}
                       placeholder="https://..."
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-mono text-[11px]"
+                      className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                     />
                   </div>
                 </div>
 
                 {/* Edit Manual File */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
                       คู่มือการใช้งาน (PDF)
                     </label>
-                    <div className="inline-flex rounded-md p-0.5 bg-slate-100 dark:bg-slate-800 text-[10px]">
+                    <div className="inline-flex rounded-[8px] p-0.5 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setEditManualMode("upload")}
-                        className={`px-2 py-0.5 rounded transition-colors ${
+                        className={`px-2.5 py-1 rounded-[6px] transition-all cursor-pointer ${
                           editManualMode === "upload"
-                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-sky-600 dark:text-sky-400"
-                            : "text-slate-500"
+                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-[#0284c7] dark:text-sky-400"
+                            : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                         }`}
                       >
                         อัปโหลดไฟล์ใหม่
@@ -1295,10 +1590,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       <button
                         type="button"
                         onClick={() => setEditManualMode("url")}
-                        className={`px-2 py-0.5 rounded transition-colors ${
+                        className={`px-2.5 py-1 rounded-[6px] transition-all cursor-pointer ${
                           editManualMode === "url"
-                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-sky-600 dark:text-sky-400"
-                            : "text-slate-500"
+                            ? "bg-white dark:bg-slate-700 font-semibold shadow-2xs text-[#0284c7] dark:text-sky-400"
+                            : "text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
                         }`}
                       >
                         ใส่ลิงก์ URL
@@ -1320,34 +1615,54 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       />
                       <div
                         onClick={() => editFileInputRef.current?.click()}
-                        className="p-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-center cursor-pointer hover:border-sky-500 transition-colors bg-slate-50/50 dark:bg-slate-800/30"
+                        className="p-4 border-2 border-dashed border-[#cbd5e1] dark:border-slate-700 rounded-[12px] text-center cursor-pointer hover:border-[#0284c7] hover:bg-[#e0f2fe]/25 dark:hover:bg-sky-950/20 transition-all bg-[#f8fafc] dark:bg-slate-800/40"
                       >
                         {editSelectedFile ? (
-                          <div className="flex items-center justify-center gap-2 text-xs text-slate-700 dark:text-slate-200 font-medium">
-                            <FileText
-                              size={16}
-                              className="text-rose-500 shrink-0"
-                            />
-                            <span className="truncate max-w-xs">
-                              {editSelectedFile.name}
-                            </span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#334155] dark:text-slate-200 font-medium px-1">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText
+                                size={16}
+                                strokeWidth={1.75}
+                                className="text-[#ef4444] shrink-0"
+                              />
+                              <span className="truncate">
+                                {editSelectedFile.name}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditSelectedFile(null);
+                                if (editFileInputRef.current)
+                                  editFileInputRef.current.value = "";
+                              }}
+                              title="เอาไฟล์ออก"
+                              className="p-1 rounded-md text-[#94a3b8] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                            >
+                              <X size={14} strokeWidth={1.75} />
+                            </button>
                           </div>
                         ) : editManualFileUrl ? (
-                          <div className="text-xs text-slate-600 dark:text-slate-300">
-                            <span className="text-slate-400 block text-[10px]">
-                              ไฟล์ปัจจุบัน:
+                          <div className="text-xs text-[#334155] dark:text-slate-300 space-y-1">
+                            <span className="text-[#94a3b8] block text-[11px]">
+                              ไฟล์คู่มือปัจจุบัน
                             </span>
-                            <span className="font-mono text-[11px] truncate block text-sky-600">
+                            <span className="font-mono text-xs truncate block text-[#0284c7] dark:text-sky-400">
                               {editManualFileUrl}
                             </span>
-                            <span className="text-[10px] text-slate-400 mt-1 block">
-                              (คลิกเพื่อเปลี่ยนไฟล์ใหม่)
+                            <span className="text-[11px] text-[#64748b] block">
+                              คลิกที่นี่เพื่อเปลี่ยนไฟล์ PDF ใหม่
                             </span>
                           </div>
                         ) : (
-                          <div className="text-xs text-slate-500 flex flex-col items-center gap-1">
-                            <Upload size={18} className="text-slate-400" />
-                            <span>คลิกเพื่อเลือกไฟล์ PDF คู่มือใหม่</span>
+                          <div className="text-xs text-[#64748b] dark:text-slate-400 flex flex-col items-center gap-1.5">
+                            <div className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 flex items-center justify-center text-[#64748b]">
+                              <Upload size={16} strokeWidth={1.75} />
+                            </div>
+                            <span className="font-medium text-[#334155] dark:text-slate-300">
+                              คลิกเพื่อเลือกไฟล์ PDF คู่มือใหม่
+                            </span>
                           </div>
                         )}
                       </div>
@@ -1355,29 +1670,32 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                   ) : (
                     <div className="relative">
                       <FileText
-                        size={14}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                        size={15}
+                        strokeWidth={1.75}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
                       />
                       <input
                         type="url"
                         value={editManualFileUrl}
                         onChange={(e) => setEditManualFileUrl(e.target.value)}
                         placeholder="https://.../manual.pdf"
-                        className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-mono text-[11px]"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                       />
                     </div>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+                {/* Footer Buttons */}
+                <div className="pt-4 border-t border-[#f1f5f9] dark:border-slate-800 flex items-center justify-end gap-2.5">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
+                    disabled={loading || uploadingFile}
                     onClick={() => {
                       setEditModalOpen(false);
                       setSelectedSystemForEdit(null);
                     }}
-                    className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-[10px] text-[13.5px] font-medium text-[#64748b] dark:text-slate-300 hover:text-[#0f172a] hover:bg-[#f1f5f9] dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     ยกเลิก
                   </motion.button>
@@ -1385,10 +1703,12 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                     type="submit"
                     whileTap={{ scale: 0.98 }}
                     disabled={loading || uploadingFile}
-                    className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13.5px] font-medium shadow-sm transition-all disabled:opacity-50 cursor-pointer"
                   >
-                    {(loading || uploadingFile) && (
-                      <CircularProgress size={12} color="inherit" />
+                    {loading || uploadingFile ? (
+                      <CircularProgress size={14} color="inherit" />
+                    ) : (
+                      <Save size={15} strokeWidth={1.75} />
                     )}
                     <span>
                       {uploadingFile
@@ -1406,51 +1726,90 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       </AnimatePresence>
 
       {/* ========================================================= */}
-      {/* Modal 3: In-App PDF Viewer Modal (design.md & function.md) */}
+      {/* Modal 3: In-App PDF Viewer Modal (design.md v2.0)          */}
       {/* ========================================================= */}
-      {pdfPreviewUrl && (
-        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col p-3 sm:p-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between text-white pb-3 max-w-6xl w-full mx-auto">
-            <h3 className="font-bold text-sm truncate flex items-center gap-2 pr-4">
-              <FileText
-                size={18}
-                strokeWidth={1.75}
-                className="text-rose-400 shrink-0"
-              />
-              <span className="truncate">
-                {pdfTitle || "คู่มือขั้นตอนการปฏิบัติงาน (SOP)"}
-              </span>
-            </h3>
-            <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={pdfPreviewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                download
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors cursor-pointer"
-                title="ดาวน์โหลดไฟล์คู่มือ"
-              >
-                <Download size={14} />
-                <span className="hidden sm:inline">ดาวน์โหลด</span>
-              </a>
-              <button
-                onClick={() => setPdfPreviewUrl(null)}
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-                title="ปิดหน้าต่าง"
-              >
-                <X size={18} strokeWidth={1.75} />
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 max-w-6xl w-full mx-auto bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
-            <iframe
-              src={pdfPreviewUrl}
-              className="w-full h-full border-0"
-              title="Manual PDF Viewer"
+      <AnimatePresence>
+        {pdfPreviewUrl && (
+          <div className="fixed inset-0 z-50 flex flex-col p-3 sm:p-6">
+            <motion.div
+              variants={modalBackdropVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              onClick={() => setPdfPreviewUrl(null)}
+              className="fixed inset-0 bg-[#0f172a]/75 backdrop-blur-sm"
             />
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="relative z-10 flex flex-col flex-1 max-w-6xl w-full mx-auto bg-white dark:bg-slate-900 rounded-[20px] shadow-[0_25px_50px_-12px_rgba(15,23,42,0.35)] border border-slate-200/20 dark:border-slate-800 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Viewer Top Bar */}
+              <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/50 text-[#ef4444] dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/50 flex items-center justify-center shrink-0">
+                    <FileText size={17} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm text-[#0f172a] dark:text-white truncate">
+                      {pdfTitle || "คู่มือขั้นตอนการปฏิบัติงาน (SOP)"}
+                    </h3>
+                    <p className="text-[11px] text-[#64748b] dark:text-slate-400">
+                      เอกสารคู่มือ PDF ภายในระบบ
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={pdfPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#e2e8f0] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#f8fafc] dark:hover:bg-slate-700 text-[#334155] dark:text-slate-200 text-xs font-medium transition-colors"
+                    title="เปิดในแท็บใหม่"
+                  >
+                    <ExternalLink size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">เปิดแท็บใหม่</span>
+                  </a>
+                  <a
+                    href={pdfPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-medium shadow-xs transition-colors"
+                    title="ดาวน์โหลดไฟล์คู่มือ"
+                  >
+                    <ArrowDownToLine size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">ดาวน์โหลด</span>
+                  </a>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    onClick={() => setPdfPreviewUrl(null)}
+                    aria-label="ปิดหน้าต่าง"
+                    className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] dark:hover:bg-slate-800 text-[#64748b] hover:text-[#0f172a] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                    title="ปิดหน้าต่าง"
+                  >
+                    <X size={17} strokeWidth={1.75} />
+                  </motion.button>
+                </div>
+              </div>
+
+              {/* PDF Iframe */}
+              <div className="flex-1 bg-[#f1f5f9] dark:bg-slate-950">
+                <iframe
+                  src={pdfPreviewUrl}
+                  className="w-full h-full border-0"
+                  title="Manual PDF Viewer"
+                />
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
