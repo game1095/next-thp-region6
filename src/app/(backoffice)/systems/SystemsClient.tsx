@@ -400,7 +400,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       {
         value: "ALL",
         label: "ทุกส่วนงาน",
-        icon: <Building2 size={14} strokeWidth={1.75} className="text-[#94a3b8]" />,
+        icon: (
+          <Building2 size={14} strokeWidth={1.75} className="text-[#94a3b8]" />
+        ),
       },
       ...departmentsList.map((d) => ({
         value: d.code,
@@ -418,12 +420,16 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       {
         value: "ALL",
         label: "ทุกประเภททรัพยากร",
-        icon: <Layers size={14} strokeWidth={1.75} className="text-[#94a3b8]" />,
+        icon: (
+          <Layers size={14} strokeWidth={1.75} className="text-[#94a3b8]" />
+        ),
       },
       {
         value: "MANUAL",
         label: "เฉพาะที่มีคู่มือ PDF",
-        icon: <FileText size={14} strokeWidth={1.75} className="text-[#ef4444]" />,
+        icon: (
+          <FileText size={14} strokeWidth={1.75} className="text-[#ef4444]" />
+        ),
         badge: (
           <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#fef2f2] text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 rounded">
             PDF
@@ -433,7 +439,13 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       {
         value: "LINK",
         label: "เฉพาะที่มีลิงก์เข้าระบบ",
-        icon: <ExternalLink size={14} strokeWidth={1.75} className="text-[#0284c7]" />,
+        icon: (
+          <ExternalLink
+            size={14}
+            strokeWidth={1.75}
+            className="text-[#0284c7]"
+          />
+        ),
         badge: (
           <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#e0f2fe] text-[#0369a1] dark:bg-sky-950/60 dark:text-sky-300 rounded">
             Web
@@ -561,9 +573,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
       sweetAlertToast("success", "เพิ่มระบบงานและคู่มือเรียบร้อยแล้ว");
     } catch (err: unknown) {
       const message =
-        err instanceof Error
-          ? err.message
-          : "เกิดข้อผิดพลาดในการบันทึกระบบงาน";
+        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกระบบงาน";
       await sweetAlertError("เกิดข้อผิดพลาด", message);
     } finally {
       setLoading(false);
@@ -679,7 +689,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               </div>
               <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
                 ศูนย์รวมลิงก์เข้าสู่ระบบงานสารสนเทศทั้งหมดของ ปณท
-                และคลังคู่มือขั้นตอนการปฏิบัติงาน (SOP)
+                และคลังคู่มือขั้นตอนการปฏิบัติงาน
               </p>
             </div>
           </div>
@@ -1209,7 +1219,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               animate="animate"
               exit="exit"
               className="fixed inset-0 bg-[#0f172a]/45 backdrop-blur-sm"
-              onClick={() => !loading && !uploadingFile && setCreateModalOpen(false)}
+              onClick={() =>
+                !loading && !uploadingFile && setCreateModalOpen(false)
+              }
             />
             <motion.div
               variants={modalDialogVariants}
@@ -1237,7 +1249,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.92 }}
-                  onClick={() => !loading && !uploadingFile && setCreateModalOpen(false)}
+                  onClick={() =>
+                    !loading && !uploadingFile && setCreateModalOpen(false)
+                  }
                   aria-label="ปิดหน้าต่าง"
                   className="w-8 h-8 rounded-full hover:bg-[#f1f5f9] dark:hover:bg-slate-800 flex items-center justify-center text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 transition-colors cursor-pointer"
                 >
@@ -1755,7 +1769,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-semibold text-sm text-[#0f172a] dark:text-white truncate">
-                      {pdfTitle || "คู่มือขั้นตอนการปฏิบัติงาน (SOP)"}
+                      {pdfTitle || "คู่มือขั้นตอนการปฏิบัติงาน"}
                     </h3>
                     <p className="text-[11px] text-[#64748b] dark:text-slate-400">
                       เอกสารคู่มือ PDF ภายในระบบ

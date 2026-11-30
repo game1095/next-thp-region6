@@ -172,7 +172,7 @@ export default function OmniSearch({
                       strokeWidth={1.75}
                       className="text-sky-600"
                     />
-                    <span>ระบบงานและคู่มือปฏิบัติหน้าที่ (SOP)</span>
+                    <span>ระบบงานและคู่มือปฏิบัติหน้าที่</span>
                   </Command.Item>
                 </Command.Group>
 

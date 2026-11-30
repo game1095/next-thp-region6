@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -57,6 +57,15 @@ export default function ManagementSidebar({
 }: ManagementSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const [hoveredNavTooltip, setHoveredNavTooltip] = useState<{
+    label: string;
+    badge?: string;
+    badgeToneClass: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const activeNavTooltip = collapsed ? hoveredNavTooltip : null;
 
   const user = session?.user;
   const isAdmin = user?.role === "admin";
@@ -292,7 +301,12 @@ export default function ManagementSidebar({
         )}
 
         {/* Navigation Menu Sections */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        <div
+          className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-4"
+          onScroll={() => {
+            if (hoveredNavTooltip) setHoveredNavTooltip(null);
+          }}
+        >
           {menuSections.map((section, idx) => (
             <div
               key={section.title}
@@ -333,10 +347,46 @@ export default function ManagementSidebar({
                         : "bg-sky-500 text-white";
 
                   return (
-                    <div key={item.href} className="relative group">
+                    <div
+                      key={item.href}
+                      className="relative group"
+                      onMouseEnter={(e) => {
+                        if (!isMini) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setHoveredNavTooltip({
+                          label: item.label,
+                          badge: item.badge,
+                          badgeToneClass: miniTooltipBadgeClass,
+                          top: rect.top + rect.height / 2,
+                          left: rect.right + 12,
+                        });
+                      }}
+                      onMouseLeave={() => {
+                        if (isMini) setHoveredNavTooltip(null);
+                      }}
+                    >
                       <Link
                         href={item.href}
-                        onClick={isMobile ? onCloseMobile : undefined}
+                        onClick={() => {
+                          setHoveredNavTooltip(null);
+                          if (isMobile) onCloseMobile();
+                        }}
+                        onFocus={(e) => {
+                          if (!isMini) return;
+                          const rect =
+                            e.currentTarget.parentElement?.getBoundingClientRect() ??
+                            e.currentTarget.getBoundingClientRect();
+                          setHoveredNavTooltip({
+                            label: item.label,
+                            badge: item.badge,
+                            badgeToneClass: miniTooltipBadgeClass,
+                            top: rect.top + rect.height / 2,
+                            left: rect.right + 12,
+                          });
+                        }}
+                        onBlur={() => {
+                          if (isMini) setHoveredNavTooltip(null);
+                        }}
                         className={`flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
                           isMini
                             ? `w-10 h-10 mx-auto justify-center relative ${
@@ -385,20 +435,6 @@ export default function ManagementSidebar({
                           </span>
                         )}
                       </Link>
-
-                      {/* Floating Tooltip in Mini Mode */}
-                      {isMini && (
-                        <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 flex items-center gap-1.5">
-                          <span>{item.label}</span>
-                          {item.badge && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none ${miniTooltipBadgeClass}`}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </div>
-                      )}
                     </div>
                   );
                 })}
@@ -448,10 +484,10 @@ export default function ManagementSidebar({
             <button
               type="button"
               onClick={() => signOut({ callbackUrl: "/login" })}
-              className={`w-full flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer ${
+              className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer ${
                 isMini
                   ? "w-10 h-10 mx-auto justify-center"
-                  : "px-3 py-2 justify-between"
+                  : "w-full px-3 py-2 justify-between"
               }`}
             >
               <div className="flex items-center gap-2">
@@ -509,6 +545,26 @@ export default function ManagementSidebar({
       >
         {renderSidebarInner(false)}
       </aside>
+
+      {/* Fixed Floating Tooltip for Mini Mode Navigation Items (rendered outside scroll container to prevent horizontal scrollbar and clipping) */}
+      {activeNavTooltip && (
+        <div
+          style={{
+            top: activeNavTooltip.top,
+            left: activeNavTooltip.left,
+          }}
+          className="hidden lg:flex fixed -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl pointer-events-none z-50 items-center gap-1.5"
+        >
+          <span>{activeNavTooltip.label}</span>
+          {activeNavTooltip.badge && (
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none ${activeNavTooltip.badgeToneClass}`}
+            >
+              {activeNavTooltip.badge}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Mobile Drawer Overlay with Spring Transition */}
       <AnimatePresence>
