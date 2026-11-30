@@ -1,0 +1,132 @@
+import { user_role } from "@prisma/client";
+
+export type AdminSection =
+  | "users"
+  | "depts"
+  | "trash"
+  | "customization"
+  | "logs"
+  | "export";
+
+export interface Department {
+  id: number;
+  code: string;
+  name: string;
+  is_active: boolean | null;
+}
+
+export interface LocalPo {
+  id: number;
+  po_code: string;
+  name: string;
+  province?: string | null;
+  postcode?: string | null;
+  contact_info?: string | null;
+  is_active?: boolean | null;
+}
+
+export interface UserItem {
+  id: number;
+  username: string;
+  full_name: string;
+  phone_number: string | null;
+  role: user_role | null;
+  is_active: boolean | null;
+  created_at: Date | string | null;
+  departments: Department | null;
+  local_pos: LocalPo | null;
+  department_id?: number | null;
+  local_po_id?: number | null;
+}
+
+export interface AuditLogItem {
+  id: number;
+  action: string;
+  table_name: string;
+  record_id: number | null;
+  details: unknown;
+  ip_address?: string | null;
+  created_at: Date | string | null;
+  users: { id: number; username: string; full_name: string } | null;
+}
+
+export interface DocTypeItem {
+  id: number;
+  name: string;
+  is_active: boolean | null;
+  _count?: {
+    documents?: number;
+  };
+}
+
+export interface SystemCategoryItem {
+  id: number;
+  name: string;
+  department_id?: number | null;
+  departments?: Department | null;
+  _count?: {
+    systems_manuals?: number;
+  };
+}
+
+export interface DeletedDocumentItem {
+  id: number;
+  doc_no?: string | null;
+  title: string;
+  deleted_at: Date | string | null;
+  departments?: Department | null;
+  document_types?: { name?: string | null } | null;
+  users?: { full_name?: string | null; username?: string | null } | null;
+}
+
+export interface DeletedNewsItem {
+  id: number;
+  title: string;
+  deleted_at: Date | string | null;
+  departments?: Department | null;
+  users?: { full_name?: string | null; username?: string | null } | null;
+}
+
+export interface OrphanFileItem {
+  name: string;
+  sizeKb: number;
+  path: string;
+}
+
+export interface OrphanScanResult {
+  scanned: boolean;
+  files: OrphanFileItem[];
+  totalSizeKb: number;
+}
+
+export interface ExportAcknowledgementRow {
+  id: number;
+  doc_no: string;
+  title: string;
+  doc_date: string;
+  department: string;
+  doc_type: string;
+  creator: string;
+  priority: string;
+  target_count: number;
+  ack_count: number;
+  pending_count: number;
+  percentage: string;
+  acknowledged_pos: string;
+  pending_pos: string;
+}
+
+export interface AdminClientProps {
+  section: AdminSection;
+  initialUsers?: UserItem[];
+  departments?: Department[];
+  localPos?: LocalPo[];
+  auditLogs?: AuditLogItem[];
+  docTypes?: DocTypeItem[];
+  systemCategories?: SystemCategoryItem[];
+  systemConfigs?: unknown[];
+  deletedDocuments?: DeletedDocumentItem[];
+  deletedNews?: DeletedNewsItem[];
+  initialExportData?: ExportAcknowledgementRow[];
+}
+
