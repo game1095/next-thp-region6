@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
-import PriorityBadge from '@/components/shared/PriorityBadge';
-import DepartmentBadge from '@/components/shared/DepartmentBadge';
-import { acknowledgeDocument } from '@/actions/documents';
+import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import PriorityBadge from "@/components/shared/PriorityBadge";
+import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import { acknowledgeDocument } from "@/actions/documents";
 import {
   X,
   CheckCircle2,
@@ -23,12 +23,12 @@ import {
   RotateCcw,
   Search,
   Pin,
-} from 'lucide-react';
-import CircularProgress from '@mui/material/CircularProgress';
-import { motion, AnimatePresence } from 'framer-motion';
-import { modalBackdropVariants, modalDialogVariants } from '@/lib/animations';
-import { sweetAlertSuccess, sweetAlertError } from '@/lib/sweetalert';
-import LocalPoAckViewer from '@/components/documents/LocalPoAckViewer';
+} from "lucide-react";
+import CircularProgress from "@mui/material/CircularProgress";
+import { motion, AnimatePresence } from "framer-motion";
+import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
+import { sweetAlertSuccess, sweetAlertError } from "@/lib/sweetalert";
+import LocalPoAckViewer from "@/components/documents/LocalPoAckViewer";
 
 interface DocumentDetailModalProps {
   document: any | null;
@@ -59,7 +59,7 @@ export default function DocumentDetailModal({
   // Close on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         if (pdfPreviewUrl) {
           setPdfPreviewUrl(null);
         } else {
@@ -68,9 +68,9 @@ export default function DocumentDetailModal({
       }
     };
     if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener("keydown", handleKeyDown);
     }
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, pdfPreviewUrl, onClose]);
 
   // Reset state when modal opens or document changes
@@ -82,27 +82,32 @@ export default function DocumentDetailModal({
 
   const userPoId = currentUser?.local_po_id;
   const acks = doc?.document_acknowledgements || [];
-  const userAck = userPoId && doc
-    ? acks.find((a: any) => a.local_po_id === userPoId)
-    : null;
+  const userAck =
+    userPoId && doc ? acks.find((a: any) => a.local_po_id === userPoId) : null;
   const ackCount = acks.filter((a: any) => a.is_acknowledged).length;
   const totalTarget = acks.length;
 
   const canManage =
-    currentUser?.role === 'admin' ||
-    (currentUser?.role === 'department_user' &&
+    currentUser?.role === "admin" ||
+    (currentUser?.role === "department_user" &&
       doc?.department_id === currentUser?.department_id);
 
   const handleAcknowledge = async () => {
     try {
       setAcknowledging(true);
       await acknowledgeDocument(doc.id);
-      await sweetAlertSuccess('รับทราบเอกสารแล้ว', 'ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว');
+      await sweetAlertSuccess(
+        "รับทราบเอกสารแล้ว",
+        "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
+      );
       if (onAcknowledgeSuccess) {
         onAcknowledgeSuccess();
       }
     } catch (err: any) {
-      await sweetAlertError('เกิดข้อผิดพลาด', err.message || 'เกิดข้อผิดพลาดในการกดรับทราบ');
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        err.message || "เกิดข้อผิดพลาดในการกดรับทราบ",
+      );
     } finally {
       setAcknowledging(false);
     }
@@ -145,11 +150,12 @@ export default function DocumentDetailModal({
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
                     <span>รายละเอียดบันทึกข้อความ / คำสั่ง</span>
                     <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 shrink-0">
-                      {doc.doc_no || 'ระบบสารบรรณ ปข.6'}
+                      {doc.doc_no || "ระบบสารบรรณ ปข.6"}
                     </span>
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {doc.doc_no ? `${doc.doc_no} • ` : ''}ตรวจสอบข้อมูลสารบรรณ ไฟล์แนบ ลิงก์ และสถานะการรับทราบคำสั่งการ
+                    {doc.doc_no ? `${doc.doc_no} • ` : ""}ตรวจสอบข้อมูลสารบรรณ
+                    ไฟล์แนบ ลิงก์ และสถานะการรับทราบคำสั่งการ
                   </p>
                 </div>
               </div>
@@ -207,7 +213,7 @@ export default function DocumentDetailModal({
                         เลขที่เอกสาร / คำสั่ง
                       </span>
                       <span className="text-xs font-bold text-slate-900 dark:text-white font-mono block truncate">
-                        {doc.doc_no || '-'}
+                        {doc.doc_no || "-"}
                       </span>
                     </div>
 
@@ -216,15 +222,22 @@ export default function DocumentDetailModal({
                         ลงวันที่
                       </span>
                       <div className="flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                        <Calendar size={13} strokeWidth={1.75} className="text-slate-400 shrink-0" />
+                        <Calendar
+                          size={13}
+                          strokeWidth={1.75}
+                          className="text-slate-400 shrink-0"
+                        />
                         <span className="truncate">
                           {doc.doc_date
-                            ? new Date(doc.doc_date).toLocaleDateString('th-TH', {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                              })
-                            : '-'}
+                            ? new Date(doc.doc_date).toLocaleDateString(
+                                "th-TH",
+                                {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                },
+                              )
+                            : "-"}
                         </span>
                       </div>
                     </div>
@@ -243,7 +256,7 @@ export default function DocumentDetailModal({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
                       <span className="text-[10px] font-semibold text-slate-400 block mb-0.5">
-                        ส่วนงานเจ้าของเรื่อง
+                        ส่วน
                       </span>
                       <div className="truncate">
                         {doc.departments ? (
@@ -263,7 +276,7 @@ export default function DocumentDetailModal({
                         ประเภทบันทึก
                       </span>
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">
-                        {doc.document_types?.name || '-'}
+                        {doc.document_types?.name || "-"}
                       </span>
                     </div>
 
@@ -272,8 +285,14 @@ export default function DocumentDetailModal({
                         หมายเลขโทรศัพท์ติดต่อ
                       </span>
                       <div className="flex items-center gap-1 text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                        <Phone size={13} strokeWidth={1.75} className="text-slate-400 shrink-0" />
-                        <span className="truncate">{doc.contact_phone || '-'}</span>
+                        <Phone
+                          size={13}
+                          strokeWidth={1.75}
+                          className="text-slate-400 shrink-0"
+                        />
+                        <span className="truncate">
+                          {doc.contact_phone || "-"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -281,16 +300,20 @@ export default function DocumentDetailModal({
                   {/* Row 3: ชื่อเรื่องบันทึกข้อความ / คำสั่ง */}
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      ชื่อเรื่องบันทึกข้อความ / คำสั่ง
+                      ชื่อเรื่อง
                     </span>
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
                       {doc.title}
                     </h3>
                     {doc.users && (
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                        <User size={13} strokeWidth={1.75} className="text-slate-400 shrink-0" />
+                        <User
+                          size={13}
+                          strokeWidth={1.75}
+                          className="text-slate-400 shrink-0"
+                        />
                         <span>
-                          ผู้ออกเอกสาร:{' '}
+                          ผู้ออกเอกสาร:{" "}
                           <strong className="font-semibold text-slate-600 dark:text-slate-300">
                             {doc.users.full_name || doc.users.username}
                           </strong>
@@ -307,13 +330,17 @@ export default function DocumentDetailModal({
                       รายละเอียดเนื้อหา / คำสั่ง หรือข้อความแจ้งเวียน
                     </label>
                     <span className="text-[11px] text-slate-400 font-mono">
-                      {doc.content ? `${doc.content.length.toLocaleString()} ตัวอักษร` : 'ไม่มีเนื้อหา'}
+                      {doc.content
+                        ? `${doc.content.length.toLocaleString()} ตัวอักษร`
+                        : "ไม่มีเนื้อหา"}
                     </span>
                   </div>
                   <div className="flex-1 relative">
                     <div className="w-full h-full min-h-[220px] p-4 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed overflow-y-auto whitespace-pre-wrap font-normal">
                       {doc.content || (
-                        <span className="text-slate-400 italic">ไม่มีรายละเอียดเนื้อหาเพิ่มเติม</span>
+                        <span className="text-slate-400 italic">
+                          ไม่มีรายละเอียดเนื้อหาเพิ่มเติม
+                        </span>
                       )}
                     </div>
                   </div>
@@ -349,8 +376,8 @@ export default function DocumentDetailModal({
                     <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                       {doc.document_files.map((file: any) => {
                         const isPdf =
-                          file.file_name?.toLowerCase().endsWith('.pdf') ||
-                          file.file_url?.toLowerCase().endsWith('.pdf');
+                          file.file_name?.toLowerCase().endsWith(".pdf") ||
+                          file.file_url?.toLowerCase().endsWith(".pdf");
                         return (
                           <div
                             key={file.id}
@@ -360,19 +387,24 @@ export default function DocumentDetailModal({
                               <div
                                 className={`w-7 h-7 rounded flex items-center justify-center shrink-0 ${
                                   isPdf
-                                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600'
-                                    : 'bg-sky-50 dark:bg-sky-950/40 text-sky-600'
+                                    ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600"
+                                    : "bg-sky-50 dark:bg-sky-950/40 text-sky-600"
                                 }`}
                               >
                                 <FileText size={15} strokeWidth={1.75} />
                               </div>
                               <div className="min-w-0">
-                                <p className="font-semibold text-slate-800 dark:text-slate-200 truncate text-[11px]" title={file.file_name}>
+                                <p
+                                  className="font-semibold text-slate-800 dark:text-slate-200 truncate text-[11px]"
+                                  title={file.file_name}
+                                >
                                   {file.file_name}
                                 </p>
                                 <p className="text-[10px] text-slate-400 font-mono">
-                                  {file.file_size_kb ? `${file.file_size_kb} KB • ` : ''}
-                                  {isPdf ? 'เอกสาร PDF' : 'ไฟล์แนบ'}
+                                  {file.file_size_kb
+                                    ? `${file.file_size_kb} KB • `
+                                    : ""}
+                                  {isPdf ? "เอกสาร PDF" : "ไฟล์แนบ"}
                                 </p>
                               </div>
                             </div>
@@ -381,7 +413,9 @@ export default function DocumentDetailModal({
                               {isPdf && (
                                 <button
                                   type="button"
-                                  onClick={() => setPdfPreviewUrl(file.file_url)}
+                                  onClick={() =>
+                                    setPdfPreviewUrl(file.file_url)
+                                  }
                                   className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 text-[11px] font-semibold transition-colors cursor-pointer border border-sky-200/60 dark:border-sky-800"
                                   title="เปิดดูตัวอย่าง PDF"
                                 >
@@ -444,13 +478,23 @@ export default function DocumentDetailModal({
                             className="group flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 text-xs hover:border-sky-300 dark:hover:border-sky-700 transition-colors"
                           >
                             <span className="inline-flex items-center gap-1.5 font-medium text-sky-600 dark:text-sky-400 truncate min-w-0">
-                              <LinkIcon size={12} strokeWidth={1.75} className="text-slate-400 shrink-0 group-hover:text-sky-600" />
-                              <span className="truncate">{link.link_title || link.link_url}</span>
+                              <LinkIcon
+                                size={12}
+                                strokeWidth={1.75}
+                                className="text-slate-400 shrink-0 group-hover:text-sky-600"
+                              />
+                              <span className="truncate">
+                                {link.link_title || link.link_url}
+                              </span>
                               <span className="text-slate-400 font-normal text-[10px] truncate">
                                 ({link.link_url})
                               </span>
                             </span>
-                            <ExternalLink size={12} strokeWidth={1.75} className="text-slate-400 group-hover:text-sky-600 shrink-0 ml-1.5" />
+                            <ExternalLink
+                              size={12}
+                              strokeWidth={1.75}
+                              className="text-slate-400 group-hover:text-sky-600 shrink-0 ml-1.5"
+                            />
                           </a>
                         </li>
                       ))}
@@ -477,15 +521,27 @@ export default function DocumentDetailModal({
             <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
               <div className="text-xs text-slate-500 dark:text-slate-400 hidden sm:flex items-center gap-2">
                 <span>
-                  ไฟล์แนบ <strong className="font-semibold text-slate-700 dark:text-slate-300">{doc.document_files?.length || 0}</strong> ไฟล์
+                  ไฟล์แนบ{" "}
+                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
+                    {doc.document_files?.length || 0}
+                  </strong>{" "}
+                  ไฟล์
                 </span>
                 <span>•</span>
                 <span>
-                  ลิงก์ <strong className="font-semibold text-slate-700 dark:text-slate-300">{doc.document_links?.length || 0}</strong> รายการ
+                  ลิงก์{" "}
+                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
+                    {doc.document_links?.length || 0}
+                  </strong>{" "}
+                  รายการ
                 </span>
                 <span>•</span>
                 <span>
-                  ส่งถึง ปณ. <strong className="font-semibold text-slate-700 dark:text-slate-300">{totalTarget}</strong> แห่ง
+                  ส่งถึง ปณ.{" "}
+                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
+                    {totalTarget}
+                  </strong>{" "}
+                  แห่ง
                   {totalTarget > 0 && (
                     <span className="text-emerald-600 dark:text-emerald-400 font-semibold ml-1">
                       (รับทราบแล้ว {ackCount})
@@ -587,7 +643,11 @@ export default function DocumentDetailModal({
                 >
                   <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
                     <span className="text-xs font-semibold flex items-center gap-2">
-                      <FileText size={16} strokeWidth={1.75} className="text-rose-400" />
+                      <FileText
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-rose-400"
+                      />
                       <span>ตัวอย่างเอกสาร PDF (In-App PDF Viewer)</span>
                     </span>
                     <button

@@ -304,7 +304,7 @@ export default function PublicDocumentDetailModal({
                   {/* Row 3: ชื่อเรื่องบันทึกข้อความ / คำสั่ง */}
                   <div className="p-4 rounded-xl bg-[#fbfbfc] border border-[#e5e7eb]">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#6a6a6a] block mb-1">
-                      ชื่อเรื่องบันทึกข้อความ / คำสั่ง
+                      ชื่อเรื่อง
                     </span>
                     <h3 className="text-sm sm:text-base font-bold text-[#222222] leading-relaxed">
                       {doc.title}

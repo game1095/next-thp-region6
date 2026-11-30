@@ -61,17 +61,22 @@ const REGION_6_PROVINCES = [
   { prefix: "61", name: "อุทัยธานี" },
 ];
 
-export default function ContactsClient({ initialContacts }: ContactsClientProps) {
+export default function ContactsClient({
+  initialContacts,
+}: ContactsClientProps) {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "admin";
 
   // Data state
-  const [contacts, setContacts] = useState<OfficeContactItem[]>(initialContacts);
+  const [contacts, setContacts] =
+    useState<OfficeContactItem[]>(initialContacts);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState("");
   const [postalFilter, setPostalFilter] = useState("all");
-  const [sortField, setSortField] = useState<"postal_code" | "office_name" | "position_name">("postal_code");
+  const [sortField, setSortField] = useState<
+    "postal_code" | "office_name" | "position_name"
+  >("postal_code");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
   // Pagination state
@@ -84,7 +89,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
   // Modal states
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
-  const [selectedContact, setSelectedContact] = useState<OfficeContactItem | null>(null);
+  const [selectedContact, setSelectedContact] =
+    useState<OfficeContactItem | null>(null);
 
   // Form states
   const [formData, setFormData] = useState<ContactFormData>({
@@ -164,26 +170,39 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
         const res = await createOfficeContact(formData);
         if (res.success && res.contact) {
           setContacts((prev) => [res.contact, ...prev]);
-          sweetAlertSuccess("บันทึกสำเร็จ", "เพิ่มหมายเลขโทรศัพท์เรียบร้อยแล้ว");
+          sweetAlertSuccess(
+            "บันทึกสำเร็จ",
+            "เพิ่มหมายเลขโทรศัพท์เรียบร้อยแล้ว",
+          );
           setModalOpen(false);
         } else {
-          sweetAlertError("เกิดข้อผิดพลาด", res.message || "ไม่สามารถเพิ่มข้อมูลได้");
+          sweetAlertError(
+            "เกิดข้อผิดพลาด",
+            res.message || "ไม่สามารถเพิ่มข้อมูลได้",
+          );
         }
       } else if (modalMode === "edit" && selectedContact) {
         const res = await updateOfficeContact(selectedContact.id, formData);
         if (res.success && res.contact) {
           setContacts((prev) =>
-            prev.map((c) => (c.id === selectedContact.id ? res.contact : c))
+            prev.map((c) => (c.id === selectedContact.id ? res.contact : c)),
           );
-          sweetAlertSuccess("อัปเดตสำเร็จ", "แก้ไขข้อมูลหมายเลขโทรศัพท์เรียบร้อยแล้ว");
+          sweetAlertSuccess(
+            "อัปเดตสำเร็จ",
+            "แก้ไขข้อมูลหมายเลขโทรศัพท์เรียบร้อยแล้ว",
+          );
           setModalOpen(false);
         } else {
-          sweetAlertError("เกิดข้อผิดพลาด", res.message || "ไม่สามารถอัปเดตข้อมูลได้");
+          sweetAlertError(
+            "เกิดข้อผิดพลาด",
+            res.message || "ไม่สามารถอัปเดตข้อมูลได้",
+          );
         }
       }
     } catch (err: unknown) {
       console.error(err);
-      const msg = err instanceof Error ? err.message : "ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง";
+      const msg =
+        err instanceof Error ? err.message : "ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง";
       sweetAlertError("เกิดข้อผิดพลาด", msg);
     } finally {
       setSubmitting(false);
@@ -206,9 +225,15 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
       const res = await deleteOfficeContact(contact.id);
       if (res.success) {
         setContacts((prev) => prev.filter((c) => c.id !== contact.id));
-        sweetAlertSuccess("ลบเรียบร้อย", "ลบข้อมูลหมายเลขโทรศัพท์ออกจากระบบแล้ว");
+        sweetAlertSuccess(
+          "ลบเรียบร้อย",
+          "ลบข้อมูลหมายเลขโทรศัพท์ออกจากระบบแล้ว",
+        );
       } else {
-        sweetAlertError("ลบไม่สำเร็จ", res.message || "เกิดข้อผิดพลาดในการลบข้อมูล");
+        sweetAlertError(
+          "ลบไม่สำเร็จ",
+          res.message || "เกิดข้อผิดพลาดในการลบข้อมูล",
+        );
       }
     } catch (err: unknown) {
       console.error(err);
@@ -218,7 +243,9 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
   };
 
   // Sorting toggle
-  const handleSort = (field: "postal_code" | "office_name" | "position_name") => {
+  const handleSort = (
+    field: "postal_code" | "office_name" | "position_name",
+  ) => {
     if (sortField === field) {
       setSortOrder(sortOrder === "asc" ? "desc" : "asc");
     } else {
@@ -254,7 +281,7 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
           c.office_name.toLowerCase().includes(q) ||
           c.position_name.toLowerCase().includes(q) ||
           c.phone_number.toLowerCase().includes(q) ||
-          c.postal_code.includes(q)
+          c.postal_code.includes(q),
       );
     }
 
@@ -298,7 +325,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                 </span>
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                สมุดโทรศัพท์สายตรงและเบอร์ติดต่อภายใน สำนักงานไปรษณีย์เขต 6 และที่ทำการ ปณ.
+                สมุดโทรศัพท์สายตรงและเบอร์ติดต่อภายใน สำนักงานไปรษณีย์เขต 6
+                และที่ทำการ ปณ.
               </p>
             </div>
           </div>
@@ -369,7 +397,9 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
             >
               <option value="all">รหัสไปรษณีย์ทั้งหมด</option>
               {distinctPostalCodes.map((code) => {
-                const prov = REGION_6_PROVINCES.find((p) => p.prefix === code.slice(0, 2));
+                const prov = REGION_6_PROVINCES.find(
+                  (p) => p.prefix === code.slice(0, 2),
+                );
                 return (
                   <option key={code} value={code}>
                     {code} {prov ? `(${prov.name})` : ""}
@@ -445,7 +475,7 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                     onClick={() => handleSort("position_name")}
                     className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                   >
-                    <span>ตำแหน่ง / สายงาน</span>
+                    <span>ตำแหน่ง</span>
                     {sortField === "position_name" ? (
                       sortOrder === "asc" ? (
                         <ArrowUp size={12} className="text-sky-600" />
@@ -469,7 +499,7 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                   const globalIdx = (currentPage - 1) * pageSize + idx + 1;
                   const isCopied = copiedId === contact.id;
                   const prov = REGION_6_PROVINCES.find(
-                    (p) => p.prefix === contact.postal_code.slice(0, 2)
+                    (p) => p.prefix === contact.postal_code.slice(0, 2),
                   );
 
                   return (
@@ -512,8 +542,13 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                       {/* Position Name */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
-                          <Briefcase size={13} className="text-slate-400 shrink-0" />
-                          <span className="font-medium">{contact.position_name}</span>
+                          <Briefcase
+                            size={13}
+                            className="text-slate-400 shrink-0"
+                          />
+                          <span className="font-medium">
+                            {contact.position_name}
+                          </span>
                         </div>
                       </td>
 
@@ -532,7 +567,9 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                           {/* Copy Phone */}
                           <button
                             type="button"
-                            onClick={() => handleCopyPhone(contact.phone_number, contact.id)}
+                            onClick={() =>
+                              handleCopyPhone(contact.phone_number, contact.id)
+                            }
                             title="คัดลอกหมายเลขโทรศัพท์"
                             className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
                               isCopied
@@ -540,7 +577,11 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                                 : "hover:bg-slate-100 text-slate-400 hover:text-sky-600 border-transparent hover:border-slate-200"
                             }`}
                           >
-                            {isCopied ? <Check size={14} /> : <Copy size={14} />}
+                            {isCopied ? (
+                              <Check size={14} />
+                            ) : (
+                              <Copy size={14} />
+                            )}
                           </button>
 
                           {/* Click to Call */}
@@ -593,8 +634,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                         {searchQuery || postalFilter !== "all"
                           ? "ลองปรับเปลี่ยนคำค้นหา หรือรีเซ็ตตัวกรอง"
                           : isAdmin
-                          ? "ยังไม่มีข้อมูลในระบบ กดปุ่ม 'เพิ่มหมายเลขโทรศัพท์' เพื่อเริ่มต้น"
-                          : "ยังไม่มีข้อมูลหมายเลขโทรศัพท์ในระบบ"}
+                            ? "ยังไม่มีข้อมูลในระบบ กดปุ่ม 'เพิ่มหมายเลขโทรศัพท์' เพื่อเริ่มต้น"
+                            : "ยังไม่มีข้อมูลหมายเลขโทรศัพท์ในระบบ"}
                       </p>
                     </div>
                   </td>
@@ -609,7 +650,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
           <div className="px-4 py-3 bg-slate-50/50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
             <div>
               แสดง {(currentPage - 1) * pageSize + 1} ถึง{" "}
-              {Math.min(currentPage * pageSize, filteredContacts.length)} จากทั้งหมด{" "}
+              {Math.min(currentPage * pageSize, filteredContacts.length)}{" "}
+              จากทั้งหมด{" "}
               <span className="font-semibold text-slate-800 dark:text-slate-200">
                 {filteredContacts.length}
               </span>{" "}
@@ -633,7 +675,9 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
 
               <button
                 type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
                 disabled={currentPage === totalPages}
                 className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 title="หน้าถัดไป"
@@ -704,7 +748,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                 {/* Office Name */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    ชื่อที่ทำการ / ส่วนงาน <span className="text-rose-500">*</span>
+                    ชื่อที่ทำการ / ส่วนงาน{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -729,7 +774,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      รหัสไปรษณีย์ (5 หลัก) <span className="text-rose-500">*</span>
+                      รหัสไปรษณีย์ (5 หลัก){" "}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -759,7 +805,8 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                     <div className="px-3.5 py-2 text-xs sm:text-sm bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-400">
                       {formData.postal_code.length >= 2
                         ? REGION_6_PROVINCES.find(
-                            (p) => p.prefix === formData.postal_code.slice(0, 2)
+                            (p) =>
+                              p.prefix === formData.postal_code.slice(0, 2),
                           )?.name || "นอกเขต 9 จังหวัด ปข.6"
                         : "ระบุรหัสไปรษณีย์เพื่อดูจังหวัด"}
                     </div>
@@ -769,13 +816,16 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                 {/* Position Name */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    ตำแหน่ง / แผนก / สายงาน <span className="text-rose-500">*</span>
+                    ตำแหน่ง / แผนก <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={formData.position_name}
                     onChange={(e) => {
-                      setFormData({ ...formData, position_name: e.target.value });
+                      setFormData({
+                        ...formData,
+                        position_name: e.target.value,
+                      });
                       if (formErrors.position_name) {
                         setFormErrors({ ...formErrors, position_name: "" });
                       }
@@ -793,13 +843,17 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                 {/* Phone Number */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    หมายเลขโทรศัพท์ / เบอร์ต่อ <span className="text-rose-500">*</span>
+                    หมายเลขโทรศัพท์ติดต่อ{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={formData.phone_number}
                     onChange={(e) => {
-                      setFormData({ ...formData, phone_number: e.target.value });
+                      setFormData({
+                        ...formData,
+                        phone_number: e.target.value,
+                      });
                       if (formErrors.phone_number) {
                         setFormErrors({ ...formErrors, phone_number: "" });
                       }
@@ -812,9 +866,6 @@ export default function ContactsClient({ initialContacts }: ContactsClientProps)
                       {formErrors.phone_number}
                     </p>
                   )}
-                  <p className="text-[10.5px] text-slate-400">
-                    สามารถใส่เบอร์ต่อภายใน เช่น &quot;055-258-001 ต่อ 201&quot; ได้
-                  </p>
                 </div>
 
                 {/* Footer Buttons adhering to design.md sweet-alert-modal */}

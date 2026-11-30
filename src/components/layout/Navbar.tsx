@@ -1,21 +1,21 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useSession, signOut } from 'next-auth/react';
-import { useThemeMode } from '@/providers/AppThemeProvider';
-import DepartmentBadge from '@/components/shared/DepartmentBadge';
-import LocalPoBadge from '@/components/shared/LocalPoBadge';
-import { LayoutDashboard } from 'lucide-react';
-import OmniSearch from '@/components/shared/OmniSearch';
-import DarkModeIcon from '@mui/icons-material/DarkMode';
-import LightModeIcon from '@mui/icons-material/LightMode';
-import SearchIcon from '@mui/icons-material/Search';
-import AccountCircleIcon from '@mui/icons-material/AccountCircle';
-import LogoutIcon from '@mui/icons-material/Logout';
-import MenuIcon from '@mui/icons-material/Menu';
-import CloseIcon from '@mui/icons-material/Close';
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession, signOut } from "next-auth/react";
+import { useThemeMode } from "@/providers/AppThemeProvider";
+import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import LocalPoBadge from "@/components/shared/LocalPoBadge";
+import { LayoutDashboard } from "lucide-react";
+import OmniSearch from "@/components/shared/OmniSearch";
+import DarkModeIcon from "@mui/icons-material/DarkMode";
+import LightModeIcon from "@mui/icons-material/LightMode";
+import SearchIcon from "@mui/icons-material/Search";
+import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import LogoutIcon from "@mui/icons-material/Logout";
+import MenuIcon from "@mui/icons-material/Menu";
+import CloseIcon from "@mui/icons-material/Close";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -26,23 +26,23 @@ export default function Navbar() {
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
   const navLinks = [
-    { label: 'หน้าหลัก', href: '/' },
-    { label: 'บันทึกข้อความ', href: '/#documents' },
-    { label: 'ข่าวสาร', href: '/#news' },
-    { label: 'ระบบงาน', href: '/#portals' },
-    { label: 'คู่มือการปฏิบัติงาน', href: '/manuals' },
+    { label: "หน้าหลัก", href: "/" },
+    { label: "บันทึกข้อความ", href: "/#documents" },
+    { label: "ข่าวสาร", href: "/#news" },
+    { label: "ระบบงาน", href: "/#portals" },
+    { label: "คู่มือการปฏิบัติงาน", href: "/manuals" },
   ];
 
   const getRoleLabel = (role?: string | null) => {
     switch (role) {
-      case 'admin':
-        return 'ผู้ดูแลระบบ';
-      case 'department_user':
-        return 'ผู้ใช้ส่วนงาน';
-      case 'local_po_user':
-        return 'ผู้ใช้ที่ทำการ ปณ.';
+      case "admin":
+        return "ผู้ดูแลระบบ";
+      case "department_user":
+        return "ผู้ใช้ส่วนงาน";
+      case "local_po_user":
+        return "ผู้ใช้ที่ทำการ ปณ.";
       default:
-        return 'ผู้ใช้งาน';
+        return "ผู้ใช้งาน";
     }
   };
 
@@ -70,8 +70,8 @@ export default function Navbar() {
             <nav className="hidden md:flex items-center gap-1">
               {navLinks.map((link) => {
                 const isActive =
-                  link.href === '/'
-                    ? pathname === '/'
+                  link.href === "/"
+                    ? pathname === "/"
                     : pathname.startsWith(link.href);
                 return (
                   <Link
@@ -79,8 +79,8 @@ export default function Navbar() {
                     href={link.href}
                     className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                       isActive
-                        ? 'text-[#0075de] dark:text-sky-400 bg-blue-50 dark:bg-sky-950/40'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                        ? "text-[#0075de] dark:text-sky-400 bg-blue-50 dark:bg-sky-950/40"
+                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60"
                     }`}
                   >
                     {link.label}
@@ -115,11 +115,11 @@ export default function Navbar() {
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              title={`สลับเป็นโหมด ${mode === 'light' ? 'มืด (Dark)' : 'สว่าง (Light)'}`}
+              title={`สลับเป็นโหมด ${mode === "light" ? "มืด (Dark)" : "สว่าง (Light)"}`}
               className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors"
               aria-label="Toggle Theme"
             >
-              {mode === 'dark' ? (
+              {mode === "dark" ? (
                 <LightModeIcon fontSize="small" className="text-amber-400" />
               ) : (
                 <DarkModeIcon fontSize="small" className="text-slate-600" />
@@ -134,7 +134,8 @@ export default function Navbar() {
                   className="flex items-center gap-2 p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/40 text-[#0075de] dark:text-sky-300 flex items-center justify-center font-semibold text-sm">
-                    {session.user.name?.[0] || session.user.username[0]?.toUpperCase()}
+                    {session.user.name?.[0] ||
+                      session.user.username[0]?.toUpperCase()}
                   </div>
                   <div className="hidden lg:flex flex-col text-left">
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[120px] truncate">
@@ -143,7 +144,8 @@ export default function Navbar() {
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">
                       {session.user.department_code
                         ? `ส่วนงาน ${session.user.department_code}`
-                        : session.user.local_po_name || getRoleLabel(session.user.role)}
+                        : session.user.local_po_name ||
+                          getRoleLabel(session.user.role)}
                     </span>
                   </div>
                 </button>
@@ -183,16 +185,20 @@ export default function Navbar() {
                       onClick={() => setUserDropdownOpen(false)}
                       className="w-full text-left px-4 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
                     >
-                      <LayoutDashboard size={14} strokeWidth={1.75} className="text-sky-600 shrink-0" />
+                      <LayoutDashboard
+                        size={14}
+                        strokeWidth={1.75}
+                        className="text-sky-600 shrink-0"
+                      />
                       <span>ไปยังแดชบอร์ดหลังบ้าน</span>
                     </Link>
 
                     <button
-                      onClick={() => signOut({ callbackUrl: '/login' })}
+                      onClick={() => signOut({ callbackUrl: "/login" })}
                       className="w-full text-left px-4 py-2 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2 mt-1 transition-colors"
                     >
                       <LogoutIcon fontSize="small" />
-                      <span>ออกจากระบบ (Sign Out)</span>
+                      <span>ออกจากระบบ</span>
                     </button>
                   </div>
                 )}
@@ -226,8 +232,8 @@ export default function Navbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className={`block px-3 py-2 rounded-md text-sm font-medium ${
                   pathname === link.href
-                    ? 'text-[#0075de] bg-blue-50 dark:bg-sky-950/40'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? "text-[#0075de] bg-blue-50 dark:bg-sky-950/40"
+                    : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
                 {link.label}

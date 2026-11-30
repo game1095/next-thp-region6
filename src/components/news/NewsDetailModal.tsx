@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   X,
   Calendar,
@@ -12,10 +12,10 @@ import {
   ChevronRight,
   Images,
   ExternalLink,
-} from 'lucide-react';
-import DepartmentBadge from '@/components/shared/DepartmentBadge';
-import { motion, AnimatePresence } from 'framer-motion';
-import { modalBackdropVariants, modalDialogVariants } from '@/lib/animations';
+} from "lucide-react";
+import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import { motion, AnimatePresence } from "framer-motion";
+import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 
 interface Department {
   id: number;
@@ -77,7 +77,7 @@ export default function NewsDetailModal({
       return [
         {
           image_url: news.cover_image_url,
-          file_name: 'cover.jpg',
+          file_name: "cover.jpg",
           is_cover: true,
         },
       ];
@@ -95,16 +95,18 @@ export default function NewsDetailModal({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onClose();
-      } else if (e.key === 'ArrowRight' && images.length > 1) {
+      } else if (e.key === "ArrowRight" && images.length > 1) {
         setActiveImageIndex((prev) => (prev + 1) % images.length);
-      } else if (e.key === 'ArrowLeft' && images.length > 1) {
-        setActiveImageIndex((prev) => (prev - 1 + images.length) % images.length);
+      } else if (e.key === "ArrowLeft" && images.length > 1) {
+        setActiveImageIndex(
+          (prev) => (prev - 1 + images.length) % images.length,
+        );
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, images.length, onClose]);
 
   if (!news) return null;
@@ -146,12 +148,12 @@ export default function NewsDetailModal({
                 <span className="text-xs text-slate-400 flex items-center gap-1">
                   <Calendar size={13} strokeWidth={1.75} />
                   {news.created_at
-                    ? new Date(news.created_at).toLocaleDateString('th-TH', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
+                    ? new Date(news.created_at).toLocaleDateString("th-TH", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
                       })
-                    : ''}
+                    : ""}
                 </span>
               </div>
 
@@ -199,7 +201,9 @@ export default function NewsDetailModal({
               {/* Publisher Info */}
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <User size={14} strokeWidth={1.75} className="text-slate-400" />
-                <span>ผู้ประกาศ: {news.users?.full_name || 'เจ้าหน้าที่ ปณภ.6'}</span>
+                <span>
+                  ผู้ประกาศ: {news.users?.full_name || "เจ้าหน้าที่ ปข.6"}
+                </span>
               </div>
 
               {/* Interactive Image Gallery */}
@@ -234,7 +238,8 @@ export default function NewsDetailModal({
                           type="button"
                           onClick={() =>
                             setActiveImageIndex(
-                              (prev) => (prev - 1 + images.length) % images.length
+                              (prev) =>
+                                (prev - 1 + images.length) % images.length,
                             )
                           }
                           className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
@@ -244,7 +249,9 @@ export default function NewsDetailModal({
                         <button
                           type="button"
                           onClick={() =>
-                            setActiveImageIndex((prev) => (prev + 1) % images.length)
+                            setActiveImageIndex(
+                              (prev) => (prev + 1) % images.length,
+                            )
                           }
                           className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
                         >
@@ -264,8 +271,8 @@ export default function NewsDetailModal({
                           onClick={() => setActiveImageIndex(idx)}
                           className={`relative w-16 h-16 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
                             idx === activeImageIndex
-                              ? 'border-sky-500 ring-2 ring-sky-500/30 opacity-100 scale-105'
-                              : 'border-transparent opacity-60 hover:opacity-100'
+                              ? "border-sky-500 ring-2 ring-sky-500/30 opacity-100 scale-105"
+                              : "border-transparent opacity-60 hover:opacity-100"
                           }`}
                         >
                           <img
@@ -303,4 +310,3 @@ export default function NewsDetailModal({
     </AnimatePresence>
   );
 }
-

@@ -1,15 +1,15 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import DepartmentBadge from '@/components/shared/DepartmentBadge';
-import SearchIcon from '@mui/icons-material/Search';
-import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
-import LaunchIcon from '@mui/icons-material/Launch';
-import VisibilityIcon from '@mui/icons-material/Visibility';
-import DownloadIcon from '@mui/icons-material/Download';
-import CloseIcon from '@mui/icons-material/Close';
-import MenuBookIcon from '@mui/icons-material/MenuBook';
-import FilterListIcon from '@mui/icons-material/FilterList';
+import React, { useState } from "react";
+import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import SearchIcon from "@mui/icons-material/Search";
+import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
+import LaunchIcon from "@mui/icons-material/Launch";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import DownloadIcon from "@mui/icons-material/Download";
+import CloseIcon from "@mui/icons-material/Close";
+import MenuBookIcon from "@mui/icons-material/MenuBook";
+import FilterListIcon from "@mui/icons-material/FilterList";
 
 interface SystemManual {
   id: number;
@@ -36,10 +36,10 @@ export default function ManualsPublicClient({
   categories,
   departments,
 }: ManualsPublicClientProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDept, setSelectedDept] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDept, setSelectedDept] = useState<string>("ALL");
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
-  const [pdfTitle, setPdfTitle] = useState<string>('');
+  const [pdfTitle, setPdfTitle] = useState<string>("");
 
   // Flatten manuals with their category & dept info for smooth search & filtering
   const allManuals = categories.flatMap((cat) =>
@@ -47,14 +47,14 @@ export default function ManualsPublicClient({
       ...m,
       categoryName: cat.name,
       department: cat.departments,
-    }))
+    })),
   );
 
   const filteredManuals = allManuals.filter((item) => {
-    if (selectedDept !== 'ALL' && item.department?.code !== selectedDept) {
+    if (selectedDept !== "ALL" && item.department?.code !== selectedDept) {
       return false;
     }
-    if (searchQuery.trim() !== '') {
+    if (searchQuery.trim() !== "") {
       const q = searchQuery.toLowerCase();
       const matchTitle = item.title.toLowerCase().includes(q);
       const matchCat = item.categoryName.toLowerCase().includes(q);
@@ -77,16 +77,19 @@ export default function ManualsPublicClient({
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-medium text-sky-200 border border-white/10">
             <MenuBookIcon fontSize="small" />
-            <span>คลังความรู้และมาตรฐานการปฏิบัติงาน (Knowledge Base & SOP)</span>
+            <span>
+              คลังความรู้และมาตรฐานการปฏิบัติงาน (Knowledge Base & SOP)
+            </span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
-            คลังคู่มือปฏิบัติหน้าที่และระบบงาน ปณภ.6
+            คลังคู่มือปฏิบัติหน้าที่และระบบงาน ปข.6
           </h1>
 
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-            ศูนย์รวมเอกสารระเบียบปฏิบัติงาน, มาตรฐานการบริการ (SOP), และคู่มือแนะนำการใช้งานระบบสารสนเทศ
-            สำหรับบุคลากรสำนักงานไปรษณีย์เขต 6 และที่ทำการไปรษณีย์ในสังกัด
+            ศูนย์รวมเอกสารระเบียบปฏิบัติงาน, มาตรฐานการบริการ (SOP),
+            และคู่มือแนะนำการใช้งานระบบสารสนเทศ สำหรับบุคลากรสำนักงานไปรษณีย์เขต
+            6 และที่ทำการไปรษณีย์ในสังกัด
           </p>
 
           {/* Quick Search Box inside Hero */}
@@ -112,7 +115,7 @@ export default function ManualsPublicClient({
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
             <FilterListIcon fontSize="small" />
-            <span>กรองตามส่วนงานเจ้าของเรื่อง</span>
+            <span>กรองตามส่วน</span>
           </h2>
           <span className="text-xs text-slate-400 font-medium">
             พบ {filteredManuals.length} รายการ
@@ -121,11 +124,11 @@ export default function ManualsPublicClient({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setSelectedDept('ALL')}
+            onClick={() => setSelectedDept("ALL")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
-              selectedDept === 'ALL'
-                ? 'bg-[#0075de] text-white shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300'
+              selectedDept === "ALL"
+                ? "bg-[#0075de] text-white shadow-xs"
+                : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300"
             }`}
           >
             ทุกส่วนงาน
@@ -138,11 +141,13 @@ export default function ManualsPublicClient({
                 onClick={() => setSelectedDept(d.code)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all border ${
                   isSelected
-                    ? 'bg-[#0075de] text-white border-[#0075de] shadow-xs'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                    ? "bg-[#0075de] text-white border-[#0075de] shadow-xs"
+                    : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                 }`}
               >
-                <span>{d.code} - {d.name}</span>
+                <span>
+                  {d.code} - {d.name}
+                </span>
               </button>
             );
           })}
@@ -152,12 +157,17 @@ export default function ManualsPublicClient({
       {/* Manuals Grid */}
       {filteredManuals.length === 0 ? (
         <div className="py-20 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
-          <MenuBookIcon fontSize="large" className="text-slate-300 dark:text-slate-600 mb-2" />
-          <p className="text-sm font-medium">ไม่พบคู่มือที่ตรงกับคำค้นหาหรือตัวกรองที่เลือก</p>
+          <MenuBookIcon
+            fontSize="large"
+            className="text-slate-300 dark:text-slate-600 mb-2"
+          />
+          <p className="text-sm font-medium">
+            ไม่พบคู่มือที่ตรงกับคำค้นหาหรือตัวกรองที่เลือก
+          </p>
           <button
             onClick={() => {
-              setSearchQuery('');
-              setSelectedDept('ALL');
+              setSearchQuery("");
+              setSelectedDept("ALL");
             }}
             className="mt-3 text-xs text-[#0075de] hover:underline"
           >
@@ -190,7 +200,10 @@ export default function ManualsPublicClient({
                 <div className="flex items-start gap-3">
                   <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#0075de] dark:text-sky-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     {manual.manual_file_url ? (
-                      <PictureAsPdfIcon fontSize="medium" className="text-red-500" />
+                      <PictureAsPdfIcon
+                        fontSize="medium"
+                        className="text-red-500"
+                      />
                     ) : (
                       <MenuBookIcon fontSize="medium" />
                     )}
@@ -209,7 +222,9 @@ export default function ManualsPublicClient({
                   {manual.manual_file_url && (
                     <button
                       type="button"
-                      onClick={() => handleOpenPdf(manual.manual_file_url!, manual.title)}
+                      onClick={() =>
+                        handleOpenPdf(manual.manual_file_url!, manual.title)
+                      }
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900 text-[#0075de] dark:text-sky-300 text-xs font-semibold transition-colors"
                     >
                       <VisibilityIcon fontSize="inherit" />
@@ -254,7 +269,7 @@ export default function ManualsPublicClient({
             <div className="flex items-center gap-2 truncate">
               <PictureAsPdfIcon className="text-red-400" />
               <h3 className="font-bold text-sm truncate">
-                {pdfTitle || 'เปิดอ่านคู่มือ (In-App PDF Viewer)'}
+                {pdfTitle || "เปิดอ่านคู่มือ (In-App PDF Viewer)"}
               </h3>
             </div>
             <button
@@ -276,4 +291,3 @@ export default function ManualsPublicClient({
     </div>
   );
 }
-

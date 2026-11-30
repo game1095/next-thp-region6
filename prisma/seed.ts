@@ -1,25 +1,25 @@
-import 'dotenv/config';
-import bcrypt from 'bcrypt';
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, user_role } from '@prisma/client';
+import "dotenv/config";
+import bcrypt from "bcrypt";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, user_role } from "@prisma/client";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  console.log('Seeding initial data into db_reg...');
+  console.log("Seeding initial data into db_reg...");
 
   // 1. Departments (7 ส่วนงานหลัก)
   const defaultDepartments = [
-    { code: 'รป.', name: 'ฝ่ายปฏิบัติการ' },
-    { code: 'ทข.', name: 'ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร' },
-    { code: 'ตล.', name: 'ฝ่ายตลาดและการขาย' },
-    { code: 'อบ.', name: 'ฝ่ายอำนวยการและบริการ' },
-    { code: 'บค.', name: 'ฝ่ายบริหารทรัพยากรบุคคล' },
-    { code: 'ทพ.', name: 'ฝ่ายทรัพย์สินและพัสดุ' },
-    { code: 'กง.', name: 'ฝ่ายการเงินและการบัญชี' },
+    { code: "รป.", name: "ฝ่ายปฏิบัติการ" },
+    { code: "ทข.", name: "ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร" },
+    { code: "ตล.", name: "ฝ่ายตลาดและการขาย" },
+    { code: "อบ.", name: "ฝ่ายอำนวยการและบริการ" },
+    { code: "บค.", name: "ฝ่ายบริหารทรัพยากรบุคคล" },
+    { code: "ทพ.", name: "ฝ่ายทรัพย์สินและพัสดุ" },
+    { code: "กง.", name: "ฝ่ายการเงินและการบัญชี" },
   ];
 
   const deptMap: Record<string, number> = {};
@@ -31,30 +31,94 @@ async function main() {
     });
     deptMap[dept.code] = record.id;
   }
-  console.log('Departments seeded.');
+  console.log("Departments seeded.");
 
   // 2. Document Types
-  const defaultDocTypes = ['คำสั่ง', 'บันทึกข้อความ', 'หนังสือเวียน'];
+  const defaultDocTypes = ["คำสั่ง", "บันทึกข้อความ", "หนังสือเวียน"];
   for (const typeName of defaultDocTypes) {
-    const existing = await prisma.document_types.findFirst({ where: { name: typeName } });
+    const existing = await prisma.document_types.findFirst({
+      where: { name: typeName },
+    });
     if (!existing) {
-      await prisma.document_types.create({ data: { name: typeName, is_active: true } });
+      await prisma.document_types.create({
+        data: { name: typeName, is_active: true },
+      });
     }
   }
-  console.log('Document types seeded.');
+  console.log("Document types seeded.");
 
   // 3. Local POs (ที่ทำการไปรษณีย์)
   const defaultLocalPos = [
-    { po_code: '65000', name: 'ปณ.พิษณุโลก', province: 'พิษณุโลก', postcode: '65000', contact_info: '055-258-001' },
-    { po_code: '63110', name: 'ปณ.แม่สอด', province: 'ตาก', postcode: '63110', contact_info: '055-531-100' },
-    { po_code: '60000', name: 'ปณ.นครสวรรค์', province: 'นครสวรรค์', postcode: '60000', contact_info: '056-221-001' },
-    { po_code: '62000', name: 'ปณ.กำแพงเพชร', province: 'กำแพงเพชร', postcode: '62000', contact_info: '055-711-001' },
-    { po_code: '66000', name: 'ปณ.พิจิตร', province: 'พิจิตร', postcode: '66000', contact_info: '056-611-001' },
-    { po_code: '64000', name: 'ปณ.สุโขทัย', province: 'สุโขทัย', postcode: '64000', contact_info: '055-611-001' },
-    { po_code: '63000', name: 'ปณ.ตาก', province: 'ตาก', postcode: '63000', contact_info: '055-511-001' },
-    { po_code: '53000', name: 'ปณ.อุตรดิตถ์', province: 'อุตรดิตถ์', postcode: '53000', contact_info: '055-411-001' },
-    { po_code: '67000', name: 'ปณ.เพชรบูรณ์', province: 'เพชรบูรณ์', postcode: '67000', contact_info: '056-711-001' },
-    { po_code: '61000', name: 'ปณ.อุทัยธานี', province: 'อุทัยธานี', postcode: '61000', contact_info: '056-511-001' },
+    {
+      po_code: "65000",
+      name: "ปณ.พิษณุโลก",
+      province: "พิษณุโลก",
+      postcode: "65000",
+      contact_info: "055-258-001",
+    },
+    {
+      po_code: "63110",
+      name: "ปณ.แม่สอด",
+      province: "ตาก",
+      postcode: "63110",
+      contact_info: "055-531-100",
+    },
+    {
+      po_code: "60000",
+      name: "ปณ.นครสวรรค์",
+      province: "นครสวรรค์",
+      postcode: "60000",
+      contact_info: "056-221-001",
+    },
+    {
+      po_code: "62000",
+      name: "ปณ.กำแพงเพชร",
+      province: "กำแพงเพชร",
+      postcode: "62000",
+      contact_info: "055-711-001",
+    },
+    {
+      po_code: "66000",
+      name: "ปณ.พิจิตร",
+      province: "พิจิตร",
+      postcode: "66000",
+      contact_info: "056-611-001",
+    },
+    {
+      po_code: "64000",
+      name: "ปณ.สุโขทัย",
+      province: "สุโขทัย",
+      postcode: "64000",
+      contact_info: "055-611-001",
+    },
+    {
+      po_code: "63000",
+      name: "ปณ.ตาก",
+      province: "ตาก",
+      postcode: "63000",
+      contact_info: "055-511-001",
+    },
+    {
+      po_code: "53000",
+      name: "ปณ.อุตรดิตถ์",
+      province: "อุตรดิตถ์",
+      postcode: "53000",
+      contact_info: "055-411-001",
+    },
+    {
+      po_code: "67000",
+      name: "ปณ.เพชรบูรณ์",
+      province: "เพชรบูรณ์",
+      postcode: "67000",
+      contact_info: "056-711-001",
+    },
+    {
+      po_code: "61000",
+      name: "ปณ.อุทัยธานี",
+      province: "อุทัยธานี",
+      postcode: "61000",
+      contact_info: "056-511-001",
+    },
   ];
 
   const poMap: Record<string, number> = {};
@@ -79,12 +143,20 @@ async function main() {
     });
     poMap[po.po_code] = record.id;
   }
-  console.log('Local POs seeded.');
+  console.log("Local POs seeded.");
 
   // 4. System Configs
   const defaultConfigs = [
-    { config_key: 'max_file_size_mb', config_value: '20', description: 'ขนาดไฟล์แนบสูงสุด (MB)' },
-    { config_key: 'allowed_file_types', config_value: 'pdf,doc,docx,xls,xlsx,zip,jpg,png', description: 'ประเภทไฟล์แนบที่อนุญาต' },
+    {
+      config_key: "max_file_size_mb",
+      config_value: "20",
+      description: "ขนาดไฟล์แนบสูงสุด (MB)",
+    },
+    {
+      config_key: "allowed_file_types",
+      config_value: "pdf,doc,docx,xls,xlsx,zip,jpg,png",
+      description: "ประเภทไฟล์แนบที่อนุญาต",
+    },
   ];
 
   for (const cfg of defaultConfigs) {
@@ -94,79 +166,164 @@ async function main() {
       create: cfg,
     });
   }
-  console.log('System configs seeded.');
+  console.log("System configs seeded.");
 
   // 5. Default Users
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash("123456", 10);
 
   // Admin
   await prisma.users.upsert({
-    where: { username: 'admin' },
+    where: { username: "admin" },
     update: {},
     create: {
-      username: 'admin',
+      username: "admin",
       password_hash: passwordHash,
-      full_name: 'ผู้ดูแลระบบ ปณภ.6',
-      phone_number: '055-245-001',
+      full_name: "ผู้ดูแลระบบ ปข.6",
+      phone_number: "055-245-001",
       role: user_role.admin,
       is_active: true,
-      theme_preference: 'light',
+      theme_preference: "light",
     },
   });
 
   // Department User (รป.)
   await prisma.users.upsert({
-    where: { username: 'user_rp' },
+    where: { username: "user_rp" },
     update: {},
     create: {
-      username: 'user_rp',
+      username: "user_rp",
       password_hash: passwordHash,
-      full_name: 'สมชาย ปฏิบัติการ',
-      phone_number: '055-245-010',
+      full_name: "สมชาย ปฏิบัติการ",
+      phone_number: "055-245-010",
       role: user_role.department_user,
-      department_id: deptMap['รป.'],
+      department_id: deptMap["รป."],
       is_active: true,
-      theme_preference: 'light',
+      theme_preference: "light",
     },
   });
 
   // Local PO User (แม่สอด)
   await prisma.users.upsert({
-    where: { username: 'user_maesod' },
+    where: { username: "user_maesod" },
     update: {},
     create: {
-      username: 'user_maesod',
+      username: "user_maesod",
       password_hash: passwordHash,
-      full_name: 'สมศรี ประจำ ปณ.แม่สอด',
-      phone_number: '055-531-100',
+      full_name: "สมศรี ประจำ ปณ.แม่สอด",
+      phone_number: "055-531-100",
       role: user_role.local_po_user,
-      local_po_id: poMap['63110'],
+      local_po_id: poMap["63110"],
       is_active: true,
-      theme_preference: 'light',
+      theme_preference: "light",
     },
   });
 
-  console.log('Users seeded.');
+  console.log("Users seeded.");
 
   // 6. Office Contacts (สมุดโทรศัพท์ ปข.6 และที่ทำการ ปณ.)
   const defaultOfficeContacts = [
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายบริหารงานทั่วไป (อบ.)', phone_number: '055-258-001 ต่อ 101' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายปฏิบัติการ (รป.)', phone_number: '055-258-001 ต่อ 201' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร (ทข.)', phone_number: '055-258-002 ต่อ 202' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายตลาดและการขาย (ตล.)', phone_number: '055-258-003 ต่อ 301' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายบริหารทรัพยากรบุคคล (บค.)', phone_number: '055-258-001 ต่อ 501' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายทรัพย์สินและพัสดุ (ทพ.)', phone_number: '055-258-002 ต่อ 601' },
-    { office_name: 'สำนักงานไปรษณีย์เขต 6', postal_code: '65000', position_name: 'ฝ่ายการเงินและการบัญชี (กง.)', phone_number: '055-258-003 ต่อ 701' },
-    { office_name: 'ปณ.พิษณุโลก (สำนักงานใหญ่เขต 6)', postal_code: '65000', position_name: 'งานรับฝากและบริการลูกค้า', phone_number: '055-258-001' },
-    { office_name: 'ปณ.นครสวรรค์', postal_code: '60000', position_name: 'แผนกไปรษณีย์ด่วนพิเศษ (EMS)', phone_number: '056-221-001' },
-    { office_name: 'ปณ.แม่สอด', postal_code: '63110', position_name: 'หัวหน้าไปรษณีย์ / งานบริการ', phone_number: '055-531-100' },
-    { office_name: 'ปณ.ตาก', postal_code: '63000', position_name: 'งานรับฝากและส่งต่อ', phone_number: '055-511-001' },
-    { office_name: 'ปณ.กำแพงเพชร', postal_code: '62000', position_name: 'งานรับฝากและธุรการ', phone_number: '055-711-001' },
-    { office_name: 'ปณ.พิจิตร', postal_code: '66000', position_name: 'งานบริการลูกค้า', phone_number: '056-611-001' },
-    { office_name: 'ปณ.สุโขทัย', postal_code: '64000', position_name: 'งานรับฝากและบริการ', phone_number: '055-611-001' },
-    { office_name: 'ปณ.อุตรดิตถ์', postal_code: '53000', position_name: 'งานรับฝากและบริการ', phone_number: '055-411-001' },
-    { office_name: 'ปณ.เพชรบูรณ์', postal_code: '67000', position_name: 'งานรับฝากและส่งต่อ', phone_number: '056-711-001' },
-    { office_name: 'ปณ.อุทัยธานี', postal_code: '61000', position_name: 'งานบริการลูกค้า', phone_number: '056-511-001' },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายบริหารงานทั่วไป (อบ.)",
+      phone_number: "055-258-001 ต่อ 101",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายปฏิบัติการ (รป.)",
+      phone_number: "055-258-001 ต่อ 201",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายเทคโนโลยีสารสนเทศและการสื่อสาร (ทข.)",
+      phone_number: "055-258-002 ต่อ 202",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายตลาดและการขาย (ตล.)",
+      phone_number: "055-258-003 ต่อ 301",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายบริหารทรัพยากรบุคคล (บค.)",
+      phone_number: "055-258-001 ต่อ 501",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายทรัพย์สินและพัสดุ (ทพ.)",
+      phone_number: "055-258-002 ต่อ 601",
+    },
+    {
+      office_name: "สำนักงานไปรษณีย์เขต 6",
+      postal_code: "65000",
+      position_name: "ฝ่ายการเงินและการบัญชี (กง.)",
+      phone_number: "055-258-003 ต่อ 701",
+    },
+    {
+      office_name: "ปณ.พิษณุโลก (สำนักงานใหญ่เขต 6)",
+      postal_code: "65000",
+      position_name: "งานรับฝากและบริการลูกค้า",
+      phone_number: "055-258-001",
+    },
+    {
+      office_name: "ปณ.นครสวรรค์",
+      postal_code: "60000",
+      position_name: "แผนกไปรษณีย์ด่วนพิเศษ (EMS)",
+      phone_number: "056-221-001",
+    },
+    {
+      office_name: "ปณ.แม่สอด",
+      postal_code: "63110",
+      position_name: "หัวหน้าไปรษณีย์ / งานบริการ",
+      phone_number: "055-531-100",
+    },
+    {
+      office_name: "ปณ.ตาก",
+      postal_code: "63000",
+      position_name: "งานรับฝากและส่งต่อ",
+      phone_number: "055-511-001",
+    },
+    {
+      office_name: "ปณ.กำแพงเพชร",
+      postal_code: "62000",
+      position_name: "งานรับฝากและธุรการ",
+      phone_number: "055-711-001",
+    },
+    {
+      office_name: "ปณ.พิจิตร",
+      postal_code: "66000",
+      position_name: "งานบริการลูกค้า",
+      phone_number: "056-611-001",
+    },
+    {
+      office_name: "ปณ.สุโขทัย",
+      postal_code: "64000",
+      position_name: "งานรับฝากและบริการ",
+      phone_number: "055-611-001",
+    },
+    {
+      office_name: "ปณ.อุตรดิตถ์",
+      postal_code: "53000",
+      position_name: "งานรับฝากและบริการ",
+      phone_number: "055-411-001",
+    },
+    {
+      office_name: "ปณ.เพชรบูรณ์",
+      postal_code: "67000",
+      position_name: "งานรับฝากและส่งต่อ",
+      phone_number: "056-711-001",
+    },
+    {
+      office_name: "ปณ.อุทัยธานี",
+      postal_code: "61000",
+      position_name: "งานบริการลูกค้า",
+      phone_number: "056-511-001",
+    },
   ];
 
   for (const c of defaultOfficeContacts) {
@@ -182,14 +339,14 @@ async function main() {
       });
     }
   }
-  console.log('Office contacts seeded.');
+  console.log("Office contacts seeded.");
 
-  console.log('All initial seeding completed successfully!');
+  console.log("All initial seeding completed successfully!");
 }
 
 main()
   .catch((e) => {
-    console.error('Error seeding data:', e);
+    console.error("Error seeding data:", e);
     process.exit(1);
   })
   .finally(async () => {

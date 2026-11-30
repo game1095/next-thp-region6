@@ -131,7 +131,7 @@ export default function NewsClient({
                 ข่าวสารและประชาสัมพันธ์
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                อัปเดตข่าวสาร กิจกรรม และประกาศสำคัญจากทุกส่วนงานในสังกัด ปณภ.6
+                อัปเดตข่าวสาร กิจกรรม และประกาศสำคัญจากทุกส่วนงานในสังกัด ปข.6
               </p>
             </div>
           </div>
@@ -344,14 +344,16 @@ export default function NewsClient({
         canEdit={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            ((detailModalNews as any)?.created_by === Number(session?.user?.id) ||
+            ((detailModalNews as any)?.created_by ===
+              Number(session?.user?.id) ||
               detailModalNews?.users?.id === Number(session?.user?.id)))
         }
         onDelete={handleDeleteNews}
         canDelete={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            ((detailModalNews as any)?.created_by === Number(session?.user?.id) ||
+            ((detailModalNews as any)?.created_by ===
+              Number(session?.user?.id) ||
               detailModalNews?.users?.id === Number(session?.user?.id)))
         }
       />

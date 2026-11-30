@@ -33,7 +33,7 @@ export default function ManagementHeader({
     if (path.startsWith("/documents")) return "บันทึกข้อความและคำสั่ง";
     if (path.startsWith("/news")) return "ข่าวประชาสัมพันธ์";
     if (path.startsWith("/systems")) return "ระบบงานและคู่มือ";
-    if (path.startsWith("/admin")) return "ผู้ดูแลระบบ (Admin Panel)";
+    if (path.startsWith("/admin")) return "ผู้ดูแลระบบ";
     return "ระบบบริหารจัดการ";
   };
 
@@ -51,8 +51,12 @@ export default function ManagementHeader({
           </button>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400 font-medium hidden sm:inline">จัดการระบบ</span>
-            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+            <span className="text-slate-400 font-medium hidden sm:inline">
+              จัดการระบบ
+            </span>
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">
+              /
+            </span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">
               {getPageTitle(pathname)}
             </span>

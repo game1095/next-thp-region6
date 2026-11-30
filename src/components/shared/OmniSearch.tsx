@@ -185,7 +185,7 @@ export default function OmniSearch({
                         strokeWidth={1.75}
                         className="text-slate-500"
                       />
-                      <span>จัดการระบบส่วนกลาง (Admin Panel)</span>
+                      <span>จัดการระบบส่วนกลาง</span>
                     </Command.Item>
                   </Command.Group>
                 )}

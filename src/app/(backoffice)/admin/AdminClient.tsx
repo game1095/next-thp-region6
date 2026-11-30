@@ -1863,7 +1863,7 @@ export default function AdminClient({
       "เลขที่เอกสาร",
       "ชื่อเรื่อง",
       "ลงวันที่",
-      "ส่วนงานเจ้าของเรื่อง",
+      "ส่วน",
       "ประเภทบันทึก",
       "ผู้จัดทำ",
       "ชั้นความเร็ว",
@@ -1987,7 +1987,7 @@ export default function AdminClient({
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
               ศูนย์ควบคุมและบริหารจัดการโครงสร้างข้อมูล ผู้ใช้งาน
-              สิทธิ์การเข้าถึง และความปลอดภัยระบบ ปณภ.6
+              สิทธิ์การเข้าถึง และความปลอดภัยระบบ ปข.6
             </p>
           </div>
 
@@ -2131,7 +2131,7 @@ export default function AdminClient({
                     : "text-slate-400"
                 }
               />
-              <span>โครงสร้างองค์กร & ทำเนียบ ปณ.</span>
+              <span>ส่วนงานในสังกัด ปข.6/ ที่ทำการในสังกัด ปข.6</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-colors ${
                   activeTab === "depts"
@@ -2244,7 +2244,7 @@ export default function AdminClient({
                     : "text-slate-400"
                 }
               />
-              <span>Audit Logs</span>
+              <span>ประวัติการใช้งาน</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-colors ${
                   activeTab === "logs"
@@ -2425,14 +2425,11 @@ export default function AdminClient({
                     size={16}
                     className="text-sky-600 dark:text-sky-400 shrink-0"
                   />
-                  <span>ส่วนงานในสังกัด ปณภ.6</span>
+                  <span>ส่วนงานในสังกัด ปข.6</span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-semibold font-mono">
                     {departments.length}
                   </span>
                 </h2>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  ฝ่ายและส่วนงานสำหรับจัดการเอกสารและสิทธิ์
-                </p>
               </div>
               <button
                 type="button"
@@ -2523,7 +2520,9 @@ export default function AdminClient({
                     size={16}
                     className="text-sky-600 dark:text-sky-400 shrink-0"
                   />
-                  <span>ทำเนียบที่ทำการไปรษณีย์ปลายทาง</span>
+                  <span>
+                    ที่ทำการไปรษณีย์ในสังกัด/กำหนดหน่วยงานปลายทางเอกสาร
+                  </span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-semibold font-mono">
                     {localPos.length} แห่ง
                   </span>
@@ -2669,7 +2668,7 @@ export default function AdminClient({
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   รายการเอกสารและข่าวสารที่ถูกลบแบบ Soft Delete ในระบบ
-                  สามารถกู้คืนรายชิ้น หรือสั่งกวาดล้างถาวร (Empty Trash)
+                  สามารถกู้คืนรายชิ้น หรือสั่งลบถาวร
                 </p>
               </div>
 

@@ -442,7 +442,7 @@ export default function DocumentCreateModal({
                         type="text"
                         value={docNo}
                         onChange={(e) => setDocNo(e.target.value)}
-                        placeholder="เช่น ปณภ.6(รป) 124/2569"
+                        placeholder="เช่น ปข.6(รป) 124/2569"
                         className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-medium"
                       />
                     </div>
@@ -478,8 +478,7 @@ export default function DocumentCreateModal({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        ส่วนงานเจ้าของเรื่อง{" "}
-                        <span className="text-rose-500">*</span>
+                        ส่วน <span className="text-rose-500">*</span>
                       </label>
                       <CustomSelect
                         disabled={!isAdmin}
@@ -521,8 +520,7 @@ export default function DocumentCreateModal({
                   {/* Row 3: ชื่อเรื่อง */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ชื่อเรื่องบันทึกข้อความ / คำสั่ง{" "}
-                      <span className="text-rose-500">*</span>
+                      ชื่อเรื่อง <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"

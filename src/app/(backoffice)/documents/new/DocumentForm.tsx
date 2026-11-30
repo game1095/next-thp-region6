@@ -334,7 +334,7 @@ export default function DocumentForm({
                 type="text"
                 value={docNo}
                 onChange={(e) => setDocNo(e.target.value)}
-                placeholder="เช่น ปณภ.6(รป) 124/2569"
+                placeholder="เช่น ปข.6(รป) 124/2569"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               />
             </div>
@@ -370,10 +370,10 @@ export default function DocumentForm({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                ส่วนงานเจ้าของเรื่อง <span className="text-red-500">*</span>
+                ส่วน <span className="text-red-500">*</span>
               </label>
               <CustomSelect
-                disabled={session?.user?.role !== 'admin'}
+                disabled={session?.user?.role !== "admin"}
                 value={deptId}
                 onChange={(val) => setDeptId(Number(val))}
                 options={departmentOptions}

@@ -498,7 +498,7 @@ export default function DashboardClient({
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             {data.role === "admin"
-              ? "ภาพรวมระบบสารบรรณ ปณภ.6"
+              ? "ภาพรวมระบบสารบรรณ ปข.6"
               : data.role === "department_user"
                 ? `งานสารบรรณ ส่วน${data.department?.name || "ส่วนงาน"} (${data.department?.code || ""})`
                 : `งานสารบรรณและคำสั่ง ${data.localPo?.name || ""}`}
@@ -543,7 +543,7 @@ export default function DashboardClient({
               </span>
             </div>
             <span className="text-[11px] text-slate-400 mt-1.5">
-              ในระบบ ปณภ.6
+              ในระบบ ปข.6
             </span>
           </div>
 
@@ -675,7 +675,7 @@ export default function DashboardClient({
               <span className="text-xs text-slate-400 ml-1">ฉบับ</span>
             </div>
             <span className="text-[11px] text-slate-400 mt-1.5">
-              จากส่วนกลาง ปณภ.6
+              จากส่วนกลาง ปข.6
             </span>
           </div>
 
@@ -1053,7 +1053,7 @@ export default function DashboardClient({
           {data.role === "admin" && (
             <div className="p-4 sm:p-5 space-y-2.5">
               <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
-                การจัดการระบบด่วน (Admin Shortcuts)
+                การจัดการระบบด่วน
               </span>
 
               <div className="space-y-1">
@@ -1118,7 +1118,7 @@ export default function DashboardClient({
                         ประชาสัมพันธ์ข่าว
                       </p>
                       <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                        สื่อสารภายในสังกัด ปณภ.6
+                        สื่อสารภายในสังกัด ปข.6
                       </span>
                     </div>
                   </div>
@@ -1178,7 +1178,7 @@ export default function DashboardClient({
                         ข่าวสารฝ่ายงาน
                       </p>
                       <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                        เผยแพร่ข้อมูล ปณภ.6
+                        เผยแพร่ข้อมูล ปข.6
                       </span>
                     </div>
                   </div>
@@ -1274,91 +1274,6 @@ export default function DashboardClient({
               </div>
             </div>
           )}
-
-          {/* Section 3: Core Postal Systems */}
-          <div className="p-4 sm:p-5 space-y-2.5">
-            <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
-              ระบบงานหลัก ปณท (Core Portals)
-            </span>
-
-            <div className="space-y-1">
-              <a
-                href="https://pos.thailandpost.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
-                    <Store size={16} strokeWidth={1.75} />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                      ระบบเคาน์เตอร์ไปรษณีย์ (POS)
-                    </p>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                      ระบบบริการรับฝากหน้าเคาน์เตอร์
-                    </span>
-                  </div>
-                </div>
-                <ExternalLink
-                  size={14}
-                  strokeWidth={1.75}
-                  className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-                />
-              </a>
-
-              <a
-                href="https://etms.thailandpost.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
-                    <Truck size={16} strokeWidth={1.75} />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                      ระบบขนส่งพัสดุ (e-TMS)
-                    </p>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                      ติดตามสถานะและเส้นทางขนส่ง
-                    </span>
-                  </div>
-                </div>
-                <ExternalLink
-                  size={14}
-                  strokeWidth={1.75}
-                  className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-                />
-              </a>
-
-              <Link
-                href="/manuals"
-                className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
-                    <BookOpen size={16} strokeWidth={1.75} />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                      คลังคู่มือปฏิบัติหน้าที่ (SOP)
-                    </p>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                      ระเบียบและแนวทางการปฏิบัติงาน
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
-                />
-              </Link>
-            </div>
-          </div>
         </div>
       </div>
 

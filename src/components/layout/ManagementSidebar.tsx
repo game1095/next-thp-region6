@@ -97,7 +97,7 @@ export default function ManagementSidebar({
             ]
           : []),
         {
-          label: "ระบบงานและคู่มือ (SOP)",
+          label: "ระบบงานและคู่มือ",
           href: "/systems",
           icon: <BookOpen size={18} strokeWidth={1.75} />,
         },
@@ -111,10 +111,10 @@ export default function ManagementSidebar({
     ...(isAdmin
       ? [
           {
-            title: "การบริหารระบบส่วนกลาง",
+            title: "ระบบบริหารของผู้ดูแลระบบ",
             items: [
               {
-                label: "จัดการระบบ (Admin Panel)",
+                label: "จัดการระบบ ",
                 href: "/admin",
                 icon: <ShieldCheck size={18} strokeWidth={1.75} />,
               },
@@ -360,7 +360,7 @@ export default function ManagementSidebar({
                   strokeWidth={1.75}
                   className="text-slate-400 group-hover:text-sky-600 transition-colors"
                 />
-                {!isMini && <span>หน้าสาธารณะ (Landing)</span>}
+                {!isMini && <span>หน้าแรก</span>}
               </div>
               {!isMini && (
                 <span className="text-[10px] text-slate-400 group-hover:text-slate-600">
@@ -370,7 +370,7 @@ export default function ManagementSidebar({
             </Link>
             {isMini && (
               <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
-                หน้าสาธารณะ (Landing)
+                หน้าแรก
               </div>
             )}
           </div>
@@ -392,12 +392,12 @@ export default function ManagementSidebar({
                   strokeWidth={1.75}
                   className="text-slate-400 group-hover:text-rose-600 transition-colors"
                 />
-                {!isMini && <span>ออกจากระบบ (Sign Out)</span>}
+                {!isMini && <span>ออกจากระบบ</span>}
               </div>
             </button>
             {isMini && (
               <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
-                ออกจากระบบ (Sign Out)
+                ออกจากระบบ
               </div>
             )}
           </div>
