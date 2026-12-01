@@ -18,7 +18,7 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { doc_priority } from "@prisma/client";
 import {
   ArrowDown,
@@ -90,6 +90,11 @@ export interface PublicDocumentsSectionProps {
     departments: DepartmentOption[];
     docTypes: DocTypeOption[];
   };
+  isCollapsed?: boolean;
+  isFullscreen?: boolean;
+  inBento?: boolean;
+  bentoCompact?: boolean;
+  sectionControls?: React.ReactNode;
 }
 
 // Stable module-level TanStack Table v9 features & column helper
@@ -339,6 +344,7 @@ function TactileSelect({
           {open && menuPos && (
             <motion.div
               ref={menuRef}
+              data-landing-overlay="true"
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
@@ -406,7 +412,13 @@ function TactileSelect({
 export default function PublicDocumentsSection({
   initialData,
   filterOptions,
+  isCollapsed = false,
+  isFullscreen = false,
+  inBento = false,
+  bentoCompact = false,
+  sectionControls,
 }: PublicDocumentsSectionProps) {
+  const prefersReducedMotion = useReducedMotion();
   const queryClient = useQueryClient();
 
   // Filter states
@@ -929,18 +941,42 @@ export default function PublicDocumentsSection({
     <section
       id="public-documents"
       aria-label="ระบบสารบรรณ"
-      className="relative isolate z-0 mx-auto w-full max-w-6xl scroll-mt-24 px-3 sm:px-6"
+      className={
+        isFullscreen
+          ? "relative isolate z-0 w-full max-w-none"
+          : inBento
+            ? "relative isolate z-0 flex h-full w-full flex-col scroll-mt-24"
+            : "relative isolate z-0 mx-auto w-full max-w-7xl scroll-mt-24 px-3 sm:px-6"
+      }
     >
       {/* Cohesive Tactile Section Shell (Mint Fresh Ribbon) */}
-      <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B]">
+      <div
+        className={`overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B] ${
+          inBento && !isFullscreen ? "flex h-full flex-col" : ""
+        }`}
+      >
         <div
           aria-hidden="true"
-          className="h-2.5 w-full border-b-2 border-[#18181B] bg-[#34D399]"
+          className="h-2.5 w-full shrink-0 border-b-2 border-[#18181B] bg-[#34D399]"
         />
 
-        <div className="p-4 sm:p-8 lg:p-10">
+        <div
+          className={
+            isCollapsed
+              ? bentoCompact
+                ? "p-4 sm:px-6 sm:py-5"
+                : "p-4 sm:px-8 sm:py-6 lg:px-10"
+              : bentoCompact
+                ? "flex flex-1 flex-col p-4 sm:p-6"
+                : "p-4 sm:p-8 lg:p-10"
+          }
+        >
           {/* Section Header */}
-          <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div
+            className={`flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between ${
+              isCollapsed ? "" : "mb-5 sm:mb-6"
+            }`}
+          >
             <div className="space-y-2 sm:space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <span className="tactile-sticker inline-flex -rotate-1 items-center gap-1.5 rounded-xl bg-[#34D399] px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-[#18181B] sm:text-xs">
@@ -954,17 +990,50 @@ export default function PublicDocumentsSection({
                 </span>
               </div>
 
-              <h2 className="font-display-prompt text-[24px] font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] sm:text-[36px]">
+              <h2
+                className={`font-display-prompt font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] ${
+                  bentoCompact
+                    ? "text-[22px] sm:text-[26px]"
+                    : "text-[24px] sm:text-[36px]"
+                }`}
+              >
                 ระบบสารบรรณ
               </h2>
 
-              <p className="max-w-2xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
-                ติดตามหนังสือเวียนแจ้งทุกที่ทำการ คำสั่ง ระเบียบ
-                และบันทึกข้อความล่าสุด
-              </p>
+              {!isCollapsed && (
+                <p className="max-w-2xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
+                  ติดตามหนังสือเวียนแจ้งทุกที่ทำการ คำสั่ง ระเบียบ
+                  และบันทึกข้อความล่าสุด
+                </p>
+              )}
             </div>
+
+            {sectionControls && (
+              <div className="flex shrink-0 items-center gap-2 self-start">
+                {sectionControls}
+              </div>
+            )}
           </div>
 
+          <AnimatePresence initial={false}>
+            {!isCollapsed && (
+              <motion.div
+                key="public-documents-body"
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, height: 0 }
+                }
+                animate={{ opacity: 1, height: "auto" }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, height: 0 }
+                }
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.26,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="-mx-2 -mb-2 overflow-hidden px-2 pb-2"
+              >
           {/* Distinct Filter & Search Control Console (Dark Header + Warm Tinted Body) */}
           <div className="overflow-hidden rounded-[22px] border-2 border-[#18181B] bg-[#F3EFE6] shadow-[3px_3px_0px_#18181B] sm:rounded-[24px]">
             {/* Console Header Bar */}
@@ -1018,8 +1087,14 @@ export default function PublicDocumentsSection({
             {/* Console Controls Body */}
             <div className="space-y-3.5 p-4 sm:p-5">
               {/* Row 1: Unified Tactile Search + Document Type Dropdown + Department Dropdown */}
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
-                <div className="sm:col-span-2 lg:col-span-6">
+              <div
+                className={
+                  bentoCompact
+                    ? "grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    : "grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12"
+                }
+              >
+                <div className={bentoCompact ? "sm:col-span-2" : "sm:col-span-2 lg:col-span-6"}>
                   <label
                     htmlFor="public-docs-search"
                     className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
@@ -1059,7 +1134,7 @@ export default function PublicDocumentsSection({
                 </div>
 
                 {filterOptions.docTypes.length > 0 && (
-                  <div className="lg:col-span-3">
+                  <div className={bentoCompact ? "" : "lg:col-span-3"}>
                     <TactileSelect
                       label="ประเภทเอกสาร"
                       value={docTypeId}
@@ -1073,7 +1148,7 @@ export default function PublicDocumentsSection({
                 )}
 
                 {filterOptions.departments.length > 0 && (
-                  <div className="lg:col-span-3">
+                  <div className={bentoCompact ? "" : "lg:col-span-3"}>
                     <TactileSelect
                       label="ส่วนงาน"
                       value={departmentCode}
@@ -1220,8 +1295,12 @@ export default function PublicDocumentsSection({
               </div>
             )}
 
-            {/* Desktop Tactile Data Table (>= 1024px so tablet 768px never squishes titles) */}
-            <div className="hidden overflow-x-auto lg:block">
+            {/* Desktop Tactile Data Table (>= 1024px, switches to Tactile Cards in Bento Compact tiles) */}
+            <div
+              className={
+                bentoCompact ? "hidden" : "hidden overflow-x-auto lg:block"
+              }
+            >
               <table className="w-full border-collapse text-left">
                 <thead>
                   {table.getHeaderGroups().map((headerGroup) => (
@@ -1375,9 +1454,11 @@ export default function PublicDocumentsSection({
               </table>
             </div>
 
-            {/* Mobile & Tablet Tactile Rows (< 1024px) — driven directly by TanStack Table v9 */}
+            {/* Mobile, Tablet & Bento Compact Tactile Rows — driven directly by TanStack Table v9 */}
             <div
-              className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 lg:hidden ${
+              className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 ${
+                bentoCompact ? "block" : "lg:hidden"
+              } ${
                 isPlaceholderData && isFetching ? "opacity-55" : "opacity-100"
               }`}
             >
@@ -1605,6 +1686,9 @@ export default function PublicDocumentsSection({
               </div>
             )}
           </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
@@ -1613,6 +1697,7 @@ export default function PublicDocumentsSection({
         <AnimatePresence>
           {selectedDoc && (
             <motion.div
+              data-landing-overlay="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1825,6 +1910,7 @@ export default function PublicDocumentsSection({
         <AnimatePresence>
           {pdfPreview && (
             <motion.div
+              data-landing-overlay="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

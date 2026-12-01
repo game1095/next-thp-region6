@@ -14,12 +14,16 @@ import { getOfficeContacts } from "@/actions/contacts";
 import { contactsQueryKey } from "@/hooks/useContacts";
 import PhoneDirectoryModal from "./PhoneDirectoryModal";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
+import {
+  dispatchExpandSection,
+  type LandingSectionId,
+} from "./landingSectionPrefs";
 
 const NAV_ITEMS: ReadonlyArray<{
   label: string;
   iconName: TactileIconName;
   href: string;
-  sectionId: string;
+  sectionId: LandingSectionId;
   activeBg: string;
   mobileBg: string;
 }> = [
@@ -69,11 +73,13 @@ export default function LandingNavbar() {
 
       const offset = 180;
       let current: string | null = null;
+      let closestTop = -Infinity;
       for (const item of NAV_ITEMS) {
         const el = document.getElementById(item.sectionId);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
-        if (rect.top <= offset) {
+        if (rect.top <= offset && rect.top > closestTop) {
+          closestTop = rect.top;
           current = item.sectionId;
         }
       }
@@ -117,7 +123,7 @@ export default function LandingNavbar() {
           scrolled ? "top-2.5 sm:top-3" : "top-3 sm:top-5"
         }`}
       >
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-7xl">
           <nav
             aria-label="เมนูหลัก"
             className="flex h-[58px] w-full items-center justify-between gap-2 rounded-2xl border-2 border-[#18181B] bg-white px-2.5 shadow-[4px_4px_0px_#18181B] sm:h-[62px] sm:px-4"
@@ -164,6 +170,7 @@ export default function LandingNavbar() {
                   <li key={href}>
                     <a
                       href={href}
+                      onClick={() => dispatchExpandSection(sectionId)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12.5px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-2 xl:px-3.5 xl:text-[13.5px] ${
                         isActive
                           ? `${activeBg} border-2 border-[#18181B] text-[#18181B] shadow-[2px_2px_0px_#18181B]`
@@ -232,11 +239,14 @@ export default function LandingNavbar() {
                 className="mt-2.5 overflow-hidden rounded-3xl border-2 border-[#18181B] bg-white p-3.5 shadow-[6px_6px_0px_#18181B] lg:hidden"
               >
                 <div className="flex flex-col gap-2">
-                  {NAV_ITEMS.map(({ label, iconName, href, mobileBg }) => (
+                  {NAV_ITEMS.map(({ label, iconName, href, sectionId, mobileBg }) => (
                     <a
                       key={href}
                       href={href}
-                      onClick={() => setMobileMenuOpen(false)}
+                      onClick={() => {
+                        dispatchExpandSection(sectionId);
+                        setMobileMenuOpen(false);
+                      }}
                       className={`tactile-btn-xs flex items-center gap-3 rounded-2xl ${mobileBg} px-4 py-3 text-[14px] font-bold text-[#18181B]`}
                     >
                       <TactileIcon name={iconName} size={18} />

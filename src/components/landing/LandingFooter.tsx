@@ -30,7 +30,7 @@ export default function LandingFooter() {
   };
 
   return (
-    <footer className="mx-auto w-full max-w-6xl px-3 pb-24 sm:px-6 sm:pb-24">
+    <footer className="mx-auto w-full max-w-7xl px-3 pb-24 sm:px-6 sm:pb-24">
       <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#18181B] text-white shadow-[5px_5px_0px_#FF3B30] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#FF3B30]">
         {/* Top Air Mail Stripe */}
         <div

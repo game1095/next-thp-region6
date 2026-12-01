@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
 import LandingNavbar from "@/components/landing/LandingNavbar";
-import HeroSection from "@/components/landing/HeroSection";
-import SystemsManualsSection, {
-  type LandingSystemCategory,
-} from "@/components/landing/SystemsManualsSection";
-import LatestNewsSection, {
-  type LandingNewsItem,
-} from "@/components/landing/LatestNewsSection";
-import PublicDocumentsSection from "@/components/landing/PublicDocumentsSection";
+import { type LandingSystemCategory } from "@/components/landing/SystemsManualsSection";
+import { type LandingNewsItem } from "@/components/landing/LatestNewsSection";
+import CustomizableLandingSections from "@/components/landing/CustomizableLandingSections";
 import LandingFooter from "@/components/landing/LandingFooter";
 import PresidentWelcomePopup from "@/components/landing/PresidentWelcomePopup";
 import HorHookCreditBadge from "@/components/landing/HorHookCreditBadge";
@@ -48,7 +43,7 @@ function PostalSectionDivider({
   return (
     <div
       aria-hidden="true"
-      className="mx-auto flex w-full max-w-6xl items-center gap-3 px-3 py-5 sm:gap-4 sm:px-6 sm:py-9"
+      className="mx-auto flex w-full max-w-7xl items-center gap-3 px-3 py-5 sm:gap-4 sm:px-6 sm:py-9"
     >
       <div className="h-0 flex-1 border-t border-[#18181B]/15" />
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#18181B] bg-white px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:gap-2 sm:px-3.5 sm:text-[11px]">
@@ -155,36 +150,12 @@ export default async function HomePage() {
       <HorHookCreditBadge />
 
       <div>
-        {/* Section 4.0: Playful Postcard & Stamp Hero */}
-        <HeroSection systemsCategories={systemsCategories} />
-
-        <PostalSectionDivider
-          index="01"
-          label="SYSTEMS & MANUALS"
-          dotColor="#FFD43B"
-        />
-
-        {/* Section 4.1: Systems & Manuals — Cohesive Toybox Launcher */}
-        <SystemsManualsSection
-          categories={systemsCategories}
-          departments={docFilterOptions.departments}
-        />
-
-        <PostalSectionDivider
-          index="02"
-          label="NEWS & UPDATES"
-          dotColor="#FF3B30"
-        />
-
-        {/* Section 4.2: Latest News — Postal Stamp Gallery */}
-        <LatestNewsSection news={latestNews} />
-
-        <PostalSectionDivider index="03" label="DOCUMENTS" dotColor="#34D399" />
-
-        {/* Section 4.3: Public Documents — Tactile Data Table */}
-        <PublicDocumentsSection
-          initialData={initialPublicDocs}
-          filterOptions={docFilterOptions}
+        {/* Sections 4.0–4.3: Optional Hero + User-Reorderable & Collapsible Landing Sections */}
+        <CustomizableLandingSections
+          systemsCategories={systemsCategories}
+          latestNews={latestNews}
+          initialPublicDocs={initialPublicDocs}
+          docFilterOptions={docFilterOptions}
         />
 
         <PostalSectionDivider

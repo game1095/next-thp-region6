@@ -61,6 +61,11 @@ export interface LandingDepartmentOption {
 interface SystemsManualsSectionProps {
   categories: LandingSystemCategory[];
   departments?: LandingDepartmentOption[];
+  isCollapsed?: boolean;
+  isFullscreen?: boolean;
+  inBento?: boolean;
+  bentoCompact?: boolean;
+  sectionControls?: React.ReactNode;
 }
 
 type ItemKindFilter = "ALL" | "SYSTEM" | "MANUAL";
@@ -161,6 +166,11 @@ function shortenDepartmentName(name: string): string {
 export default function SystemsManualsSection({
   categories,
   departments = [],
+  isCollapsed = false,
+  isFullscreen = false,
+  inBento = false,
+  bentoCompact = false,
+  sectionControls,
 }: SystemsManualsSectionProps) {
   const prefersReducedMotion = useReducedMotion();
   const [activeDeptKey, setActiveDeptKey] = useState<string>(ALL_DEPTS_KEY);
@@ -467,32 +477,101 @@ export default function SystemsManualsSection({
     <section
       id="systems-manuals"
       aria-label="ระบบงานและคู่มือปฏิบัติงาน"
-      className="relative isolate z-0 mx-auto w-full max-w-6xl scroll-mt-24 px-3 sm:px-6"
+      className={
+        isFullscreen
+          ? "relative isolate z-0 w-full max-w-none"
+          : inBento
+            ? "relative isolate z-0 flex h-full w-full flex-col scroll-mt-24"
+            : "relative isolate z-0 mx-auto w-full max-w-7xl scroll-mt-24 px-3 sm:px-6"
+      }
     >
       {/* Cohesive Tactile Section Shell (Warm Cream #FFFDF8 + Sunshine Ribbon) */}
-      <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B]">
+      <div
+        className={`overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B] ${
+          inBento && !isFullscreen ? "flex h-full flex-col" : ""
+        }`}
+      >
         <div
           aria-hidden="true"
-          className="h-2.5 w-full border-b-2 border-[#18181B] bg-[#FFD43B]"
+          className="h-2.5 w-full shrink-0 border-b-2 border-[#18181B] bg-[#FFD43B]"
         />
 
-        <div className="p-4 sm:p-8 lg:p-10">
+        <div
+          className={
+            isCollapsed
+              ? bentoCompact
+                ? "p-4 sm:px-6 sm:py-5"
+                : "p-4 sm:px-8 sm:py-6 lg:px-10"
+              : bentoCompact
+                ? "flex flex-1 flex-col p-4 sm:p-6"
+                : "p-4 sm:p-8 lg:p-10"
+          }
+        >
           {/* 1. Airy Section Header */}
-          <div className="space-y-2 sm:space-y-2.5">
-            <span className="tactile-sticker inline-flex -rotate-1 items-center gap-1.5 rounded-xl bg-[#FFD43B] px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-[#18181B] sm:text-xs">
-              <TactileIcon name="apps" size={16} />
-              <span>SYSTEMS &amp; MANUALS</span>
-            </span>
+          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-2 sm:space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <span className="tactile-sticker inline-flex -rotate-1 items-center gap-1.5 rounded-xl bg-[#FFD43B] px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-[#18181B] sm:text-xs">
+                  <TactileIcon name="apps" size={16} />
+                  <span>SYSTEMS &amp; MANUALS</span>
+                </span>
 
-            <h2 className="font-display-prompt text-[24px] font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] sm:text-[36px]">
-              ระบบงานและคู่มือปฏิบัติงาน
-            </h2>
+                {isCollapsed && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#18181B] bg-white px-3 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:text-[11.5px]">
+                    <span className="h-2 w-2 rounded-full border border-[#18181B] bg-[#FFD43B]" />
+                    <span>
+                      {allItems.length.toLocaleString("th-TH")} รายการ
+                      {favoritedItems.length > 0
+                        ? ` • ปักหมุด ${favoritedItems.length}`
+                        : ""}
+                    </span>
+                  </span>
+                )}
+              </div>
 
-            <p className="max-w-xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
-              เลือกส่วนงานทางด้านซ้าย ค้นหาระบบที่ต้องการ หรือกดดาวเพื่อปักหมุดทางลัดที่ใช้ประจำ
-            </p>
+              <h2
+                className={`font-display-prompt font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] ${
+                  bentoCompact
+                    ? "text-[22px] sm:text-[26px]"
+                    : "text-[24px] sm:text-[36px]"
+                }`}
+              >
+                ระบบงานและคู่มือปฏิบัติงาน
+              </h2>
+
+              {!isCollapsed && (
+                <p className="max-w-xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
+                  เลือกส่วนงานทางด้านซ้าย ค้นหาระบบที่ต้องการ หรือกดดาวเพื่อปักหมุดทางลัดที่ใช้ประจำ
+                </p>
+              )}
+            </div>
+
+            {sectionControls && (
+              <div className="flex shrink-0 items-center gap-2 self-start">
+                {sectionControls}
+              </div>
+            )}
           </div>
 
+          <AnimatePresence initial={false}>
+            {!isCollapsed && (
+              <motion.div
+                key="systems-manuals-body"
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, height: 0 }
+                }
+                animate={{ opacity: 1, height: "auto" }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, height: 0 }
+                }
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.26,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="-mx-2 -mb-2 overflow-hidden px-2 pb-2"
+              >
           {/* Empty DB State */}
           {allItems.length === 0 && departmentGroups.length === 0 ? (
             <div className="tactile-card-static mt-8 flex flex-col items-center justify-center rounded-3xl bg-white px-6 py-14 text-center">
@@ -625,9 +704,15 @@ export default function SystemsManualsSection({
               </div>
 
               {/* 3. Open, Breathable Split Layout (Calm Left Department Rail + Airy Right Workspace) */}
-              <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[236px_1fr] lg:gap-8">
-                {/* Mobile & Tablet Horizontal Department Tabs (< 1024px) */}
-                <div className="lg:hidden">
+              <div
+                className={
+                  bentoCompact
+                    ? "mt-5 grid grid-cols-1 gap-4"
+                    : "mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[236px_1fr] lg:gap-8"
+                }
+              >
+                {/* Mobile & Tablet Horizontal Department Tabs (also used in Bento Compact tiles) */}
+                <div className={bentoCompact ? "block" : "lg:hidden"}>
                   <div
                     role="tablist"
                     aria-label="เลือกส่วนงาน"
@@ -680,10 +765,14 @@ export default function SystemsManualsSection({
                   </div>
                 </div>
 
-                {/* Desktop Tactile Left Department Rail (>= 1024px) */}
+                {/* Desktop Tactile Left Department Rail (>= 1024px, hidden in Bento Compact tiles) */}
                 <aside
                   aria-label="ตัวกรองตามส่วนงาน"
-                  className="hidden overflow-hidden border-r border-[#18181B]/12 pr-6 lg:block"
+                  className={
+                    bentoCompact
+                      ? "hidden"
+                      : "hidden overflow-hidden border-r border-[#18181B]/12 pr-6 lg:block"
+                  }
                 >
                   <div className="mb-3 flex items-center justify-between px-1">
                     <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-500">
@@ -983,7 +1072,15 @@ export default function SystemsManualsSection({
                       </div>
                     ) : viewMode === "compact" ? (
                       /* COMPACT VIEW: Crisp Tactile Pop Cards on Warm Cream Shell */
-                      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                      <div
+                        className={`grid grid-cols-1 gap-3.5 ${
+                          bentoCompact
+                            ? "sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
+                            : isFullscreen
+                              ? "md:grid-cols-2 xl:grid-cols-3"
+                              : "md:grid-cols-2"
+                        }`}
+                      >
                         {paginatedItems.map((item) => {
                           const hasLink = Boolean(item.link_url);
                           const hasManual = Boolean(item.manual_file_url);
@@ -1155,7 +1252,15 @@ export default function SystemsManualsSection({
                       </div>
                     ) : (
                       /* CARD VIEW: Spacious Tactile Toybox Cards (rounded-3xl per landing.md §2.4) */
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div
+                        className={`grid grid-cols-1 gap-4 ${
+                          bentoCompact
+                            ? "sm:grid-cols-2 lg:grid-cols-1"
+                            : isFullscreen
+                              ? "sm:grid-cols-2 xl:grid-cols-3"
+                              : "sm:grid-cols-2"
+                        }`}
+                      >
                         {paginatedItems.map((item) => {
                           const hasLink = Boolean(item.link_url);
                           const hasManual = Boolean(item.manual_file_url);
@@ -1418,6 +1523,9 @@ export default function SystemsManualsSection({
               </div>
             </>
           )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
@@ -1426,6 +1534,7 @@ export default function SystemsManualsSection({
         <AnimatePresence>
           {pdfPreview && (
             <motion.div
+              data-landing-overlay="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

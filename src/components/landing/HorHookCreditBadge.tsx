@@ -1252,18 +1252,31 @@ function TactileIconCloud({
   );
 }
 
+type OwlFlightStyle = "swoop" | "spin-loop" | "twirl-3d" | "corkscrew";
+
+const OWL_FLIGHT_STYLES: readonly OwlFlightStyle[] = [
+  "swoop",
+  "spin-loop",
+  "twirl-3d",
+  "corkscrew",
+] as const;
+
 interface OwlFlightState {
   id: number;
+  style: OwlFlightStyle;
+  badgeLabel: string;
+  duration: number;
   left: number;
   top: number;
   width: number;
   height: number;
   pathX: number[];
   pathY: number[];
+  pathRotate: number[];
+  pathRotateY: number[];
   pathScale: number[];
+  times: number[];
 }
-
-const OWL_FLIGHT_SECONDS = 5;
 
 export default function HorHookCreditBadge() {
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -1277,6 +1290,7 @@ export default function HorHookCreditBadge() {
 
   const owlStageRef = useRef<HTMLDivElement>(null);
   const flightTimerRef = useRef<number | null>(null);
+  const lastFlightStyleRef = useRef<OwlFlightStyle | null>(null);
 
   const cancelOwlFlight = useCallback(() => {
     if (flightTimerRef.current !== null) {
@@ -1316,34 +1330,190 @@ export default function HorHookCreditBadge() {
       ).toFixed(2),
     );
 
-    setOwlFlight({
-      id: Date.now(),
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-      pathX: [
-        0,
-        Math.round(midX * 0.5),
-        rightX,
-        centerX,
-        centerX + 10,
-        leftX,
-        16,
-        0,
-      ],
-      pathY: [
-        0,
-        upY,
-        Math.round(upY * 0.25),
-        centerY - 8,
-        centerY + 6,
-        Math.round(downY * 0.35),
-        Math.round(upY * 0.35),
-        0,
-      ],
-      pathScale: [1, 1.16, 1.04, peakScale, peakScale * 1.04, 1.32, 1.06, 1],
-    });
+    // Pick a random flight routine without repeating the immediate previous style
+    const candidates = OWL_FLIGHT_STYLES.filter(
+      (s) => s !== lastFlightStyleRef.current,
+    );
+    const chosenStyle =
+      candidates[Math.floor(Math.random() * candidates.length)] || "spin-loop";
+    lastFlightStyleRef.current = chosenStyle;
+
+    let nextFlight: OwlFlightState;
+
+    if (chosenStyle === "spin-loop") {
+      // Barrel roll & double 360° spin across the screen
+      nextFlight = {
+        id: Date.now(),
+        style: chosenStyle,
+        badgeLabel: "SPINNING!",
+        duration: 5,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pathX: [
+          0,
+          Math.round(midX * 0.6),
+          rightX,
+          centerX + 24,
+          centerX,
+          leftX,
+          -10,
+          0,
+        ],
+        pathY: [
+          0,
+          upY,
+          Math.round(downY * 0.2),
+          centerY - 24,
+          centerY + 8,
+          Math.round(upY * 0.65),
+          Math.round(upY * 0.25),
+          0,
+        ],
+        pathRotate: [0, 45, 360, 390, 720, 706, 728, 720],
+        pathRotateY: [0, 0, 0, 0, 0, 0, 0, 0],
+        pathScale: [
+          1,
+          1.2,
+          1.1,
+          Number((peakScale * 0.95).toFixed(2)),
+          Number((peakScale * 1.06).toFixed(2)),
+          1.28,
+          1.05,
+          1,
+        ],
+        times: [0, 0.14, 0.32, 0.48, 0.68, 0.82, 0.93, 1],
+      };
+    } else if (chosenStyle === "twirl-3d") {
+      // Figure-8 flight with playful 3D vertical-axis twirls
+      nextFlight = {
+        id: Date.now(),
+        style: chosenStyle,
+        badgeLabel: "TWIRLING!",
+        duration: 4.8,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pathX: [
+          0,
+          Math.round(rightX * 0.72),
+          centerX,
+          leftX,
+          centerX + 18,
+          Math.round(midX * 0.8),
+          14,
+          0,
+        ],
+        pathY: [
+          0,
+          upY,
+          centerY - 18,
+          Math.round(downY * 0.4),
+          centerY + 12,
+          Math.round(upY * 0.5),
+          Math.round(upY * 0.2),
+          0,
+        ],
+        pathRotate: [0, 18, -10, -16, 10, 14, -6, 0],
+        pathRotateY: [0, 180, 360, 540, 720, 1080, 1080, 1080],
+        pathScale: [
+          1,
+          1.18,
+          Number((peakScale * 0.92).toFixed(2)),
+          1.25,
+          Number((peakScale * 1.04).toFixed(2)),
+          1.22,
+          1.04,
+          1,
+        ],
+        times: [0, 0.15, 0.32, 0.48, 0.66, 0.82, 0.93, 1],
+      };
+    } else if (chosenStyle === "corkscrew") {
+      // Acrobatic reverse takeoff + corkscrew flip & 3D twist
+      nextFlight = {
+        id: Date.now(),
+        style: chosenStyle,
+        badgeLabel: "ACROBAT!",
+        duration: 5.2,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pathX: [
+          0,
+          leftX,
+          Math.round(rightX * 0.85),
+          Math.round(rightX * 0.45),
+          centerX,
+          centerX - 16,
+          Math.round(leftX * 0.4),
+          0,
+        ],
+        pathY: [
+          0,
+          upY,
+          Math.round(upY * 0.7),
+          Math.round(downY * 0.55),
+          centerY - 12,
+          centerY + 10,
+          Math.round(upY * 0.35),
+          0,
+        ],
+        pathRotate: [0, -35, -360, -405, -720, -708, -726, -720],
+        pathRotateY: [0, 0, 0, 180, 360, 360, 360, 360],
+        pathScale: [
+          1,
+          1.15,
+          1.08,
+          1.25,
+          peakScale,
+          Number((peakScale * 1.05).toFixed(2)),
+          1.12,
+          1,
+        ],
+        times: [0, 0.14, 0.32, 0.46, 0.65, 0.78, 0.91, 1],
+      };
+    } else {
+      // Classic center swoop
+      nextFlight = {
+        id: Date.now(),
+        style: chosenStyle,
+        badgeLabel: "FLYING!",
+        duration: 5,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pathX: [
+          0,
+          Math.round(midX * 0.5),
+          rightX,
+          centerX,
+          centerX + 10,
+          leftX,
+          16,
+          0,
+        ],
+        pathY: [
+          0,
+          upY,
+          Math.round(upY * 0.25),
+          centerY - 8,
+          centerY + 6,
+          Math.round(downY * 0.35),
+          Math.round(upY * 0.35),
+          0,
+        ],
+        pathRotate: [0, 14, 16, -6, 6, -14, 6, 0],
+        pathRotateY: [0, 0, 0, 0, 0, 0, 0, 0],
+        pathScale: [1, 1.16, 1.04, peakScale, peakScale * 1.04, 1.32, 1.06, 1],
+        times: [0, 0.14, 0.28, 0.48, 0.64, 0.8, 0.92, 1],
+      };
+    }
+
+    setOwlFlight(nextFlight);
 
     if (flightTimerRef.current !== null) {
       window.clearTimeout(flightTimerRef.current);
@@ -1351,7 +1521,7 @@ export default function HorHookCreditBadge() {
     flightTimerRef.current = window.setTimeout(() => {
       setOwlFlight(null);
       flightTimerRef.current = null;
-    }, OWL_FLIGHT_SECONDS * 1000 + 80);
+    }, nextFlight.duration * 1000 + 80);
   }, [owlFlight, prefersReducedMotion]);
 
   useEffect(() => {
@@ -1412,6 +1582,7 @@ export default function HorHookCreditBadge() {
         {open && (
           <motion.div
             key="horhook-credit-backdrop"
+            data-landing-overlay="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1479,7 +1650,7 @@ export default function HorHookCreditBadge() {
                           handleLaunchOwl();
                         }
                       }}
-                      title="ชี้เมาส์หรือคลิกเพื่อให้นกฮูกบินออกไปเล่น 5 วินาที"
+                      title="ชี้เมาส์หรือคลิกเพื่อให้นกฮูกสุ่มท่าบินและหมุนตัวออกไปเล่น"
                       className="cursor-pointer -rotate-2 rounded-[28px] border-2 border-[#18181B] bg-[#FAF8F5] p-3 shadow-[6px_6px_0px_#18181B] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
                     >
                       <div
@@ -1504,7 +1675,7 @@ export default function HorHookCreditBadge() {
                               : "bg-[#FFD43B] text-[#18181B]"
                           }`}
                         >
-                          {owlFlight ? "FLYING!" : "NIGHT OWL"}
+                          {owlFlight ? owlFlight.badgeLabel : "NIGHT OWL"}
                         </span>
                       </div>
                     </div>
@@ -1681,7 +1852,7 @@ export default function HorHookCreditBadge() {
         )}
       </AnimatePresence>
 
-      {/* Free-Flying Owl Overlay (Escapes the Polaroid Frame & Returns After 5 Seconds) */}
+      {/* Free-Flying Owl Overlay (Randomly Picks Swoop / Spin / 3D Twirl / Acrobat Flight) */}
       <AnimatePresence>
         {open && owlFlight && (
           <motion.div
@@ -1693,18 +1864,20 @@ export default function HorHookCreditBadge() {
               top: owlFlight.top,
               width: owlFlight.width,
               height: owlFlight.height,
+              transformPerspective: 900,
             }}
-            initial={{ x: 0, y: 0, rotate: 0, scale: 1 }}
+            initial={{ x: 0, y: 0, rotate: 0, rotateY: 0, scale: 1 }}
             animate={{
               x: owlFlight.pathX,
               y: owlFlight.pathY,
-              rotate: [0, 14, 16, -6, 6, -14, 6, 0],
+              rotate: owlFlight.pathRotate,
+              rotateY: owlFlight.pathRotateY,
               scale: owlFlight.pathScale,
             }}
             exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
             transition={{
-              duration: OWL_FLIGHT_SECONDS,
-              times: [0, 0.14, 0.28, 0.48, 0.64, 0.8, 0.92, 1],
+              duration: owlFlight.duration,
+              times: owlFlight.times,
               ease: "easeInOut",
             }}
             className="pointer-events-none z-[130] drop-shadow-[0_18px_18px_rgba(24,24,27,0.35)]"

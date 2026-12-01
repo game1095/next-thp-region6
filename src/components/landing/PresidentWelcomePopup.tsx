@@ -12,6 +12,10 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { RefreshCw, X } from "lucide-react";
 import LandingModalPortal from "./LandingModalPortal";
 import { TactileIcon } from "./TactileIcon";
+import {
+  getLandingSectionPrefsSnapshot,
+  parseLandingSectionPrefs,
+} from "./landingSectionPrefs";
 
 const PHOTO_SRC = "/images/president.jpeg";
 const ANIME_SRC = "/images/president_anime.jpeg";
@@ -300,8 +304,13 @@ export default function PresidentWelcomePopup() {
     [clearAllTimers, prefersReducedMotion, scheduleDoubleRaf, scheduleTimer],
   );
 
-  // Auto-pop on landing page load with a short delay so Hero paints crisply first
+  // Auto-pop on landing page load with a short delay unless disabled in user settings
   useEffect(() => {
+    const prefs = parseLandingSectionPrefs(getLandingSectionPrefsSnapshot());
+    if (prefs.hidePresidentModal) {
+      return;
+    }
+
     const openTimer = window.setTimeout(() => {
       setIsOpen(true);
       // Show president.jpeg clearly first, then gradually transform to president_anime.jpeg over ~10s
@@ -387,6 +396,7 @@ export default function PresidentWelcomePopup() {
         {isOpen && (
           <motion.div
             key="president-welcome-backdrop"
+            data-landing-overlay="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

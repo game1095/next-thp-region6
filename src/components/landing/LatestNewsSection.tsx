@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Calendar,
@@ -46,6 +46,11 @@ export interface LandingNewsItem {
 
 interface LatestNewsSectionProps {
   news: LandingNewsItem[];
+  isCollapsed?: boolean;
+  isFullscreen?: boolean;
+  inBento?: boolean;
+  bentoCompact?: boolean;
+  sectionControls?: React.ReactNode;
 }
 
 function formatThaiDate(dateStr: string | null): string {
@@ -89,7 +94,15 @@ function getOrderedImages(item: LandingNewsItem): LandingNewsImage[] {
  * - Secondary stack with visual variety (Card 1 white, Card 2 soft lilac #F3E8FF)
  * - Interactive "ดูข่าวทั้งหมด →" archive modal & rich News Reader modal with gallery
  */
-export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
+export default function LatestNewsSection({
+  news,
+  isCollapsed = false,
+  isFullscreen = false,
+  inBento = false,
+  bentoCompact = false,
+  sectionControls,
+}: LatestNewsSectionProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [selectedNews, setSelectedNews] = useState<LandingNewsItem | null>(
     null
   );
@@ -131,46 +144,113 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
     <section
       id="latest-news"
       aria-label="ข่าวสารและประชาสัมพันธ์ล่าสุด"
-      className="relative isolate z-0 mx-auto w-full max-w-6xl scroll-mt-24 px-3 sm:px-6"
+      className={
+        isFullscreen
+          ? "relative isolate z-0 w-full max-w-none"
+          : inBento
+            ? "relative isolate z-0 flex h-full w-full flex-col scroll-mt-24"
+            : "relative isolate z-0 mx-auto w-full max-w-7xl scroll-mt-24 px-3 sm:px-6"
+      }
     >
       {/* Cohesive Tactile Section Shell (Postal Red Ribbon) */}
-      <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B]">
+      <div
+        className={`overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[6px_6px_0px_#18181B] ${
+          inBento && !isFullscreen ? "flex h-full flex-col" : ""
+        }`}
+      >
         <div
           aria-hidden="true"
-          className="h-2.5 w-full border-b-2 border-[#18181B] bg-[#FF3B30]"
+          className="h-2.5 w-full shrink-0 border-b-2 border-[#18181B] bg-[#FF3B30]"
         />
 
-        <div className="p-4 sm:p-8 lg:p-10">
+        <div
+          className={
+            isCollapsed
+              ? bentoCompact
+                ? "p-4 sm:px-6 sm:py-5"
+                : "p-4 sm:px-8 sm:py-6 lg:px-10"
+              : bentoCompact
+                ? "flex flex-1 flex-col p-4 sm:p-6"
+                : "p-4 sm:p-8 lg:p-10"
+          }
+        >
           {/* Section Header */}
-          <div className="mb-5 flex flex-col gap-3.5 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2 sm:space-y-2.5">
-          <span className="tactile-sticker inline-flex rotate-1 items-center gap-1.5 rounded-xl bg-[#FF3B30] px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-white sm:text-xs">
-            <TactileIcon name="megaphone" size={16} accentColor="#FFD43B" />
-            <span>NEWS &amp; UPDATES</span>
-          </span>
-
-          <h2 className="font-display-prompt text-[24px] font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] sm:text-[36px]">
-            ข่าวสารและประชาสัมพันธ์
-          </h2>
-
-          <p className="max-w-xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
-            อัปเดตข่าวสารกิจกรรม ประกาศสำคัญ และความเคลื่อนไหวจากสำนักงานไปรษณีย์เขต 6
-          </p>
-        </div>
-
-        {news.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowAllModal(true)}
-            className="tactile-btn inline-flex cursor-pointer items-center gap-2 self-start rounded-2xl bg-white px-5 py-2.5 font-display-prompt text-[14px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:self-end"
+          <div
+            className={`flex flex-col gap-3.5 sm:flex-row sm:items-start sm:justify-between ${
+              isCollapsed ? "" : "mb-5 sm:mb-6"
+            }`}
           >
-            <span>ดูข่าวทั้งหมด</span>
-            <ArrowRight size={16} strokeWidth={2.5} />
-          </button>
-        )}
-      </div>
+            <div className="space-y-2 sm:space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <span className="tactile-sticker inline-flex rotate-1 items-center gap-1.5 rounded-xl bg-[#FF3B30] px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-white sm:text-xs">
+                  <TactileIcon
+                    name="megaphone"
+                    size={16}
+                    accentColor="#FFD43B"
+                  />
+                  <span>NEWS &amp; UPDATES</span>
+                </span>
 
-      {/* Empty State */}
+                {isCollapsed && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#18181B] bg-white px-3 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:text-[11.5px]">
+                    <span className="h-2 w-2 rounded-full bg-[#FF3B30]" />
+                    <span>{news.length.toLocaleString("th-TH")} ข่าวล่าสุด</span>
+                  </span>
+                )}
+              </div>
+
+              <h2
+                className={`font-display-prompt font-extrabold leading-[1.2] tracking-[-0.015em] text-[#18181B] ${
+                  bentoCompact
+                    ? "text-[22px] sm:text-[26px]"
+                    : "text-[24px] sm:text-[36px]"
+                }`}
+              >
+                ข่าวสารและประชาสัมพันธ์
+              </h2>
+
+              {!isCollapsed && (
+                <p className="max-w-xl text-[14px] leading-[1.55] text-neutral-600 sm:text-[15.5px]">
+                  อัปเดตข่าวสารกิจกรรม ประกาศสำคัญ และความเคลื่อนไหวจากสำนักงานไปรษณีย์เขต 6
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end">
+              {!isCollapsed && news.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllModal(true)}
+                  className="tactile-btn inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-white px-5 py-2.5 font-display-prompt text-[14px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                >
+                  <span>ดูข่าวทั้งหมด</span>
+                  <ArrowRight size={16} strokeWidth={2.5} />
+                </button>
+              )}
+              {sectionControls}
+            </div>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {!isCollapsed && (
+              <motion.div
+                key="latest-news-body"
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, height: 0 }
+                }
+                animate={{ opacity: 1, height: "auto" }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, height: 0 }
+                }
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.26,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="-mx-2 -mb-2 overflow-hidden px-2 pb-2"
+              >
+          {/* Empty State */}
       {!featuredNews ? (
         <div className="tactile-card-static flex flex-col items-center justify-center rounded-3xl bg-white px-6 py-16 text-center">
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#18181B] bg-[#38BDF8]/35 text-[#18181B] shadow-[2px_2px_0px_#18181B]">
@@ -184,8 +264,14 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
           </p>
         </div>
       ) : (
-        /* Asymmetric 12-Column Postal Stamp Grid (Optimized for A4 Portrait Posters 210x297) */
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        /* Asymmetric 12-Column Postal Stamp Grid (or stacked digest inside Bento Compact tile) */
+        <div
+          className={
+            bentoCompact
+              ? "grid grid-cols-1 gap-4"
+              : "grid grid-cols-1 gap-5 lg:grid-cols-12"
+          }
+        >
           {/* Featured Story — 7 Columns (Horizontal Split: A4 Poster Left + Story Right) */}
           {(() => {
             const images = getOrderedImages(featuredNews);
@@ -205,7 +291,11 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
                   }
                 }}
                 className={`tactile-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-3xl bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:grid-cols-12 ${
-                  secondaryNews.length > 0 ? "lg:col-span-7" : "lg:col-span-12"
+                  bentoCompact
+                    ? ""
+                    : secondaryNews.length > 0
+                      ? "lg:col-span-7"
+                      : "lg:col-span-12"
                 }`}
               >
                 {/* Left: True A4 Portrait Poster Showcase (210:297) */}
@@ -299,9 +389,15 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
             );
           })()}
 
-          {/* Secondary News Stack — 5 Columns (2 Cards with True A4 Mini Poster Thumbnails) */}
+          {/* Secondary News Stack — 5 Columns (or vertical stack in Bento Compact tile) */}
           {secondaryNews.length > 0 && (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-5 lg:flex lg:flex-col">
+            <div
+              className={
+                bentoCompact
+                  ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1"
+                  : "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-5 lg:flex lg:flex-col"
+              }
+            >
               {secondaryNews.map((item, idx) => {
                 const images = getOrderedImages(item);
                 const coverUrl = images[0]?.image_url || null;
@@ -405,6 +501,9 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
           )}
         </div>
       )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
@@ -413,6 +512,7 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
         <AnimatePresence>
           {showAllModal && (
             <motion.div
+              data-landing-overlay="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -514,6 +614,7 @@ export default function LatestNewsSection({ news }: LatestNewsSectionProps) {
       <AnimatePresence>
         {selectedNews && (
           <motion.div
+            data-landing-overlay="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

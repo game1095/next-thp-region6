@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ExternalLink, Search, X } from "lucide-react";
 import type { LandingSystemCategory } from "./SystemsManualsSection";
 import { dispatchUniversalSearch } from "./tactileTheme";
+import { dispatchExpandSection } from "./landingSectionPrefs";
 import { TactileIcon } from "./TactileIcon";
 
 interface HeroSectionProps {
@@ -75,6 +76,7 @@ export default function HeroSection({
     setDropdownOpen(false);
 
     if (!trimmed) {
+      dispatchExpandSection("systems-manuals");
       document
         .getElementById("systems-manuals")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -97,7 +99,7 @@ export default function HeroSection({
     <section
       id="top"
       aria-label="หน้าหลัก สำนักงานไปรษณีย์เขต 6"
-      className="mx-auto w-full max-w-6xl px-3 pt-20 sm:px-6 sm:pt-28"
+      className="mx-auto w-full max-w-7xl px-3 pt-20 sm:px-6 sm:pt-28"
     >
       {/* Postcard Hero Container */}
       <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[8px_8px_0px_#18181B]">
@@ -260,6 +262,7 @@ export default function HeroSection({
                 </span>
                 <a
                   href="#systems-manuals"
+                  onClick={() => dispatchExpandSection("systems-manuals")}
                   className="tactile-btn-xs inline-flex items-center gap-1.5 rounded-xl bg-[#FFD43B]/45 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px]"
                 >
                   <TactileIcon name="apps" size={15} />
@@ -267,6 +270,7 @@ export default function HeroSection({
                 </a>
                 <a
                   href="#latest-news"
+                  onClick={() => dispatchExpandSection("latest-news")}
                   className="tactile-btn-xs inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8]/35 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#38BDF8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px]"
                 >
                   <TactileIcon name="megaphone" size={15} />
@@ -274,6 +278,7 @@ export default function HeroSection({
                 </a>
                 <a
                   href="#public-documents"
+                  onClick={() => dispatchExpandSection("public-documents")}
                   className="tactile-btn-xs inline-flex items-center gap-1.5 rounded-xl bg-[#34D399]/35 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#34D399] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px]"
                 >
                   <TactileIcon name="circular" size={15} />
