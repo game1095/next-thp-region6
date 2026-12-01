@@ -824,6 +824,222 @@ export async function hardDeleteNewsAdmin(id: number) {
   return { success: true };
 }
 
+export async function bulkRestoreDocumentsAdmin(ids: number[]) {
+  const adminId = await checkAdmin();
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกเอกสารอย่างน้อย 1 รายการ');
+  }
+
+  const targetDocs = await prisma.documents.findMany({
+    where: {
+      id: { in: validIds },
+      deleted_at: { not: null },
+    },
+    select: { id: true },
+  });
+
+  if (targetDocs.length === 0) {
+    throw new Error('ไม่พบเอกสารในถังขยะที่ต้องการกู้คืน');
+  }
+
+  const targetIds = targetDocs.map((doc) => doc.id);
+
+  await prisma.documents.updateMany({
+    where: { id: { in: targetIds } },
+    data: {
+      deleted_at: null,
+      updated_at: new Date(),
+    },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'BULK_RESTORE_DOCUMENTS',
+    tableName: 'documents',
+    details: {
+      count: targetIds.length,
+      document_ids: targetIds,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/dashboard');
+  revalidatePath('/documents');
+  revalidatePath('/admin', 'layout');
+  return { success: true, count: targetIds.length };
+}
+
+export async function bulkHardDeleteDocumentsAdmin(ids: number[]) {
+  const adminId = await checkAdmin();
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกเอกสารอย่างน้อย 1 รายการ');
+  }
+
+  const targetDocs = await prisma.documents.findMany({
+    where: {
+      id: { in: validIds },
+      deleted_at: { not: null },
+    },
+    include: { document_files: true },
+  });
+
+  if (targetDocs.length === 0) {
+    throw new Error('ไม่พบเอกสารในถังขยะที่ต้องการลบ');
+  }
+
+  const targetIds = targetDocs.map((doc) => doc.id);
+  const urlsToDelete: Array<string | null | undefined> = [];
+  for (const doc of targetDocs) {
+    for (const file of doc.document_files) {
+      urlsToDelete.push(file.file_url);
+    }
+  }
+
+  const deleteResult = await prisma.documents.deleteMany({
+    where: {
+      id: { in: targetIds },
+      deleted_at: { not: null },
+    },
+  });
+
+  const cleanupResult = await deleteUnreferencedStoredFiles(urlsToDelete);
+
+  await logAudit({
+    userId: adminId,
+    action: 'BULK_HARD_DELETE_DOCUMENTS',
+    tableName: 'documents',
+    details: {
+      count: deleteResult.count,
+      document_ids: targetIds,
+      deleted_files_count: cleanupResult.deletedCount,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/dashboard');
+  revalidatePath('/documents');
+  revalidatePath('/admin', 'layout');
+  return {
+    success: true,
+    count: deleteResult.count,
+    deletedFilesCount: cleanupResult.deletedCount,
+  };
+}
+
+export async function bulkRestoreNewsAdmin(ids: number[]) {
+  const adminId = await checkAdmin();
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกข่าวสารอย่างน้อย 1 รายการ');
+  }
+
+  const targetNews = await prisma.news.findMany({
+    where: {
+      id: { in: validIds },
+      deleted_at: { not: null },
+    },
+    select: { id: true },
+  });
+
+  if (targetNews.length === 0) {
+    throw new Error('ไม่พบข่าวสารในถังขยะที่ต้องการกู้คืน');
+  }
+
+  const targetIds = targetNews.map((item) => item.id);
+
+  await prisma.news.updateMany({
+    where: { id: { in: targetIds } },
+    data: { deleted_at: null },
+  });
+
+  await logAudit({
+    userId: adminId,
+    action: 'BULK_RESTORE_NEWS',
+    tableName: 'news',
+    details: {
+      count: targetIds.length,
+      news_ids: targetIds,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/news');
+  revalidatePath('/admin', 'layout');
+  return { success: true, count: targetIds.length };
+}
+
+export async function bulkHardDeleteNewsAdmin(ids: number[]) {
+  const adminId = await checkAdmin();
+
+  const validIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0))
+  );
+  if (validIds.length === 0) {
+    throw new Error('กรุณาเลือกข่าวสารอย่างน้อย 1 รายการ');
+  }
+
+  const targetNews = await prisma.news.findMany({
+    where: {
+      id: { in: validIds },
+      deleted_at: { not: null },
+    },
+    include: { news_images: true },
+  });
+
+  if (targetNews.length === 0) {
+    throw new Error('ไม่พบข่าวสารในถังขยะที่ต้องการลบ');
+  }
+
+  const targetIds = targetNews.map((item) => item.id);
+  const urlsToDelete: Array<string | null | undefined> = [];
+  for (const item of targetNews) {
+    urlsToDelete.push(item.cover_image_url);
+    for (const img of item.news_images) {
+      urlsToDelete.push(img.image_url);
+    }
+  }
+
+  const deleteResult = await prisma.news.deleteMany({
+    where: {
+      id: { in: targetIds },
+      deleted_at: { not: null },
+    },
+  });
+
+  const cleanupResult = await deleteUnreferencedStoredFiles(urlsToDelete);
+
+  await logAudit({
+    userId: adminId,
+    action: 'BULK_HARD_DELETE_NEWS',
+    tableName: 'news',
+    details: {
+      count: deleteResult.count,
+      news_ids: targetIds,
+      deleted_files_count: cleanupResult.deletedCount,
+    },
+  });
+
+  revalidatePath('/');
+  revalidatePath('/news');
+  revalidatePath('/admin', 'layout');
+  return {
+    success: true,
+    count: deleteResult.count,
+    deletedFilesCount: cleanupResult.deletedCount,
+  };
+}
+
 export async function emptyTrashAdmin() {
   const adminId = await checkAdmin();
 

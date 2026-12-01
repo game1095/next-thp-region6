@@ -73,7 +73,6 @@ export default async function AdminSectionPage({
           users: { select: { full_name: true, username: true } },
         },
         orderBy: { deleted_at: 'desc' },
-        take: 50,
       }),
       prisma.news.findMany({
         where: { deleted_at: { not: null } },
@@ -82,7 +81,6 @@ export default async function AdminSectionPage({
           users: { select: { full_name: true, username: true } },
         },
         orderBy: { deleted_at: 'desc' },
-        take: 50,
       }),
     ]);
 

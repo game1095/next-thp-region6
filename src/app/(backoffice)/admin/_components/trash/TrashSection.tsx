@@ -12,6 +12,10 @@ import {
 import {
   restoreNewsAdmin,
   hardDeleteNewsAdmin,
+  bulkRestoreDocumentsAdmin,
+  bulkHardDeleteDocumentsAdmin,
+  bulkRestoreNewsAdmin,
+  bulkHardDeleteNewsAdmin,
   emptyTrashAdmin,
   scanOrphanFilesAdmin,
   cleanOrphanFilesAdmin,
@@ -45,6 +49,9 @@ export default function TrashSection({
   const router = useRouter();
 
   const [loading, setLoading] = useState(false);
+  const [bulkAction, setBulkAction] = useState<"restore" | "delete" | null>(
+    null,
+  );
   const [trashSubTab, setTrashSubTab] = useState<"docs" | "news">("docs");
   const [trashDeptFilter, setTrashDeptFilter] = useState("ALL");
 
@@ -195,6 +202,138 @@ export default function TrashSection({
         "เกิดข้อผิดพลาด",
         getErrorMessage(err, "ไม่สามารถลบข้อมูลได้"),
       );
+    }
+  };
+
+  const handleBulkRestoreDocs = async (ids: number[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
+
+    const confirmed = await sweetAlertConfirm({
+      title: `กู้คืนเอกสารที่เลือก ${ids.length} ฉบับ?`,
+      text: `เอกสารจำนวน ${ids.length} ฉบับที่เลือกจะถูกกู้คืนกลับเข้าสู่ระบบปกติทันที`,
+      confirmButtonText: `กู้คืนทั้งหมด (${ids.length})`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: false,
+      icon: "question",
+    });
+    if (!confirmed) return false;
+
+    setBulkAction("restore");
+    try {
+      const res = await bulkRestoreDocumentsAdmin(ids);
+      await sweetAlertSuccess(
+        "กู้คืนเอกสารสำเร็จ",
+        `กู้คืนเอกสารจำนวน ${res.count} ฉบับกลับสู่ระบบเรียบร้อยแล้ว`,
+      );
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        getErrorMessage(err, "ไม่สามารถกู้คืนเอกสารที่เลือกได้"),
+      );
+      return false;
+    } finally {
+      setBulkAction(null);
+    }
+  };
+
+  const handleBulkHardDeleteDocs = async (ids: number[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
+
+    const confirmed = await sweetAlertConfirm({
+      title: `ลบถาวรเอกสารที่เลือก ${ids.length} ฉบับ?`,
+      text: `คำเตือน: เอกสารจำนวน ${ids.length} ฉบับและไฟล์แนบที่เกี่ยวข้องจะถูกลบออกจากฐานข้อมูลและเซิร์ฟเวอร์อย่างถาวร ไม่สามารถกู้คืนได้อีก!`,
+      confirmButtonText: `ลบถาวร (${ids.length})`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: true,
+      icon: "error",
+    });
+    if (!confirmed) return false;
+
+    setBulkAction("delete");
+    try {
+      const res = await bulkHardDeleteDocumentsAdmin(ids);
+      await sweetAlertSuccess(
+        "ลบถาวรสำเร็จ",
+        `ลบเอกสาร ${res.count} ฉบับออกจากระบบอย่างถาวรเรียบร้อยแล้ว`,
+      );
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        getErrorMessage(err, "ไม่สามารถลบเอกสารที่เลือกได้"),
+      );
+      return false;
+    } finally {
+      setBulkAction(null);
+    }
+  };
+
+  const handleBulkRestoreNews = async (ids: number[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
+
+    const confirmed = await sweetAlertConfirm({
+      title: `กู้คืนข่าวสารที่เลือก ${ids.length} รายการ?`,
+      text: `ข่าวประชาสัมพันธ์จำนวน ${ids.length} รายการที่เลือกจะถูกกู้คืนกลับเข้าสู่ระบบปกติทันที`,
+      confirmButtonText: `กู้คืนทั้งหมด (${ids.length})`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: false,
+      icon: "question",
+    });
+    if (!confirmed) return false;
+
+    setBulkAction("restore");
+    try {
+      const res = await bulkRestoreNewsAdmin(ids);
+      await sweetAlertSuccess(
+        "กู้คืนข่าวสารสำเร็จ",
+        `กู้คืนข่าวประชาสัมพันธ์จำนวน ${res.count} รายการกลับสู่ระบบเรียบร้อยแล้ว`,
+      );
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        getErrorMessage(err, "ไม่สามารถกู้คืนข่าวสารที่เลือกได้"),
+      );
+      return false;
+    } finally {
+      setBulkAction(null);
+    }
+  };
+
+  const handleBulkHardDeleteNews = async (ids: number[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
+
+    const confirmed = await sweetAlertConfirm({
+      title: `ลบถาวรข่าวสารที่เลือก ${ids.length} รายการ?`,
+      text: `คำเตือน: ข่าวประชาสัมพันธ์จำนวน ${ids.length} รายการพร้อมรูปภาพทั้งหมดจะถูกลบออกจากระบบอย่างถาวร ไม่สามารถกู้คืนได้อีก!`,
+      confirmButtonText: `ลบถาวร (${ids.length})`,
+      cancelButtonText: "ยกเลิก",
+      isDanger: true,
+      icon: "warning",
+    });
+    if (!confirmed) return false;
+
+    setBulkAction("delete");
+    try {
+      const res = await bulkHardDeleteNewsAdmin(ids);
+      await sweetAlertSuccess(
+        "ลบถาวรสำเร็จ",
+        `ลบข่าวประชาสัมพันธ์ ${res.count} รายการออกจากระบบอย่างถาวรเรียบร้อยแล้ว`,
+      );
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      await sweetAlertError(
+        "เกิดข้อผิดพลาด",
+        getErrorMessage(err, "ไม่สามารถลบข่าวสารที่เลือกได้"),
+      );
+      return false;
+    } finally {
+      setBulkAction(null);
     }
   };
 
@@ -407,6 +546,7 @@ export default function TrashSection({
           trashSubTab={trashSubTab}
           trashDeptFilter={trashDeptFilter}
           loading={loading}
+          bulkAction={bulkAction}
           onSelectSubTab={handleSelectSubTab}
           onChangeDeptFilter={setTrashDeptFilter}
           onEmptyTrash={handleEmptyTrash}
@@ -414,6 +554,10 @@ export default function TrashSection({
           onHardDeleteDoc={handleHardDeleteDoc}
           onRestoreNews={handleRestoreNews}
           onHardDeleteNews={handleHardDeleteNews}
+          onBulkRestoreDocs={handleBulkRestoreDocs}
+          onBulkHardDeleteDocs={handleBulkHardDeleteDocs}
+          onBulkRestoreNews={handleBulkRestoreNews}
+          onBulkHardDeleteNews={handleBulkHardDeleteNews}
         />
 
         <OrphanFileCleaner
