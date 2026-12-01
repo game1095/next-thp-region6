@@ -24,7 +24,6 @@ import {
 } from "lucide-react";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { LocalPo } from "../types";
-import { formatProvinceLabel } from "../constants";
 
 const LOCAL_PO_PAGE_SIZE = 10;
 
@@ -78,7 +77,7 @@ export default function LocalPosPanel({
       },
       ...sorted.map(([prov, count]) => ({
         value: prov,
-        label: formatProvinceLabel(prov),
+        label: prov,
         dotColor: "#0284c7",
         badge: (
           <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
@@ -162,15 +161,15 @@ export default function LocalPosPanel({
         id: "province",
         header: "จังหวัด",
         cell: ({ row }) => {
-          const po = row.original;
-          return po.province ? (
+          const province = row.original.province?.trim();
+          return province ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium border border-slate-200/70 dark:border-slate-700/70">
               <MapPin
                 size={12}
                 strokeWidth={1.75}
                 className="text-sky-600 dark:text-sky-400 shrink-0"
               />
-              <span>{formatProvinceLabel(po.province)}</span>
+              <span>{province}</span>
             </span>
           ) : (
             <span className="text-slate-400 font-mono text-xs">-</span>

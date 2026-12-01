@@ -21,7 +21,6 @@ import { sweetAlertSuccess, sweetAlertError } from "@/lib/sweetalert";
 import { LocalPo } from "../types";
 import {
   REGION_6_PROVINCES,
-  formatProvinceLabel,
   getErrorMessage,
 } from "../constants";
 
@@ -170,7 +169,7 @@ function LocalPoFormDialogBody({
         {poProvince.trim() && (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-medium border border-slate-200 dark:border-slate-700">
             <MapPin size={12} className="text-sky-600" />
-            <span>{formatProvinceLabel(poProvince)}</span>
+            <span>{poProvince.trim()}</span>
           </span>
         )}
       </div>
