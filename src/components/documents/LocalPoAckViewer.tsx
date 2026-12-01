@@ -43,6 +43,17 @@ interface LocalPoAckViewerProps {
   acknowledging?: boolean;
 }
 
+const PROVINCE_ORDER: readonly string[] = [
+  "นครสวรรค์",
+  "อุทัยธานี",
+  "กำแพงเพชร",
+  "ตาก",
+  "สุโขทัย",
+  "พิษณุโลก",
+  "พิจิตร",
+  "เพชรบูรณ์",
+];
+
 export default function LocalPoAckViewer({
   acknowledgements,
   userPoId,
@@ -81,9 +92,14 @@ export default function LocalPoAckViewer({
       }
     });
 
-    const sortedProvinces = Object.keys(provMap).sort((a, b) =>
-      a.localeCompare(b, "th"),
-    );
+    const sortedProvinces = Object.keys(provMap).sort((a, b) => {
+      const idxA = PROVINCE_ORDER.indexOf(a);
+      const idxB = PROVINCE_ORDER.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b, "th");
+    });
 
     return {
       provinces: sortedProvinces,
@@ -453,7 +469,7 @@ export default function LocalPoAckViewer({
       {/* ========================================================================= */}
       <AnimatePresence>
         {isExpanded && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+          <div className="fixed inset-0 z-60 flex">
             <motion.div
               variants={modalBackdropVariants}
               initial="initial"
@@ -468,7 +484,7 @@ export default function LocalPoAckViewer({
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative w-full max-w-5xl xl:max-w-6xl h-[88vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
+              className="relative w-screen h-dvh bg-white dark:bg-slate-900 flex flex-col z-10 overflow-hidden"
             >
               {/* Modal Topbar */}
               <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">

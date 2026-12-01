@@ -36,6 +36,17 @@ interface LocalPoSelectorProps {
   disabled?: boolean;
 }
 
+const PROVINCE_ORDER: readonly string[] = [
+  "นครสวรรค์",
+  "อุทัยธานี",
+  "กำแพงเพชร",
+  "ตาก",
+  "สุโขทัย",
+  "พิษณุโลก",
+  "พิจิตร",
+  "เพชรบูรณ์",
+];
+
 export default function LocalPoSelector({
   localPos,
   selectedPos,
@@ -66,9 +77,14 @@ export default function LocalPoSelector({
       }
     });
 
-    const sortedProvinces = Object.keys(provMap).sort((a, b) =>
-      a.localeCompare(b, "th"),
-    );
+    const sortedProvinces = Object.keys(provMap).sort((a, b) => {
+      const idxA = PROVINCE_ORDER.indexOf(a);
+      const idxB = PROVINCE_ORDER.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b, "th");
+    });
 
     return {
       provinces: sortedProvinces,
@@ -190,19 +206,17 @@ export default function LocalPoSelector({
         <label
           key={po.id}
           onClick={() => handleTogglePo(po.id)}
-          className={`group relative flex items-center justify-between p-2 sm:p-2.5 rounded-lg border text-xs cursor-pointer select-none transition-all ${
-            checked
+          className={`group relative flex items-center justify-between p-2 sm:p-2.5 rounded-lg border text-xs cursor-pointer select-none transition-all ${checked
               ? "bg-sky-50/90 dark:bg-sky-950/50 border-sky-300 dark:border-sky-700/80 text-sky-900 dark:text-sky-100 shadow-2xs font-medium"
               : "bg-white dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50/80 dark:hover:bg-slate-800"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2.5 min-w-0 pr-2">
             <div
-              className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
-                checked
+              className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${checked
                   ? "bg-sky-600 text-white"
                   : "border border-slate-300 dark:border-slate-600 group-hover:border-slate-400 dark:group-hover:border-slate-500 bg-white dark:bg-slate-900"
-              }`}
+                }`}
             >
               {checked && <Check size={12} strokeWidth={2.5} />}
             </div>
@@ -322,19 +336,17 @@ export default function LocalPoSelector({
           <button
             type="button"
             onClick={() => setActiveProvince("ALL")}
-            className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
-              activeProvince === "ALL"
+            className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${activeProvince === "ALL"
                 ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-2xs"
                 : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-            }`}
+              }`}
           >
             <span>ทุก ปจ.</span>
             <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                activeProvince === "ALL"
+              className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeProvince === "ALL"
                   ? "bg-slate-700 text-slate-200 dark:bg-slate-200 dark:text-slate-800"
                   : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-              }`}
+                }`}
             >
               {totalCount}
             </span>
@@ -349,23 +361,21 @@ export default function LocalPoSelector({
                 key={prov}
                 type="button"
                 onClick={() => setActiveProvince(prov)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
-                  isActive
+                className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${isActive
                     ? "bg-sky-600 text-white shadow-2xs font-semibold"
                     : hasSelected
                       ? "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                }`}
+                  }`}
               >
                 <span>{prov}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                    isActive
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive
                       ? "bg-sky-700 text-white"
                       : hasSelected
                         ? "bg-sky-200/80 dark:bg-sky-800 text-sky-800 dark:text-sky-200 font-bold"
                         : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-                  }`}
+                    }`}
                 >
                   {stats.selected > 0
                     ? `${stats.selected}/${stats.total}`
@@ -406,33 +416,30 @@ export default function LocalPoSelector({
           <button
             type="button"
             onClick={() => setFilterMode("all")}
-            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${
-              filterMode === "all"
+            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${filterMode === "all"
                 ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs font-semibold"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+              }`}
           >
             ทั้งหมด
           </button>
           <button
             type="button"
             onClick={() => setFilterMode("selected")}
-            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${
-              filterMode === "selected"
+            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${filterMode === "selected"
                 ? "bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 shadow-2xs font-semibold"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+              }`}
           >
             ที่เลือก ({selectedCount})
           </button>
           <button
             type="button"
             onClick={() => setFilterMode("unselected")}
-            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${
-              filterMode === "unselected"
+            className={`flex-1 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer text-center ${filterMode === "unselected"
                 ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs font-semibold"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+              }`}
           >
             ยังไม่เลือก
           </button>
@@ -455,13 +462,16 @@ export default function LocalPoSelector({
         </span>
 
         {selectedCount > 0 && (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.98 }}
+            disabled={disabled}
             onClick={() => onChange([])}
-            className="text-[11px] text-rose-600 hover:text-rose-700 dark:text-rose-400 font-medium hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-[11px] font-medium bg-[#fef2f2] hover:bg-rose-100/80 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-[#ef4444] dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/70 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            ล้างการเลือก ({selectedCount})
-          </button>
+            <RotateCcw size={12} strokeWidth={1.75} />
+            <span>ล้างที่เลือก ({selectedCount})</span>
+          </motion.button>
         )}
       </div>
 
@@ -470,7 +480,7 @@ export default function LocalPoSelector({
       {/* ========================================================================= */}
       <AnimatePresence>
         {isExpanded && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+          <div className="fixed inset-0 z-60 flex">
             <motion.div
               variants={modalBackdropVariants}
               initial="initial"
@@ -485,7 +495,7 @@ export default function LocalPoSelector({
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative w-full max-w-5xl xl:max-w-6xl h-[88vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
+              className="relative w-screen h-dvh bg-white dark:bg-slate-900 flex flex-col z-10 overflow-hidden"
             >
               {/* Modal Topbar */}
               <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
@@ -544,25 +554,59 @@ export default function LocalPoSelector({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <button
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                    <motion.button
                       type="button"
+                      whileTap={disabled ? undefined : { scale: 0.98 }}
+                      disabled={disabled}
                       onClick={handleSelectAllGlobal}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-xs font-medium bg-[#e0f2fe]/80 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
-                      {isAllSelected ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}
-                    </button>
+                      {isAllSelected ? (
+                        <Square size={14} strokeWidth={1.75} />
+                      ) : (
+                        <CheckSquare size={14} strokeWidth={1.75} />
+                      )}
+                      <span>{isAllSelected ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}</span>
+                    </motion.button>
+
                     {activeProvince !== "ALL" && (
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={disabled ? undefined : { scale: 0.98 }}
+                        disabled={disabled}
                         onClick={handleToggleCurrentGroup}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-xs font-medium bg-[#ecfdf5] hover:bg-emerald-100/80 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-[#059669] dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
-                        {currentGroupAllSelected
-                          ? `ยกเลิก จ.${activeProvince}`
-                          : `เลือกทั้ง จ.${activeProvince}`}
-                      </button>
+                        <MapPin size={14} strokeWidth={1.75} />
+                        <span>
+                          {currentGroupAllSelected
+                            ? `ยกเลิก จ.${activeProvince}`
+                            : `เลือกทั้ง จ.${activeProvince}`}
+                        </span>
+                      </motion.button>
                     )}
+
+                    <motion.button
+                      type="button"
+                      whileTap={
+                        disabled || selectedCount === 0
+                          ? undefined
+                          : { scale: 0.98 }
+                      }
+                      disabled={disabled || selectedCount === 0}
+                      onClick={() => onChange([])}
+                      title="ล้างที่ทำการที่เลือกไว้ทั้งหมด"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-xs font-medium bg-[#fef2f2] hover:bg-rose-100/80 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-[#ef4444] dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/70 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)] transition-all cursor-pointer disabled:opacity-40 disabled:bg-[#f8fafc] disabled:text-[#94a3b8] disabled:border-[#e2e8f0] dark:disabled:bg-slate-800/60 dark:disabled:text-slate-500 dark:disabled:border-slate-700 disabled:cursor-not-allowed"
+                    >
+                      <RotateCcw size={14} strokeWidth={1.75} />
+                      <span>ล้างที่เลือก</span>
+                      {selectedCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-[#dc2626] dark:text-rose-200 font-mono text-[10px] font-semibold leading-none">
+                          {selectedCount}
+                        </span>
+                      )}
+                    </motion.button>
                   </div>
                 </div>
 
@@ -571,11 +615,10 @@ export default function LocalPoSelector({
                   <button
                     type="button"
                     onClick={() => setActiveProvince("ALL")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-2 ${
-                      activeProvince === "ALL"
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-2 ${activeProvince === "ALL"
                         ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-2xs font-semibold"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                    }`}
+                      }`}
                   >
                     <span>ทุก ปจ.</span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
@@ -595,23 +638,21 @@ export default function LocalPoSelector({
                         key={prov}
                         type="button"
                         onClick={() => setActiveProvince(prov)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-2 ${
-                          isActive
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-2 ${isActive
                             ? "bg-sky-600 text-white shadow-2xs font-semibold"
                             : hasSelected
                               ? "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800 font-medium"
                               : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                        }`}
+                          }`}
                       >
                         <span>{prov}</span>
                         <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                            isActive
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive
                               ? "bg-sky-700 text-white"
                               : hasSelected
                                 ? "bg-sky-200/80 dark:bg-sky-800 text-sky-800 dark:text-sky-200 font-bold"
                                 : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-                          }`}
+                            }`}
                         >
                           {stats.selected > 0
                             ? `${stats.selected}/${stats.total}`

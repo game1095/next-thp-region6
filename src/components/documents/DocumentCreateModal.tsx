@@ -353,7 +353,7 @@ export default function DocumentCreateModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+        <div className="fixed inset-0 z-50 flex">
           <motion.div
             variants={modalBackdropVariants}
             initial="initial"
@@ -363,13 +363,13 @@ export default function DocumentCreateModal({
             onClick={() => !submitting && onClose()}
           />
 
-          {/* Modal Container: 2-Column Split Workspace (design.md & ux.md compliant) */}
+          {/* Full-Screen Modal Container: 2-Column Split Workspace */}
           <motion.div
             variants={modalDialogVariants}
             initial="initial"
             animate="animate"
             exit="exit"
-            className="relative w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[94vh] max-h-[960px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col z-10 overflow-hidden my-auto"
+            className="relative w-screen h-dvh bg-white dark:bg-slate-900 flex flex-col z-10 overflow-hidden"
           >
             {/* Sticky Header */}
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
