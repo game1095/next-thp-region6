@@ -42,7 +42,6 @@ import {
   RotateCcw,
   Hash,
   Briefcase,
-  MapPin,
   SlidersHorizontal,
   AlertCircle,
   PenLine,
@@ -63,7 +62,6 @@ import {
   fadeUpVariants,
   modalBackdropVariants,
   modalDialogVariants,
-  smoothTransition,
 } from "@/lib/animations";
 import {
   sweetAlertToast,
@@ -225,31 +223,6 @@ export default function ContactsClient({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [modalOpen, submitting]);
-
-  // Executive KPI Metrics
-  const stats = useMemo(() => {
-    const officeSet = new Set<string>();
-    const postalSet = new Set<string>();
-    const provincePrefixSet = new Set<string>();
-
-    contacts.forEach((c) => {
-      if (c.office_name?.trim()) officeSet.add(c.office_name.trim());
-      if (c.postal_code?.trim()) {
-        postalSet.add(c.postal_code.trim());
-        const prefix = c.postal_code.slice(0, 2);
-        if (REGION_6_PROVINCES.some((p) => p.prefix === prefix)) {
-          provincePrefixSet.add(prefix);
-        }
-      }
-    });
-
-    return {
-      totalContacts: contacts.length,
-      distinctOffices: officeSet.size,
-      distinctPostalCodes: postalSet.size,
-      coveredProvinces: provincePrefixSet.size,
-    };
-  }, [contacts]);
 
   // Distinct postal codes
   const distinctPostalCodes = useMemo(() => {
@@ -753,142 +726,53 @@ export default function ContactsClient({
       animate="animate"
       className="space-y-6"
     >
-      {/* 1. Page Header & Executive Summary (design.md v2.0) */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
-              <Phone size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
-                  จัดการหมายเลขโทรศัพท์
-                </h1>
-                <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
-                  {contacts.length} หมายเลข
-                </span>
-                {isFetching && (
-                  <CircularProgress size={13} sx={{ color: "#0284c7" }} />
-                )}
-              </div>
-              <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-                สมุดโทรศัพท์สายตรงและเบอร์ติดต่อภายใน สำนักงานไปรษณีย์เขต 6
-                และที่ทำการไปรษณีย์ในสังกัด
-              </p>
-            </div>
+      {/* 1. Page Header (design.md v2.0) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
+            <Phone size={20} strokeWidth={1.75} />
           </div>
-
-          {/* Primary Action or Read-Only Status */}
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-            {isAdmin ? (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.98 }}
-                onClick={handleOpenCreate}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white rounded-[10px] text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer shrink-0"
-              >
-                <PlusCircle size={17} strokeWidth={1.75} />
-                <span>เพิ่มหมายเลขโทรศัพท์</span>
-              </motion.button>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 text-[#64748b] dark:text-slate-300 rounded-[10px] text-xs font-medium border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)]">
-                <Shield
-                  size={14}
-                  strokeWidth={1.75}
-                  className="text-[#94a3b8]"
-                />
-                <span>โหมดดูข้อมูล (Read-Only)</span>
-              </div>
-            )}
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
+                จัดการหมายเลขโทรศัพท์
+              </h1>
+              <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
+                {contacts.length} หมายเลข
+              </span>
+              {isFetching && (
+                <CircularProgress size={13} sx={{ color: "#0284c7" }} />
+              )}
+            </div>
+            <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
+              สมุดโทรศัพท์สายตรงและเบอร์ติดต่อภายใน สำนักงานไปรษณีย์เขต 6
+              และที่ทำการไปรษณีย์ในสังกัด
+            </p>
           </div>
         </div>
 
-        {/* Executive KPI Summary Widgets (design.md: dashboard-widget) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                หมายเลขทั้งหมด
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Phone size={16} strokeWidth={1.75} />
-              </span>
+        {/* Primary Action or Read-Only Status */}
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          {isAdmin ? (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white rounded-[10px] text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer shrink-0"
+            >
+              <PlusCircle size={17} strokeWidth={1.75} />
+              <span>เพิ่มหมายเลขโทรศัพท์</span>
+            </motion.button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 text-[#64748b] dark:text-slate-300 rounded-[10px] text-xs font-medium border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)]">
+              <Shield
+                size={14}
+                strokeWidth={1.75}
+                className="text-[#94a3b8]"
+              />
+              <span>โหมดดูข้อมูล (Read-Only)</span>
             </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {stats.totalContacts}
-              </span>
-              <span className="text-xs text-[#94a3b8]">หมายเลข</span>
-            </div>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                ที่ทำการ / หน่วยงาน
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#eff6ff] dark:bg-blue-950/60 text-[#3b82f6] dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Building2 size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {stats.distinctOffices}
-              </span>
-              <span className="text-xs text-[#94a3b8]">แห่ง</span>
-            </div>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                รหัสไปรษณีย์
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Hash size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {stats.distinctPostalCodes}
-              </span>
-              <span className="text-xs text-[#94a3b8]">รหัส</span>
-            </div>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                พื้นที่ครอบคลุม (ปข.6)
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
-                <MapPin size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {stats.coveredProvinces}
-              </span>
-              <span className="text-xs text-[#94a3b8]">/ 9 จังหวัด</span>
-            </div>
-          </motion.div>
+          )}
         </div>
       </div>
 

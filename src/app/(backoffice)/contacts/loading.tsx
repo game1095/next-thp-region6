@@ -4,40 +4,19 @@ import { Skeleton } from "@/components/ui/Skeleton";
 export default function ContactsLoading() {
   return (
     <div className="space-y-6">
-      {/* Header & KPI Widgets Skeleton */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <Skeleton className="w-11 h-11 rounded-[14px] shrink-0" />
-            <div className="space-y-2">
-              <div className="flex items-center gap-2.5">
-                <Skeleton className="h-7 w-52 rounded-md" />
-                <Skeleton className="h-5 w-20 rounded-full" />
-              </div>
-              <Skeleton className="h-3.5 w-72 sm:w-96 rounded" />
+      {/* Header Skeleton */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="w-11 h-11 rounded-[14px] shrink-0" />
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <Skeleton className="h-7 w-52 rounded-md" />
+              <Skeleton className="h-5 w-20 rounded-full" />
             </div>
+            <Skeleton className="h-3.5 w-72 sm:w-96 rounded" />
           </div>
-          <Skeleton className="h-10 w-44 rounded-[10px] shrink-0" />
         </div>
-
-        {/* 4 KPI Summary Cards Skeleton */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div
-              key={i}
-              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-3.5 w-24 rounded" />
-                <Skeleton className="w-8 h-8 rounded-[10px]" />
-              </div>
-              <div className="flex items-baseline gap-2">
-                <Skeleton className="h-7 w-14 rounded" />
-                <Skeleton className="h-3.5 w-12 rounded" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <Skeleton className="h-10 w-44 rounded-[10px] shrink-0" />
       </div>
 
       {/* Elevated Data Table Card Skeleton */}
