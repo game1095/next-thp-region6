@@ -242,117 +242,129 @@ export function DocumentsPageSkeleton() {
 }
 
 /**
- * Full Page Skeleton for /dashboard route
+ * Full Page Skeleton for /dashboard route (design.md v2.0)
  */
 export function DashboardPageSkeleton() {
   return (
     <div className="space-y-6">
-      {/* 1. Top Header Skeleton */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="space-y-1.5">
-          <Skeleton className="w-56 h-7 rounded-md" />
-          <Skeleton className="w-80 h-3.5 rounded" />
+      {/* 1. Executive Page Header Skeleton */}
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <Skeleton className="w-11 h-11 rounded-[14px] shrink-0" />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="w-56 h-7 rounded-[6px]" />
+                <Skeleton className="w-12 h-5 rounded-full" />
+              </div>
+              <Skeleton className="w-80 max-w-full h-3.5 rounded" />
+            </div>
+          </div>
+          <Skeleton className="w-40 h-10 rounded-[10px] shrink-0" />
         </div>
-        <Skeleton className="w-36 h-8 rounded-full shrink-0" />
+
+        {/* 2. Executive KPI Cards Grid (4 Cards) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="w-24 h-3.5 rounded" />
+                <Skeleton className="w-9 h-9 rounded-[10px]" />
+              </div>
+              <div className="mt-3 space-y-1.5">
+                <Skeleton className="w-24 h-7 rounded" />
+                <Skeleton className="w-32 h-3 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* 2. Metric Cards Grid (4 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between"
-          >
-            <div className="flex items-center justify-between">
-              <Skeleton className="w-24 h-3.5 rounded" />
-              <Skeleton className="w-5 h-5 rounded-md" />
+      {/* 3. Main Two-Column Executive Layout Skeleton */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
+        {/* Left: Worklist Table Card */}
+        <div className="xl:col-span-8 2xl:col-span-9 bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#e2e8f0] dark:border-slate-800 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1.5">
+                <Skeleton className="w-52 h-5 rounded" />
+                <Skeleton className="w-64 h-3.5 rounded" />
+              </div>
+              <Skeleton className="w-64 h-9 rounded-[10px]" />
             </div>
-            <div className="mt-3 space-y-1">
-              <Skeleton className="w-20 h-8 rounded" />
-              <Skeleton className="w-28 h-3 rounded" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Skeleton className="flex-1 min-w-[200px] h-9 rounded-[10px]" />
+              <Skeleton className="w-40 h-9 rounded-[10px]" />
+              <Skeleton className="w-56 h-9 rounded-[10px]" />
             </div>
-            <Skeleton className="w-full h-1.5 rounded-full mt-3" />
           </div>
-        ))}
-      </div>
 
-      {/* 3. Middle Section: Quick Stats / Operational Widgets */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] space-y-4">
-          <div className="flex items-center justify-between">
-            <Skeleton className="w-32 h-5 rounded" />
-            <Skeleton className="w-14 h-3.5 rounded" />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#f8fafc] dark:bg-slate-800/60 border-b border-[#e2e8f0] dark:border-slate-800 text-[12px] font-medium text-[#64748b] dark:text-slate-400">
+                  <th className="py-2.5 px-4 w-28">ชั้นความเร็ว</th>
+                  <th className="py-2.5 px-3 w-20">ส่วนงาน</th>
+                  <th className="py-2.5 px-3 w-28">ประเภทเอกสาร</th>
+                  <th className="py-2.5 px-4">ชื่อเรื่อง / เลขที่คำสั่ง</th>
+                  <th className="py-2.5 px-3.5 w-24">ลงวันที่</th>
+                  <th className="py-2.5 px-3.5 w-28 text-center">การรับทราบ</th>
+                  <th className="py-2.5 px-4 w-28 text-center">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f1f5f9] dark:divide-slate-800/70">
+                <DashboardTableSkeletonRows rows={6} />
+              </tbody>
+            </table>
           </div>
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, j) => (
-              <div
-                key={j}
-                className="flex items-center justify-between p-3 rounded-lg border border-slate-100 dark:border-slate-800"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Skeleton className="w-8 h-8 rounded-lg" />
-                  <div className="space-y-1">
-                    <Skeleton className="w-24 h-3.5 rounded" />
-                    <Skeleton className="w-16 h-2.5 rounded" />
+        </div>
+
+        {/* Right: Operations & Activity Sidebar Widgets */}
+        <div className="xl:col-span-4 2xl:col-span-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5">
+          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] p-5 space-y-3">
+            <Skeleton className="w-32 h-3.5 rounded" />
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, j) => (
+                <div
+                  key={j}
+                  className="flex items-center justify-between p-2.5 rounded-[10px] border border-[#f1f5f9] dark:border-slate-800"
+                >
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-9 h-9 rounded-[10px]" />
+                    <div className="space-y-1.5">
+                      <Skeleton className="w-28 h-3.5 rounded" />
+                      <Skeleton className="w-36 h-2.5 rounded" />
+                    </div>
                   </div>
+                  <Skeleton className="w-4 h-4 rounded" />
                 </div>
-                <Skeleton className="w-8 h-5 rounded" />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <Skeleton className="w-40 h-5 rounded" />
-              <Skeleton className="w-56 h-3 rounded" />
+              ))}
             </div>
-            <Skeleton className="w-20 h-7 rounded-md" />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            {Array.from({ length: 4 }).map((_, k) => (
-              <div
-                key={k}
-                className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-2 text-center"
-              >
-                <Skeleton className="w-12 h-3.5 mx-auto rounded" />
-                <Skeleton className="w-10 h-6 mx-auto rounded" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
 
-      {/* 4. Recent Documents Table Card Skeleton */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <Skeleton className="w-44 h-5 rounded" />
-            <Skeleton className="w-60 h-3.5 rounded" />
+          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] p-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <Skeleton className="w-32 h-3.5 rounded" />
+              <Skeleton className="w-14 h-3.5 rounded" />
+            </div>
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, k) => (
+                <div
+                  key={k}
+                  className="flex items-start justify-between gap-2.5"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton className="w-32 h-3.5 rounded" />
+                    <Skeleton className="w-24 h-3 rounded" />
+                  </div>
+                  <Skeleton className="w-10 h-3 rounded" />
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Skeleton className="w-56 h-8 rounded-lg" />
-            <Skeleton className="w-32 h-8 rounded-lg" />
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/70 dark:bg-slate-800/40 text-[11px] uppercase tracking-wider font-semibold border-b border-slate-100 dark:border-slate-800">
-              <tr>
-                <th className="py-3 px-4 w-28">ความเร่งด่วน</th>
-                <th className="py-3 px-3.5 w-20">ส่วนงาน</th>
-                <th className="py-3 px-3.5 w-28">ประเภทเอกสาร</th>
-                <th className="py-3 px-4">ชื่อเรื่อง / เลขที่คำสั่ง</th>
-                <th className="py-3 px-3.5 w-24 text-center">ลงวันที่</th>
-                <th className="py-3 px-4 w-28 text-center">สถานะรับทราบ</th>
-                <th className="py-3 px-4 w-24 text-center">จัดการ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              <DashboardTableSkeletonRows rows={5} />
-            </tbody>
-          </table>
         </div>
       </div>
     </div>

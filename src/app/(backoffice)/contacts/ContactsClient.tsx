@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
 import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -39,6 +45,7 @@ import {
   MapPin,
   SlidersHorizontal,
   AlertCircle,
+  PenLine,
 } from "lucide-react";
 import CircularProgress from "@mui/material/CircularProgress";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
@@ -92,6 +99,36 @@ const PAGE_SIZE_OPTIONS: SelectOption[] = [
   { value: 12, label: "12 / หน้า" },
   { value: 24, label: "24 / หน้า" },
   { value: 50, label: "50 / หน้า" },
+];
+
+const POSITION_PRESETS = [
+  "ฝปข.6",
+  "ผช.ฝปข.6",
+  "หน.ปจ.",
+  "หน.ปณ.",
+  "ผจก.",
+  "เจ้าหน้าที่นำจ่าย",
+] as const;
+
+const OTHER_POSITION_VALUE = "__OTHER__";
+
+const POSITION_SELECT_OPTIONS: SelectOption[] = [
+  ...POSITION_PRESETS.map((pos) => ({
+    value: pos,
+    label: pos,
+  })),
+  {
+    value: OTHER_POSITION_VALUE,
+    label: "อื่น ๆ",
+    subLabel: "ระบุตำแหน่ง / แผนกเอง",
+    icon: (
+      <PenLine
+        size={14}
+        strokeWidth={1.75}
+        className="text-[#0284c7] dark:text-sky-400"
+      />
+    ),
+  },
 ];
 
 // Stable module-level TanStack Table v9 features & column helper
@@ -172,6 +209,9 @@ export default function ContactsClient({
     position_name: "",
     phone_number: "",
   });
+  const [positionSelect, setPositionSelect] = useState<string>("");
+  const [customPosition, setCustomPosition] = useState<string>("");
+  const customPositionInputRef = useRef<HTMLInputElement>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // Close modal with Escape key
@@ -256,6 +296,8 @@ export default function ContactsClient({
       position_name: "",
       phone_number: "",
     });
+    setPositionSelect("");
+    setCustomPosition("");
     setFormErrors({});
     setModalOpen(true);
   }, []);
@@ -264,15 +306,38 @@ export default function ContactsClient({
   const handleOpenEdit = useCallback((contact: OfficeContactItem) => {
     setModalMode("edit");
     setSelectedContact(contact);
+    const trimmedPos = contact.position_name.trim();
+    const isPreset = (POSITION_PRESETS as readonly string[]).includes(
+      trimmedPos,
+    );
     setFormData({
       office_name: contact.office_name,
       postal_code: contact.postal_code,
       position_name: contact.position_name,
       phone_number: contact.phone_number,
     });
+    setPositionSelect(isPreset ? trimmedPos : OTHER_POSITION_VALUE);
+    setCustomPosition(isPreset ? "" : contact.position_name);
     setFormErrors({});
     setModalOpen(true);
   }, []);
+
+  // Handle position dropdown selection
+  const handlePositionSelectChange = useCallback(
+    (val: string) => {
+      setPositionSelect(val);
+      if (val === OTHER_POSITION_VALUE) {
+        setFormData((prev) => ({ ...prev, position_name: customPosition }));
+        setTimeout(() => customPositionInputRef.current?.focus(), 60);
+      } else {
+        setFormData((prev) => ({ ...prev, position_name: val }));
+      }
+      if (formErrors.position_name) {
+        setFormErrors((prev) => ({ ...prev, position_name: "" }));
+      }
+    },
+    [customPosition, formErrors.position_name],
+  );
 
   // Validate form
   const validateForm = () => {
@@ -285,8 +350,10 @@ export default function ContactsClient({
     } else if (!/^\d{5}$/.test(formData.postal_code.trim())) {
       errors.postal_code = "รหัสไปรษณีย์ต้องเป็นตัวเลข 5 หลัก";
     }
-    if (!formData.position_name.trim()) {
-      errors.position_name = "กรุณากรอกตำแหน่ง / แผนก / สายงาน";
+    if (!positionSelect) {
+      errors.position_name = "กรุณาเลือกตำแหน่ง / แผนก";
+    } else if (!formData.position_name.trim()) {
+      errors.position_name = "กรุณาระบุตำแหน่ง / แผนก";
     }
     if (!formData.phone_number.trim()) {
       errors.phone_number = "กรุณากรอกหมายเลขโทรศัพท์";
@@ -300,9 +367,16 @@ export default function ContactsClient({
     e.preventDefault();
     if (!validateForm()) return;
 
+    const payload: ContactFormData = {
+      office_name: formData.office_name.trim(),
+      postal_code: formData.postal_code.trim(),
+      position_name: formData.position_name.trim(),
+      phone_number: formData.phone_number.trim(),
+    };
+
     try {
       if (modalMode === "create") {
-        const res = await createMutation.mutateAsync(formData);
+        const res = await createMutation.mutateAsync(payload);
         if (res.success) {
           sweetAlertSuccess(
             "บันทึกสำเร็จ",
@@ -318,7 +392,7 @@ export default function ContactsClient({
       } else if (modalMode === "edit" && selectedContact) {
         const res = await updateMutation.mutateAsync({
           id: selectedContact.id,
-          data: formData,
+          data: payload,
         });
         if (res.success) {
           sweetAlertSuccess(
@@ -1278,11 +1352,11 @@ export default function ContactsClient({
               initial="initial"
               animate="animate"
               exit="exit"
-              className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-[20px] shadow-[0_25px_50px_-12px_rgba(15,23,42,0.22)] border border-[#e2e8f0] dark:border-slate-800 overflow-hidden z-10"
+              className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-[20px] shadow-[0_25px_50px_-12px_rgba(15,23,42,0.22)] border border-[#e2e8f0] dark:border-slate-800 overflow-hidden z-10"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
-              <div className="px-6 py-5 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="px-6 py-5 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3.5">
                   <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 ring-4 ring-sky-50/80 dark:ring-sky-950/30 flex items-center justify-center shrink-0">
                     {modalMode === "create" ? (
@@ -1315,7 +1389,10 @@ export default function ContactsClient({
               </div>
 
               {/* Form Body */}
-              <form onSubmit={handleSubmitForm} className="p-6 space-y-4">
+              <form
+                onSubmit={handleSubmitForm}
+                className="p-6 space-y-4 overflow-y-auto"
+              >
                 {/* Office Name */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
@@ -1400,32 +1477,67 @@ export default function ContactsClient({
                   <label className="block text-xs font-medium text-[#334155] dark:text-slate-300">
                     ตำแหน่ง / แผนก <span className="text-[#ef4444]">*</span>
                   </label>
-                  <div className="relative">
-                    <Briefcase
-                      size={15}
-                      strokeWidth={1.75}
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      value={formData.position_name}
-                      onChange={(e) => {
-                        setFormData({
-                          ...formData,
-                          position_name: e.target.value,
-                        });
-                        if (formErrors.position_name) {
-                          setFormErrors({ ...formErrors, position_name: "" });
-                        }
-                      }}
-                      placeholder="เช่น หัวหน้าไปรษณีย์, งานบริการลูกค้า, ฝ่ายปฏิบัติการ (รป.)"
-                      className={`w-full pl-10 pr-3.5 py-2.5 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 transition-all ${
-                        formErrors.position_name
-                          ? "border-[#ef4444] focus:ring-rose-500/20 focus:border-[#ef4444]"
-                          : "border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] focus:ring-sky-500/20 focus:border-[#0284c7]"
-                      }`}
-                    />
-                  </div>
+                  <CustomSelect
+                    value={positionSelect}
+                    onChange={(val) => handlePositionSelectChange(String(val))}
+                    options={POSITION_SELECT_OPTIONS}
+                    placeholder="เลือกตำแหน่ง / แผนก..."
+                    leadingIcon={<Briefcase size={15} strokeWidth={1.75} />}
+                    size="md"
+                    fullWidth
+                    searchable={false}
+                    error={
+                      Boolean(formErrors.position_name) &&
+                      positionSelect !== OTHER_POSITION_VALUE
+                    }
+                  />
+                  <AnimatePresence initial={false}>
+                    {positionSelect === OTHER_POSITION_VALUE && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{
+                          duration: 0.18,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        className="pt-1"
+                      >
+                        <div className="relative">
+                          <PenLine
+                            size={15}
+                            strokeWidth={1.75}
+                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#0284c7] dark:text-sky-400 pointer-events-none"
+                          />
+                          <input
+                            ref={customPositionInputRef}
+                            type="text"
+                            value={customPosition}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomPosition(val);
+                              setFormData((prev) => ({
+                                ...prev,
+                                position_name: val,
+                              }));
+                              if (formErrors.position_name) {
+                                setFormErrors((prev) => ({
+                                  ...prev,
+                                  position_name: "",
+                                }));
+                              }
+                            }}
+                            placeholder="ระบุตำแหน่ง / แผนก เช่น งานบริการลูกค้า, ฝ่ายปฏิบัติการ (รป.)"
+                            className={`w-full pl-10 pr-3.5 py-2.5 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 transition-all ${
+                              formErrors.position_name
+                                ? "border-[#ef4444] focus:ring-rose-500/20 focus:border-[#ef4444]"
+                                : "border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] focus:ring-sky-500/20 focus:border-[#0284c7]"
+                            }`}
+                          />
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                   {formErrors.position_name && (
                     <p className="inline-flex items-center gap-1 text-xs text-[#ef4444] font-medium">
                       <AlertCircle size={12} strokeWidth={2} />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,21 +10,22 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { flexRender, type SortingState } from "@tanstack/react-table";
+import type { doc_priority } from "@prisma/client";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge, {
   departmentColors,
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
-import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
+import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import { acknowledgeDocument, softDeleteDocument } from "@/actions/documents";
 import { searchDashboardDocuments } from "@/actions/dashboard";
 import {
+  LayoutGrid,
   FileText,
-  Plus,
+  PlusCircle,
   CheckCircle2,
   Clock3,
   History,
-  Truck,
   Store,
   ArrowRight,
   Search,
@@ -32,9 +33,8 @@ import {
   Users,
   Building2,
   Megaphone,
-  BookOpen,
+  Phone,
   ChevronRight,
-  ExternalLink,
   Eye,
   FileEdit,
   Trash2,
@@ -42,6 +42,12 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  SlidersHorizontal,
+  RotateCcw,
+  Pin,
+  Paperclip,
+  AlertCircle,
+  FolderOpen,
 } from "lucide-react";
 import CircularProgress from "@mui/material/CircularProgress";
 import { DashboardTableSkeletonRows } from "@/components/ui/Skeleton";
@@ -49,7 +55,7 @@ import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import DocumentCreateModal from "@/components/documents/DocumentCreateModal";
 import { motion } from "framer-motion";
-import { fadeUpVariants } from "@/lib/animations";
+import { fadeUpVariants, smoothTransition } from "@/lib/animations";
 import {
   sweetAlertSuccess,
   sweetAlertError,
@@ -57,13 +63,169 @@ import {
   sweetAlertToast,
 } from "@/lib/sweetalert";
 
-interface DashboardClientProps {
-  data: any;
-  user: any;
-  departments?: any[];
-  docTypes?: any[];
-  localPos?: any[];
+interface DepartmentItem {
+  id: number;
+  code: string;
+  name: string;
 }
+
+interface DocTypeItem {
+  id: number;
+  name: string;
+}
+
+interface LocalPoItem {
+  id: number;
+  po_code: string;
+  name: string;
+  province?: string | null;
+  postcode?: string | null;
+  contact_info?: string | null;
+}
+
+interface DocumentAckItem {
+  id?: number;
+  is_acknowledged: boolean | null;
+  local_po_id?: number | null;
+  local_pos?: LocalPoItem | null;
+  users?: { id: number; full_name: string } | null;
+}
+
+interface DashboardDocument {
+  id: number;
+  doc_no?: string | null;
+  title: string;
+  priority?: doc_priority | null;
+  doc_date?: Date | string | null;
+  is_pinned?: boolean | null;
+  department_id?: number | null;
+  departments?: DepartmentItem | null;
+  document_types?: DocTypeItem | null;
+  document_files?: { id: number }[];
+  document_links?: { id: number }[];
+  document_acknowledgements?: DocumentAckItem[];
+  users?: { id: number; full_name: string; username: string } | null;
+}
+
+interface AuditLogItem {
+  id: number;
+  action: string;
+  table_name: string;
+  created_at?: Date | string | null;
+  users?: { id: number; full_name: string; username: string } | null;
+}
+
+interface DashboardStats {
+  totalDocs?: number;
+  totalUsers?: number;
+  totalDepts?: number;
+  totalAcks?: number;
+  pendingAcks?: number;
+  deptDocsCount?: number;
+  deptDocsPendingAcks?: number;
+  deptDocsCompletedAcks?: number;
+  pendingAcksCount?: number;
+  completedAcksCount?: number;
+  totalAssignedDocs?: number;
+}
+
+interface DashboardData {
+  role: string;
+  stats: DashboardStats;
+  department?: DepartmentItem | null;
+  localPo?: LocalPoItem | null;
+  recentDocs?: DashboardDocument[];
+  deptDocs?: DashboardDocument[];
+  assignedDocs?: DashboardDocument[];
+  recentLogs?: AuditLogItem[];
+}
+
+interface SessionUser {
+  id?: string | number;
+  name?: string | null;
+  role?: string | null;
+  department_id?: number | null;
+  local_po_id?: number | null;
+}
+
+interface DashboardClientProps {
+  data: DashboardData;
+  user: SessionUser;
+  departments?: DepartmentItem[];
+  docTypes?: DocTypeItem[];
+  localPos?: LocalPoItem[];
+}
+
+interface DashboardColumnMeta {
+  headerClassName?: string;
+  cellClassName?: string;
+}
+
+const getAuditBadgeStyle = (action: string) => {
+  const upper = action.toUpperCase();
+  if (
+    upper.includes("DELETE") ||
+    upper.includes("REMOVE") ||
+    upper.includes("EMPTY") ||
+    upper.includes("DISABLE")
+  ) {
+    return {
+      dot: "bg-[#ef4444]",
+      badge:
+        "bg-[#fef2f2] text-[#dc2626] border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60",
+      label: upper.includes("SOFT") ? "ย้ายลงถังขยะ" : "ลบข้อมูล",
+    };
+  }
+  if (upper.includes("ACKNOWLEDGE")) {
+    return {
+      dot: "bg-[#0284c7]",
+      badge:
+        "bg-[#e0f2fe] text-[#0369a1] border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60",
+      label: "รับทราบคำสั่ง",
+    };
+  }
+  if (
+    upper.includes("CREATE") ||
+    upper.includes("RESTORE") ||
+    upper.includes("ENABLE")
+  ) {
+    return {
+      dot: "bg-[#10b981]",
+      badge:
+        "bg-[#ecfdf5] text-[#059669] border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60",
+      label: upper.includes("RESTORE") ? "กู้คืนข้อมูล" : "สร้างรายการ",
+    };
+  }
+  if (
+    upper.includes("UPDATE") ||
+    upper.includes("EDIT") ||
+    upper.includes("RESET") ||
+    upper.includes("TOGGLE")
+  ) {
+    return {
+      dot: "bg-[#f59e0b]",
+      badge:
+        "bg-[#fffbeb] text-[#d97706] border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60",
+      label: "แก้ไขข้อมูล",
+    };
+  }
+  return {
+    dot: "bg-[#3b82f6]",
+    badge:
+      "bg-[#eff6ff] text-[#2563eb] border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60",
+    label: action,
+  };
+};
+
+const formatThaiShortDate = (date?: Date | string | null) => {
+  if (!date) return "-";
+  return new Date(date).toLocaleDateString("th-TH", {
+    day: "numeric",
+    month: "short",
+    year: "2-digit",
+    timeZone: "Asia/Bangkok",
+  });
+};
 
 export default function DashboardClient({
   data,
@@ -77,31 +239,11 @@ export default function DashboardClient({
   const [filterTab, setFilterTab] = useState<"all" | "urgent" | "pending">(
     "all",
   );
-  const [selectedDoc, setSelectedDoc] = useState<any | null>(null);
-  const [editingDoc, setEditingDoc] = useState<any | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<DashboardDocument | null>(
+    null,
+  );
+  const [editingDoc, setEditingDoc] = useState<DashboardDocument | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-
-  const handleSoftDelete = async (doc: any) => {
-    const confirmed = await sweetAlertConfirm({
-      title: "ยืนยันการย้ายเอกสารไปถังขยะ?",
-      text: `ต้องการย้ายเอกสาร "${doc.title}" ไปไว้ในถังขยะใช่หรือไม่?`,
-      confirmButtonText: "ย้ายไปถังขยะ",
-      cancelButtonText: "ยกเลิก",
-      isDanger: true,
-      icon: "warning",
-    });
-    if (confirmed) {
-      try {
-        const res = await softDeleteDocument(doc.id);
-        if (res.success) {
-          sweetAlertToast("info", "ย้ายเอกสารไปไว้ในถังขยะแล้ว");
-          router.refresh();
-        }
-      } catch (err: any) {
-        sweetAlertToast("error", err.message || "ไม่สามารถย้ายเอกสารได้");
-      }
-    }
-  };
 
   // Search & Filter state for dashboard worklist
   const [searchQuery, setSearchQuery] = useState("");
@@ -110,17 +252,87 @@ export default function DashboardClient({
   const [endDate, setEndDate] = useState<string>("");
   const [sorting, setSorting] = useState<SortingState>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<any[] | null>(null);
+  const [searchResults, setSearchResults] = useState<
+    DashboardDocument[] | null
+  >(null);
   const [totalFound, setTotalFound] = useState<number | null>(null);
+
+  const hasRemoteSearchCriteria = Boolean(
+    searchQuery.trim() || selectedDept !== "ALL" || startDate || endDate,
+  );
+
+  const hasAnyActiveFilter = hasRemoteSearchCriteria || filterTab !== "all";
+
+  const handleResetFilters = useCallback(() => {
+    setSearchQuery("");
+    setSelectedDept("ALL");
+    setStartDate("");
+    setEndDate("");
+    setFilterTab("all");
+    setSearchResults(null);
+    setTotalFound(null);
+    setIsSearching(false);
+  }, []);
+
+  const handleSoftDelete = useCallback(
+    async (doc: DashboardDocument) => {
+      const confirmed = await sweetAlertConfirm({
+        title: "ยืนยันการย้ายเอกสารไปถังขยะ?",
+        text: `ต้องการย้ายเอกสาร "${doc.title}" ไปไว้ในถังขยะใช่หรือไม่?`,
+        confirmButtonText: "ย้ายไปถังขยะ",
+        cancelButtonText: "ยกเลิก",
+        isDanger: true,
+        icon: "warning",
+      });
+      if (confirmed) {
+        try {
+          const res = await softDeleteDocument(doc.id);
+          if (res.success) {
+            sweetAlertToast("info", "ย้ายเอกสารไปไว้ในถังขยะแล้ว");
+            router.refresh();
+          }
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error ? err.message : "ไม่สามารถย้ายเอกสารได้";
+          sweetAlertToast("error", message);
+        }
+      }
+    },
+    [router],
+  );
+
+  const handleQuickAcknowledge = useCallback(
+    async (docId: number) => {
+      try {
+        setAcknowledgingId(docId);
+        await acknowledgeDocument(docId);
+        await sweetAlertSuccess(
+          "รับทราบเอกสารแล้ว",
+          "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
+        );
+        router.refresh();
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "เกิดข้อผิดพลาดในการรับทราบ";
+        await sweetAlertError("เกิดข้อผิดพลาด", message);
+      } finally {
+        setAcknowledgingId(null);
+      }
+    },
+    [router],
+  );
 
   // Department Dropdown Options
   const departmentOptions: SelectOption[] = useMemo(
     () => [
       { value: "ALL", label: "ทุกส่วนงาน" },
-      ...departments.map((dept: any) => ({
+      ...departments.map((dept) => ({
         value: dept.code,
         label: dept.code,
-        dotColor: departmentColors[dept.code]?.border || "#94a3b8",
+        subLabel: dept.name,
+        dotColor: departmentColors[dept.code]?.color || "#94a3b8",
       })),
     ],
     [departments],
@@ -128,19 +340,13 @@ export default function DashboardClient({
 
   // Debounced search querying database across doc_no, title, content, dept, and dates
   useEffect(() => {
-    if (
-      !searchQuery.trim() &&
-      selectedDept === "ALL" &&
-      !startDate &&
-      !endDate
-    ) {
-      setSearchResults(null);
-      setTotalFound(null);
-      setIsSearching(false);
+    if (!hasRemoteSearchCriteria) {
       return;
     }
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      if (cancelled) return;
       setIsSearching(true);
       try {
         const res = await searchDashboardDocuments(
@@ -150,106 +356,149 @@ export default function DashboardClient({
           startDate || undefined,
           endDate || undefined,
         );
-        setSearchResults(res.documents);
-        setTotalFound(res.totalCount);
+        if (!cancelled) {
+          setSearchResults(res.documents as DashboardDocument[]);
+          setTotalFound(res.totalCount);
+        }
       } catch (err) {
         console.error("Dashboard search error:", err);
       } finally {
-        setIsSearching(false);
+        if (!cancelled) {
+          setIsSearching(false);
+        }
       }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery, filterTab, selectedDept, startDate, endDate]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    hasRemoteSearchCriteria,
+    searchQuery,
+    filterTab,
+    selectedDept,
+    startDate,
+    endDate,
+  ]);
 
-  const handleQuickAcknowledge = async (docId: number) => {
-    try {
-      setAcknowledgingId(docId);
-      await acknowledgeDocument(docId);
-      await sweetAlertSuccess(
-        "รับทราบเอกสารแล้ว",
-        "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-      );
-      router.refresh();
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "เกิดข้อผิดพลาดในการรับทราบ",
-      );
-    } finally {
-      setAcknowledgingId(null);
-    }
-  };
+  const effectiveSearchResults = hasRemoteSearchCriteria ? searchResults : null;
+  const effectiveTotalFound = hasRemoteSearchCriteria ? totalFound : null;
+  const effectiveIsSearching = hasRemoteSearchCriteria && isSearching;
 
   // Raw docs based on role
-  const rawDocs =
-    data.role === "admin"
-      ? data.recentDocs || []
-      : data.role === "department_user"
-        ? data.deptDocs || []
-        : data.assignedDocs || [];
+  const rawDocs: DashboardDocument[] = useMemo(() => {
+    if (data.role === "admin") return data.recentDocs || [];
+    if (data.role === "department_user") return data.deptDocs || [];
+    return data.assignedDocs || [];
+  }, [data.role, data.recentDocs, data.deptDocs, data.assignedDocs]);
 
-  // Filter docs for worklist
-  const urgentCount = rawDocs.filter(
-    (doc: any) =>
-      doc.priority === "urgent" ||
-      doc.priority === "very_urgent" ||
-      doc.priority === "most_urgent",
-  ).length;
+  const urgentCount = useMemo(
+    () =>
+      rawDocs.filter(
+        (doc) =>
+          doc.priority === "urgent" ||
+          doc.priority === "very_urgent" ||
+          doc.priority === "most_urgent",
+      ).length,
+    [rawDocs],
+  );
 
-  const pendingCount =
-    data.role === "local_po_user"
-      ? data.stats?.pendingAcksCount || 0
-      : rawDocs.filter((doc: any) =>
-          doc.document_acknowledgements?.some((a: any) => !a.is_acknowledged),
-        ).length;
+  const pendingCount = useMemo(
+    () =>
+      data.role === "local_po_user"
+        ? data.stats.pendingAcksCount || 0
+        : rawDocs.filter((doc) =>
+          doc.document_acknowledgements?.some((a) => !a.is_acknowledged),
+        ).length,
+    [data.role, data.stats.pendingAcksCount, rawDocs],
+  );
 
-  const sourceDocs = searchResults !== null ? searchResults : rawDocs;
-  const displayDocs = sourceDocs.filter((doc: any) => {
-    if (filterTab === "urgent") {
-      if (
-        doc.priority !== "urgent" &&
-        doc.priority !== "very_urgent" &&
-        doc.priority !== "most_urgent"
-      ) {
+  const displayDocs = useMemo(() => {
+    const sourceDocs =
+      effectiveSearchResults !== null ? effectiveSearchResults : rawDocs;
+
+    return sourceDocs.filter((doc) => {
+      if (filterTab === "urgent") {
+        if (
+          doc.priority !== "urgent" &&
+          doc.priority !== "very_urgent" &&
+          doc.priority !== "most_urgent"
+        ) {
+          return false;
+        }
+      }
+      if (filterTab === "pending") {
+        if (data.role === "local_po_user") {
+          const userAck = doc.document_acknowledgements?.[0];
+          if (!userAck || userAck.is_acknowledged) return false;
+        } else {
+          const pCount = doc.document_acknowledgements?.filter(
+            (a) => !a.is_acknowledged,
+          ).length;
+          if (!pCount || pCount <= 0) return false;
+        }
+      }
+      if (selectedDept !== "ALL" && doc.departments?.code !== selectedDept) {
         return false;
       }
-    }
-    if (filterTab === "pending") {
-      if (data.role === "local_po_user") {
-        const userAck = doc.document_acknowledgements?.[0];
-        if (!userAck || userAck.is_acknowledged) return false;
-      } else {
-        const pCount = doc.document_acknowledgements?.filter(
-          (a: any) => !a.is_acknowledged,
-        ).length;
-        if (!pCount || pCount <= 0) return false;
+      if (startDate) {
+        const docDate = doc.doc_date ? new Date(doc.doc_date) : null;
+        const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
+        if (!docDate || docDate < start) return false;
       }
-    }
-    if (selectedDept !== "ALL" && doc.departments?.code !== selectedDept) {
-      return false;
-    }
-    if (startDate) {
-      const docDate = doc.doc_date ? new Date(doc.doc_date) : null;
-      const start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-      if (!docDate || docDate < start) return false;
-    }
-    if (endDate) {
-      const docDate = doc.doc_date ? new Date(doc.doc_date) : null;
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      if (!docDate || docDate > end) return false;
-    }
-    return true;
-  });
+      if (endDate) {
+        const docDate = doc.doc_date ? new Date(doc.doc_date) : null;
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        if (!docDate || docDate > end) return false;
+      }
+      return true;
+    });
+  }, [
+    effectiveSearchResults,
+    rawDocs,
+    filterTab,
+    data.role,
+    selectedDept,
+    startDate,
+    endDate,
+  ]);
 
-  // TanStack Table: Recent Documents with Sorting (architecture.md compliant)
-  const dashboardColumns = useMemo<LegacyColumnDef<any>[]>(
+  // Role-specific acknowledgement percentages
+  const adminTotalAcks = data.stats.totalAcks ?? 0;
+  const adminPendingAcks = data.stats.pendingAcks ?? 0;
+  const adminAckPercentage =
+    adminTotalAcks + adminPendingAcks > 0
+      ? Math.round(
+        (adminTotalAcks / (adminTotalAcks + adminPendingAcks)) * 100,
+      )
+      : 100;
+
+  const deptCompletedAcks = data.stats.deptDocsCompletedAcks ?? 0;
+  const deptPendingAcks = data.stats.deptDocsPendingAcks ?? 0;
+  const deptAckPercentage =
+    deptCompletedAcks + deptPendingAcks > 0
+      ? Math.round(
+        (deptCompletedAcks / (deptCompletedAcks + deptPendingAcks)) * 100,
+      )
+      : 100;
+
+  const poCompletedAcks = data.stats.completedAcksCount ?? 0;
+  const poPendingAcks = data.stats.pendingAcksCount ?? 0;
+  const poTotalAssigned = data.stats.totalAssignedDocs ?? 0;
+  const poAckPercentage =
+    poTotalAssigned > 0
+      ? Math.round((poCompletedAcks / poTotalAssigned) * 100)
+      : 100;
+
+  // TanStack Table columns (design.md v2.0)
+  const dashboardColumns = useMemo<LegacyColumnDef<DashboardDocument>[]>(
     () => [
       {
         id: "priority",
-        header: "ความเร่งด่วน",
+        header: "ชั้นความเร็ว",
         accessorFn: (row) => {
           const order: Record<string, number> = {
             most_urgent: 4,
@@ -261,9 +510,9 @@ export default function DashboardClient({
         },
         cell: ({ row }) => <PriorityBadge priority={row.original.priority} />,
         meta: {
-          headerClassName: "py-3 px-4 w-28 whitespace-nowrap text-left",
-          cellClassName: "py-3.5 px-4 whitespace-nowrap",
-        },
+          headerClassName: "py-2.5 px-4 w-28 whitespace-nowrap text-left",
+          cellClassName: "py-3 px-4 whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "department",
@@ -276,9 +525,9 @@ export default function DashboardClient({
           />
         ),
         meta: {
-          headerClassName: "py-3 px-3.5 w-20 whitespace-nowrap text-left",
-          cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
-        },
+          headerClassName: "py-2.5 px-3 w-20 whitespace-nowrap text-left",
+          cellClassName: "py-3 px-3 whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "doc_type",
@@ -288,9 +537,9 @@ export default function DashboardClient({
           <DocumentTypeBadge name={row.original.document_types?.name} />
         ),
         meta: {
-          headerClassName: "py-3 px-3.5 w-28 whitespace-nowrap text-left",
-          cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
-        },
+          headerClassName: "py-2.5 px-3 w-28 whitespace-nowrap text-left",
+          cellClassName: "py-3 px-3 whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "title",
@@ -298,20 +547,39 @@ export default function DashboardClient({
         accessorFn: (row) => row.title,
         cell: ({ row }) => {
           const doc = row.original;
+          const fileCount = doc.document_files?.length || 0;
           return (
-            <div className="flex flex-col gap-0.5">
-              {doc.doc_no && (
-                <span className="font-mono text-[11px] text-slate-400 font-medium">
-                  {doc.doc_no}
+            <div className="flex flex-col gap-0.5 min-w-[200px]">
+              <div className="flex items-center gap-1.5">
+                {doc.is_pinned && (
+                  <Pin
+                    size={12}
+                    strokeWidth={2}
+                    className="text-[#0284c7] dark:text-sky-400 shrink-0 rotate-45"
+                  />
+                )}
+                <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 line-clamp-1 transition-colors">
+                  {doc.title}
                 </span>
-              )}
-              <span className="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-1 transition-colors">
-                {doc.title}
-              </span>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] text-[#94a3b8]">
+                {doc.doc_no && (
+                  <span className="font-mono font-medium">{doc.doc_no}</span>
+                )}
+                {fileCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 px-1.5 py-0.2 rounded-[4px]">
+                    <Paperclip size={10} strokeWidth={1.75} />
+                    <span className="font-mono text-[10px]">{fileCount}</span>
+                  </span>
+                )}
+              </div>
             </div>
           );
         },
-        meta: { headerClassName: "py-3 px-4", cellClassName: "py-3.5 px-4" },
+        meta: {
+          headerClassName: "py-2.5 px-4 text-left",
+          cellClassName: "py-3 px-4",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "doc_date",
@@ -319,20 +587,14 @@ export default function DashboardClient({
         accessorFn: (row) =>
           row.doc_date ? new Date(row.doc_date).getTime() : 0,
         cell: ({ row }) => (
-          <span className="text-slate-500 whitespace-nowrap text-[11px]">
-            {row.original.doc_date
-              ? new Date(row.original.doc_date).toLocaleDateString("th-TH", {
-                  day: "numeric",
-                  month: "short",
-                })
-              : "-"}
+          <span className="text-[#64748b] dark:text-slate-400 whitespace-nowrap text-xs font-mono">
+            {formatThaiShortDate(row.original.doc_date)}
           </span>
         ),
         meta: {
-          headerClassName: "py-3 px-4 w-28 whitespace-nowrap text-left",
-          cellClassName:
-            "py-3.5 px-4 text-slate-500 whitespace-nowrap text-[11px]",
-        },
+          headerClassName: "py-2.5 px-3.5 w-24 whitespace-nowrap text-left",
+          cellClassName: "py-3 px-3.5 whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "acknowledgement",
@@ -344,7 +606,7 @@ export default function DashboardClient({
               : null;
           if (userAck) return userAck.is_acknowledged ? 2 : 1;
           return (
-            row.document_acknowledgements?.filter((a: any) => a.is_acknowledged)
+            row.document_acknowledgements?.filter((a) => a.is_acknowledged)
               .length || 0
           );
         },
@@ -354,57 +616,75 @@ export default function DashboardClient({
             data.role === "local_po_user" && doc.document_acknowledgements
               ? doc.document_acknowledgements[0]
               : null;
-          const ackCount = doc.document_acknowledgements?.filter(
-            (a: any) => a.is_acknowledged,
-          ).length;
+          const ackCount =
+            doc.document_acknowledgements?.filter((a) => a.is_acknowledged)
+              .length || 0;
           const totalTarget = doc.document_acknowledgements?.length || 0;
+          const ratio =
+            totalTarget > 0 ? Math.round((ackCount / totalTarget) * 100) : 0;
+          const isComplete = totalTarget > 0 && ackCount === totalTarget;
 
           return (
-            <div className="text-center whitespace-nowrap">
+            <div className="flex items-center justify-center whitespace-nowrap">
               {data.role === "local_po_user" && userAck ? (
                 userAck.is_acknowledged ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                    <CheckCircle2
-                      className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
-                      strokeWidth={1.75}
-                    />
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
+                    <CheckCircle2 size={12} strokeWidth={2} />
                     <span>รับทราบแล้ว</span>
                   </span>
                 ) : (
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.96 }}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleQuickAcknowledge(doc.id);
                     }}
                     disabled={acknowledgingId === doc.id}
-                    className="px-3 py-1 rounded-full text-[11px] font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white shadow-[0_1px_2px_0_rgba(2,132,199,0.28)] transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {acknowledgingId === doc.id ? (
-                      <CircularProgress size={10} color="inherit" />
+                      <CircularProgress size={11} color="inherit" />
                     ) : (
-                      <span>กดรับทราบ</span>
+                      <>
+                        <CheckCircle2 size={12} strokeWidth={2} />
+                        <span>กดรับทราบ</span>
+                      </>
                     )}
-                  </button>
+                  </motion.button>
                 )
               ) : totalTarget > 0 ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800">
-                  {ackCount}/{totalTarget} ปณ.
-                </span>
+                <div className="inline-flex flex-col items-center gap-1 min-w-[72px]">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium border ${isComplete
+                        ? "bg-[#ecfdf5] text-[#059669] border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/70"
+                        : "bg-[#f8fafc] text-[#334155] border-[#e2e8f0] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+                      }`}
+                  >
+                    {ackCount}/{totalTarget} ปณ.
+                  </span>
+                  <div className="w-14 h-1 rounded-full bg-[#f1f5f9] dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${isComplete ? "bg-[#10b981]" : "bg-[#0284c7]"
+                        }`}
+                      style={{ width: `${ratio}%` }}
+                    />
+                  </div>
+                </div>
               ) : (
-                <span className="text-slate-300 text-[11px]">-</span>
+                <span className="text-[#94a3b8] text-xs">-</span>
               )}
             </div>
           );
         },
         meta: {
-          headerClassName: "py-3 px-4 w-28 whitespace-nowrap text-center",
-          cellClassName: "py-3.5 px-4 text-center whitespace-nowrap",
-        },
+          headerClassName: "py-2.5 px-3.5 w-28 whitespace-nowrap text-center",
+          cellClassName: "py-3 px-3.5 text-center whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
       },
       {
         id: "actions",
-        header: () => <div className="text-center">การจัดการ</div>,
+        header: () => <div className="text-center">จัดการ</div>,
         enableSorting: false,
         cell: ({ row }) => {
           const doc = row.original;
@@ -424,9 +704,9 @@ export default function DashboardClient({
                 onClick={() => setSelectedDoc(doc)}
                 title="เปิดดูรายละเอียดเอกสาร"
                 aria-label="เปิดดูรายละเอียด"
-                className="p-1.5 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#0284c7] hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
               >
-                <Eye className="w-4 h-4" strokeWidth={1.75} />
+                <Eye size={15} strokeWidth={1.75} />
               </motion.button>
 
               {canManage && (
@@ -436,9 +716,9 @@ export default function DashboardClient({
                   onClick={() => setEditingDoc(doc)}
                   title="แก้ไขบันทึกข้อความ"
                   aria-label="แก้ไขบันทึกข้อความ"
-                  className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-slate-100 hover:bg-[#f1f5f9] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  <FileEdit className="w-4 h-4" strokeWidth={1.75} />
+                  <FileEdit size={15} strokeWidth={1.75} />
                 </motion.button>
               )}
 
@@ -449,21 +729,27 @@ export default function DashboardClient({
                   onClick={() => handleSoftDelete(doc)}
                   title="ย้ายไปถังขยะ"
                   aria-label="ย้ายไปถังขยะ"
-                  className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#ef4444] hover:bg-[#fef2f2] dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                  <Trash2 size={15} strokeWidth={1.75} />
                 </motion.button>
               )}
             </div>
           );
         },
         meta: {
-          headerClassName: "py-3 px-4 w-32 whitespace-nowrap text-center",
+          headerClassName: "py-2.5 px-4 w-28 whitespace-nowrap text-center",
           cellClassName: "py-3 px-4 text-center whitespace-nowrap",
-        },
+        } satisfies DashboardColumnMeta,
       },
     ],
-    [data.role, user?.department_id, acknowledgingId],
+    [
+      data.role,
+      user?.department_id,
+      acknowledgingId,
+      handleQuickAcknowledge,
+      handleSoftDelete,
+    ],
   );
 
   const dashboardTable = useLegacyTable({
@@ -477,14 +763,10 @@ export default function DashboardClient({
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const ackPercentage =
-    data.stats.totalAcks + data.stats.pendingAcks > 0
-      ? Math.round(
-          (data.stats.totalAcks /
-            (data.stats.totalAcks + data.stats.pendingAcks)) *
-            100,
-        )
-      : 100;
+  const visibleRows = dashboardTable.getRowModel().rows;
+
+  const canCreateDoc =
+    data.role === "admin" || data.role === "department_user";
 
   return (
     <motion.div
@@ -493,275 +775,421 @@ export default function DashboardClient({
       animate="animate"
       className="space-y-6"
     >
-      {/* 1. Header Bar: Clean, Compact, Purposeful */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {data.role === "admin"
-              ? "ภาพรวมระบบสารบรรณ ปข.6"
-              : data.role === "department_user"
-                ? `งานสารบรรณ ส่วน${data.department?.name || "ส่วนงาน"} (${data.department?.code || ""})`
-                : `งานสารบรรณและคำสั่ง ${data.localPo?.name || ""}`}
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            ติดตามสถานะเอกสารคำสั่ง การสั่งการ
-            และการรับทราบของที่ทำการไปรษณีย์ในสังกัด
-          </p>
+      {/* 1. Executive Page Header (design.md v2.0) */}
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
+              {data.role === "admin" ? (
+                <LayoutGrid size={20} strokeWidth={1.75} />
+              ) : data.role === "department_user" ? (
+                <Building2 size={20} strokeWidth={1.75} />
+              ) : (
+                <Store size={20} strokeWidth={1.75} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
+                  {data.role === "admin"
+                    ? "ภาพรวมระบบสารบรรณ ปข.6"
+                    : data.role === "department_user"
+                      ? `งานสารบรรณ ส่วน${data.department?.name || "ส่วนงาน"}`
+                      : `งานสารบรรณ ${data.localPo?.name || "ที่ทำการไปรษณีย์"}`}
+                </h1>
+                {data.role === "admin" && (
+                  <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
+                    เขต 6
+                  </span>
+                )}
+                {data.role === "department_user" && data.department?.code && (
+                  <DepartmentBadge code={data.department.code} />
+                )}
+                {data.role === "local_po_user" && data.localPo?.po_code && (
+                  <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
+                    {data.localPo.po_code}
+                  </span>
+                )}
+              </div>
+              <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
+                ติดตามสถานะบันทึกข้อความ คำสั่งการ
+                และการรับทราบของที่ทำการไปรษณีย์ในสังกัด
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+            {canCreateDoc && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setIsCreateOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white rounded-[10px] text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer"
+              >
+                <PlusCircle size={17} strokeWidth={1.75} />
+                <span>สร้างบันทึกข้อความ</span>
+              </motion.button>
+            )}
+          </div>
         </div>
 
-        {(data.role === "admin" || data.role === "department_user") && (
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors self-start sm:self-auto shrink-0 cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={2} />
-            <span>สร้างบันทึกข้อความ</span>
-          </button>
+        {/* 2. Executive KPI Cards (design.md dashboard-widget) */}
+        {data.role === "admin" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {/* Card 1: Total Docs */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  สารบรรณทั้งหมด
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <FileText size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
+                  {data.stats.totalDocs ?? 0}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <span className="text-[11px] text-[#94a3b8] mt-2">
+                เอกสารที่เผยแพร่ในระบบ ปข.6
+              </span>
+            </motion.div>
+
+            {/* Card 2: Ack Progress */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  อัตราการรับทราบ
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 mt-3">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#059669] dark:text-emerald-400 tracking-tight">
+                    {adminAckPercentage}%
+                  </span>
+                  <span className="text-xs font-mono text-[#94a3b8]">
+                    ({adminTotalAcks}/{adminTotalAcks + adminPendingAcks})
+                  </span>
+                </div>
+              </div>
+              <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${adminAckPercentage}%` }}
+                  transition={smoothTransition}
+                  className="bg-[#10b981] h-full rounded-full"
+                />
+              </div>
+            </motion.div>
+
+            {/* Card 3: Pending Acks */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => {
+                if (adminPendingAcks > 0) setFilterTab("pending");
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${adminPendingAcks > 0 ? "cursor-pointer" : ""
+                }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  รอ ปณ. รับทราบ
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Clock3 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#d97706] dark:text-amber-400 tracking-tight">
+                  {adminPendingAcks}
+                </span>
+                <span className="text-xs text-[#94a3b8]">รายการ</span>
+              </div>
+              <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
+                {adminPendingAcks > 0
+                  ? "คลิกเพื่อกรองรายการรอดำเนินการ"
+                  : "รับทราบครบทุกรายการแล้ว"}
+              </span>
+            </motion.div>
+
+            {/* Card 4: Network */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  ส่วนงานและผู้ใช้งาน
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#eff6ff] dark:bg-blue-950/60 text-[#3b82f6] dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Users size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
+                  {data.stats.totalDepts ?? 0}
+                </span>
+                <span className="text-xs text-[#94a3b8]">
+                  ส่วนงาน ·{" "}
+                  <span className="font-mono font-medium text-[#334155] dark:text-slate-300">
+                    {data.stats.totalUsers ?? 0}
+                  </span>{" "}
+                  ผู้ใช้
+                </span>
+              </div>
+              <span className="text-[11px] text-[#94a3b8] mt-2">
+                โครงสร้างเครือข่ายที่ใช้งานอยู่
+              </span>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Metric Cards for Department User */}
+        {data.role === "department_user" && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  เอกสารที่ฝ่ายออก
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <FileText size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
+                  {data.stats.deptDocsCount ?? 0}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <span className="text-[11px] text-[#94a3b8] mt-2">
+                บันทึกข้อความและคำสั่งภายในส่วนงาน
+              </span>
+            </motion.div>
+
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  ที่ทำการรับทราบแล้ว
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#059669] dark:text-emerald-400 tracking-tight">
+                  {deptCompletedAcks}
+                </span>
+                <span className="text-xs font-mono text-[#94a3b8]">
+                  ครั้ง ({deptAckPercentage}%)
+                </span>
+              </div>
+              <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${deptAckPercentage}%` }}
+                  transition={smoothTransition}
+                  className="bg-[#10b981] h-full rounded-full"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => {
+                if (deptPendingAcks > 0) setFilterTab("pending");
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${deptPendingAcks > 0 ? "cursor-pointer" : ""
+                }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  รอที่ทำการรับทราบ
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Clock3 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#d97706] dark:text-amber-400 tracking-tight">
+                  {deptPendingAcks}
+                </span>
+                <span className="text-xs text-[#94a3b8]">รายการ</span>
+              </div>
+              <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
+                {deptPendingAcks > 0
+                  ? "คลิกเพื่อดูรายการที่รอรับทราบ"
+                  : "รับทราบครบทุกรายการแล้ว"}
+              </span>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Metric Cards for Local PO User */}
+        {data.role === "local_po_user" && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  คำสั่งที่ส่งถึงที่ทำการ
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <FileText size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
+                  {poTotalAssigned}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <span className="text-[11px] text-[#94a3b8] mt-2">
+                จากสำนักงานไปรษณีย์เขต 6
+              </span>
+            </motion.div>
+
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  รับทราบแล้ว
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#059669] dark:text-emerald-400 tracking-tight">
+                  {poCompletedAcks}
+                </span>
+                <span className="text-xs font-mono text-[#94a3b8]">
+                  ฉบับ ({poAckPercentage}%)
+                </span>
+              </div>
+              <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${poAckPercentage}%` }}
+                  transition={smoothTransition}
+                  className="bg-[#10b981] h-full rounded-full"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => {
+                if (poPendingAcks > 0) setFilterTab("pending");
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${poPendingAcks > 0 ? "cursor-pointer" : ""
+                }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  ค้างการรับทราบ
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Clock3 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#d97706] dark:text-amber-400 tracking-tight">
+                  {poPendingAcks}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
+                {poPendingAcks > 0
+                  ? "คลิกเพื่อกรองคำสั่งที่ค้างรับทราบ"
+                  : "ดำเนินการรับทราบครบทั้งหมดแล้ว"}
+              </span>
+            </motion.div>
+          </div>
         )}
       </div>
 
-      {/* 2. Metric Cards with generous whitespace & multi-layer elevation */}
-      {data.role === "admin" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {/* Card 1: Total Docs */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-              <span className="font-medium">สารบรรณทั้งหมด</span>
-              <FileText
-                size={16}
-                strokeWidth={1.75}
-                className="text-slate-400"
-              />
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white font-sans tracking-tight">
-                {data.stats.totalDocs}
-              </span>
-              <span className="text-xs text-slate-400 ml-1.5 font-normal">
-                ฉบับ
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-1.5">
-              ในระบบ ปข.6
-            </span>
-          </div>
-
-          {/* Card 2: Ack Progress */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-              <span className="font-medium">อัตราการรับทราบ</span>
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                {ackPercentage}%
-              </span>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400 font-sans tracking-tight">
-                {data.stats.totalAcks}
-              </span>
-              <span className="text-xs text-slate-400 ml-1.5 font-normal">
-                / {data.stats.totalAcks + data.stats.pendingAcks} ครั้ง
-              </span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-              <div
-                className="bg-emerald-500 h-full rounded-full transition-all"
-                style={{ width: `${ackPercentage}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Card 3: Pending */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-              <span className="font-medium">รอ ปณ. รับทราบ</span>
-              <Clock3 size={16} strokeWidth={1.75} className="text-amber-500" />
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400 font-sans tracking-tight">
-                {data.stats.pendingAcks}
-              </span>
-              <span className="text-xs text-slate-400 ml-1.5 font-normal">
-                รายการ
-              </span>
-            </div>
-            <span className="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-1.5">
-              ที่ทำการยังไม่ได้เปิดอ่าน
-            </span>
-          </div>
-
-          {/* Card 4: Network */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-              <span className="font-medium">ส่วนงานและผู้ใช้</span>
-              <Users size={16} strokeWidth={1.75} className="text-slate-400" />
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white font-sans tracking-tight">
-                {data.stats.totalDepts}
-              </span>
-              <span className="text-xs text-slate-400 ml-1.5 font-normal">
-                ฝ่าย / {data.stats.totalUsers} ผู้ใช้งาน
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-1.5">
-              โครงสร้างเครือข่ายสังกัด
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Metric Cards for Department User */}
-      {data.role === "department_user" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-slate-500">
-              เอกสารที่ฝ่ายออก
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-slate-900 dark:text-white font-sans">
-                {data.stats.deptDocsCount}
-              </span>
-              <span className="text-xs text-slate-400 ml-1">ฉบับ</span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-1.5">
-              เอกสารภายในฝ่าย
-            </span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-emerald-600">
-              ที่ทำการรับทราบแล้ว
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-emerald-600 font-sans">
-                {data.stats.deptDocsCompletedAcks}
-              </span>
-              <span className="text-xs text-slate-400 ml-1">ครั้ง</span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-1.5">
-              จาก ปณ. ทั้งหมด
-            </span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-amber-600">
-              รอที่ทำการรับทราบ
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-amber-600 font-sans">
-                {data.stats.deptDocsPendingAcks}
-              </span>
-              <span className="text-xs text-slate-400 ml-1">รายการ</span>
-            </div>
-            <span className="text-[11px] text-amber-600/80 mt-1.5">
-              รอดำเนินการ
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Metric Cards for Local PO User */}
-      {data.role === "local_po_user" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-slate-500">
-              คำสั่งที่ส่งถึงที่ทำการ
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-slate-900 dark:text-white font-sans">
-                {data.stats.totalAssignedDocs}
-              </span>
-              <span className="text-xs text-slate-400 ml-1">ฉบับ</span>
-            </div>
-            <span className="text-[11px] text-slate-400 mt-1.5">
-              จากส่วนกลาง ปข.6
-            </span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-emerald-600">
-              รับทราบแล้ว
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-emerald-600 font-sans">
-                {data.stats.completedAcksCount}
-              </span>
-              <span className="text-xs text-slate-400 ml-1">ฉบับ</span>
-            </div>
-            <span className="text-[11px] text-emerald-600/80 mt-1.5">
-              ดำเนินการเรียบร้อย
-            </span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-              ค้างการรับทราบ
-            </span>
-            <div className="mt-3">
-              <span className="text-3xl font-bold text-amber-700 dark:text-amber-400 font-sans">
-                {data.stats.pendingAcksCount}
-              </span>
-              <span className="text-xs text-amber-600/70 ml-1">ฉบับ</span>
-            </div>
-            <span className="text-[11px] text-amber-700/70 mt-1.5">
-              รอให้ที่ทำการกดรับทราบ
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Cohesive Two-Column Layout (Stacked on <=1279px laptops so table has full width; 8:4 on xl / 9:3 on 2xl) */}
+      {/* 3. Main Two-Column Executive Layout (8:4 on xl / 9:3 on 2xl) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
-        {/* Left Column: Worklist Table */}
-        <div className="xl:col-span-8 2xl:col-span-9 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
-          {/* Worklist Header, Search Bar & Filter Controls (Notion/Linear enterprise styling) */}
-          <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3">
-            {/* Top Bar: Title & Count + Segmented Status Tabs */}
+        {/* Left Column: Elevated Document Worklist Table (design.md data-table-container) */}
+        <div className="xl:col-span-8 2xl:col-span-9 min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden">
+          {/* Integrated Header & Omni-Filter Toolbar */}
+          <div className="p-4 sm:p-5 border-b border-[#e2e8f0] dark:border-slate-800 space-y-4">
+            {/* Top Row: Heading + Segmented Status Tabs */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                  บันทึกข้อความและคำสั่งล่าสุด
-                </span>
-                <span className="text-[11px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-mono shrink-0">
-                  {searchResults !== null
-                    ? `พบ ${totalFound ?? displayDocs.length}`
-                    : displayDocs.length}
-                </span>
+              <div className="min-w-0">
+                <h2 className="text-[17px] sm:text-lg font-semibold text-[#0f172a] dark:text-white flex items-center gap-2 leading-[1.4]">
+                  <span className="truncate">บันทึกข้อความและคำสั่งล่าสุด</span>
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-300 font-medium font-mono shrink-0">
+                    {effectiveSearchResults !== null
+                      ? `พบ ${effectiveTotalFound ?? displayDocs.length}`
+                      : `${displayDocs.length} รายการ`}
+                  </span>
+                </h2>
+                <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
+                  คลิกที่แถวรายการเพื่อเปิดดูรายละเอียดและเอกสารแนบ
+                </p>
               </div>
 
-              {/* Quick Status Tabs */}
-              <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs shrink-0 self-start md:self-auto max-w-full">
+              {/* Segmented Status Tabs */}
+              <div className="flex flex-wrap items-center gap-1 bg-[#f1f5f9] dark:bg-slate-800 p-1 rounded-[10px] text-xs shrink-0 self-start md:self-auto max-w-full">
                 <button
                   type="button"
                   onClick={() => setFilterTab("all")}
-                  className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
-                    filterTab === "all"
-                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
+                  className={`px-3 py-1.5 rounded-[8px] transition-all flex items-center gap-1.5 cursor-pointer ${filterTab === "all"
+                      ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-[0_1px_2px_0_rgba(15,23,42,0.06)]"
+                      : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                    }`}
                 >
                   <span>ทั้งหมด</span>
-                  <span className="text-[10px] opacity-75 font-mono">
-                    (
-                    {searchResults !== null
+                  <span className="text-[11px] opacity-70 font-mono">
+                    {effectiveSearchResults !== null
                       ? displayDocs.length
                       : rawDocs.length}
-                    )
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setFilterTab("urgent")}
-                  className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
-                    filterTab === "urgent"
-                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
+                  className={`px-3 py-1.5 rounded-[8px] transition-all flex items-center gap-1.5 cursor-pointer ${filterTab === "urgent"
+                      ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-[0_1px_2px_0_rgba(15,23,42,0.06)]"
+                      : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                    }`}
                 >
                   <span>ด่วน / ด่วนที่สุด</span>
                   {urgentCount > 0 && (
-                    <span className="text-[10px] px-1 rounded-full bg-red-100 text-red-700 dark:bg-red-900/60 dark:text-red-300 font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#fef2f2] text-[#dc2626] dark:bg-rose-950/60 dark:text-rose-300 font-mono font-semibold leading-none">
                       {urgentCount}
                     </span>
                   )}
@@ -769,15 +1197,14 @@ export default function DashboardClient({
                 <button
                   type="button"
                   onClick={() => setFilterTab("pending")}
-                  className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
-                    filterTab === "pending"
-                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
+                  className={`px-3 py-1.5 rounded-[8px] transition-all flex items-center gap-1.5 cursor-pointer ${filterTab === "pending"
+                      ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-[0_1px_2px_0_rgba(15,23,42,0.06)]"
+                      : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                    }`}
                 >
                   <span>รอดำเนินการ</span>
                   {pendingCount > 0 && (
-                    <span className="text-[10px] px-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300 font-mono">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#fffbeb] text-[#d97706] dark:bg-amber-950/60 dark:text-amber-300 font-mono font-semibold leading-none">
                       {pendingCount}
                     </span>
                   )}
@@ -785,29 +1212,31 @@ export default function DashboardClient({
               </div>
             </div>
 
-            {/* Filter Toolbar: Search + Department + Date Range + Clear */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+            {/* Filter Toolbar: Search + Department Floating Dropdown + Date Range + Reset */}
+            <div className="flex flex-wrap items-center gap-2.5">
               {/* Keyword Search Input */}
-              <div className="relative flex-1 min-w-[200px] sm:min-w-[240px]">
-                <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                  <Search size={14} strokeWidth={1.75} />
-                </span>
+              <div className="relative flex-1 min-w-[210px]">
+                <Search
+                  size={15}
+                  strokeWidth={1.75}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
+                />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาเลขที่, ชื่อเรื่อง, รายละเอียด..."
-                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
+                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, หรือรายละเอียด..."
+                  className="w-full pl-9 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
-                {isSearching ? (
-                  <span className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-                    <CircularProgress size={13} sx={{ color: "#0284c7" }} />
+                {effectiveIsSearching ? (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                    <CircularProgress size={14} sx={{ color: "#0284c7" }} />
                   </span>
                 ) : searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#334155] hover:bg-slate-200/60 dark:hover:text-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     title="ล้างคำค้นหา"
                   >
                     <X size={14} strokeWidth={1.75} />
@@ -815,21 +1244,23 @@ export default function DashboardClient({
                 ) : null}
               </div>
 
-              {/* Department Filter Dropdown */}
+              {/* Department Floating Dropdown */}
               <CustomSelect
                 value={selectedDept}
                 onChange={(val) => setSelectedDept(String(val))}
                 options={departmentOptions}
-                size="sm"
-                className="w-36 sm:w-44 shrink-0"
+                size="md"
+                leadingIcon={<SlidersHorizontal size={14} strokeWidth={1.75} />}
+                searchable={false}
+                className="w-40 sm:w-44 shrink-0"
               />
 
               {/* Date Range Filter */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 rounded-lg px-2.5 py-1 text-xs text-slate-700 dark:text-slate-200 max-w-full">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-[#f8fafc] dark:bg-slate-800/80 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-[#0284c7] focus-within:ring-2 focus-within:ring-sky-500/20 rounded-[10px] px-3 py-2 text-xs text-[#334155] dark:text-slate-200 transition-all max-w-full">
                 <Calendar
-                  size={13}
+                  size={14}
                   strokeWidth={1.75}
-                  className="text-slate-400 shrink-0"
+                  className="text-[#94a3b8] shrink-0"
                 />
                 <input
                   type="date"
@@ -837,16 +1268,16 @@ export default function DashboardClient({
                   onChange={(e) => setStartDate(e.target.value)}
                   title="ตั้งแต่วันที่"
                   aria-label="ตั้งแต่วันที่"
-                  className="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+                  className="bg-transparent text-[#334155] dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
                 />
-                <span className="text-slate-400 text-[11px]">-</span>
+                <span className="text-[#94a3b8] text-[11px]">–</span>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   title="ถึงวันที่"
                   aria-label="ถึงวันที่"
-                  className="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
+                  className="bg-transparent text-[#334155] dark:text-slate-200 focus:outline-none text-xs cursor-pointer"
                 />
                 {(startDate || endDate) && (
                   <button
@@ -855,7 +1286,7 @@ export default function DashboardClient({
                       setStartDate("");
                       setEndDate("");
                     }}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-0.5 cursor-pointer"
+                    className="text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 ml-0.5 cursor-pointer"
                     title="ล้างตัวกรองวันที่"
                   >
                     <X size={13} strokeWidth={1.75} />
@@ -863,39 +1294,34 @@ export default function DashboardClient({
                 )}
               </div>
 
-              {/* Reset Filters */}
-              {(searchQuery.trim() ||
-                selectedDept !== "ALL" ||
-                startDate ||
-                endDate ||
-                filterTab !== "all") && (
-                <button
+              {/* Reset Filters (icon-paired per design.md) */}
+              {hasAnyActiveFilter && (
+                <motion.button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedDept("ALL");
-                    setStartDate("");
-                    setEndDate("");
-                    setFilterTab("all");
-                  }}
-                  className="px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer shrink-0"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-white bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-[10px] transition-colors cursor-pointer shrink-0"
                   title="ล้างตัวกรองทั้งหมด"
                 >
-                  ล้างตัวกรอง
-                </button>
+                  <RotateCcw size={13} strokeWidth={1.75} />
+                  <span>ล้างตัวกรอง</span>
+                </motion.button>
               )}
             </div>
           </div>
 
-          {/* Table Content */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/70 dark:bg-slate-800/40 text-slate-500 uppercase tracking-wider text-[11px] font-semibold border-b border-slate-100 dark:border-slate-800">
+          {/* Desktop Table Content (md+) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
                 {dashboardTable.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id}>
+                  <tr
+                    key={headerGroup.id}
+                    className="bg-[#f8fafc] dark:bg-slate-800/60 border-b border-[#e2e8f0] dark:border-slate-800 text-[12px] font-medium text-[#64748b] dark:text-slate-400 select-none"
+                  >
                     {headerGroup.headers.map((header) => {
                       const meta = header.column.columnDef.meta as
-                        | { headerClassName?: string }
+                        | DashboardColumnMeta
                         | undefined;
                       const canSort = header.column.getCanSort();
                       const isSorted = header.column.getIsSorted();
@@ -904,11 +1330,11 @@ export default function DashboardClient({
                       return (
                         <th
                           key={header.id}
-                          className={`${meta?.headerClassName || "py-3 px-4"} ${
-                            canSort
-                              ? "cursor-pointer select-none group hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors"
+                          scope="col"
+                          className={`${meta?.headerClassName || "py-2.5 px-4"} ${canSort
+                              ? "cursor-pointer hover:text-[#0f172a] dark:hover:text-white transition-colors"
                               : ""
-                          }`}
+                            }`}
                           onClick={
                             canSort
                               ? header.column.getToggleSortingHandler()
@@ -916,30 +1342,28 @@ export default function DashboardClient({
                           }
                         >
                           <div
-                            className={`inline-flex items-center gap-1.5 ${isCenter ? "justify-center w-full" : ""}`}
+                            className={`inline-flex items-center gap-1.5 ${isCenter ? "justify-center w-full" : ""
+                              } ${isSorted
+                                ? "text-[#0284c7] dark:text-sky-400 font-semibold"
+                                : ""
+                              }`}
                           >
                             {header.isPlaceholder
                               ? null
                               : flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext(),
-                                )}
+                                header.column.columnDef.header,
+                                header.getContext(),
+                              )}
                             {canSort && (
-                              <span className="inline-flex items-center transition-opacity normal-case">
+                              <span className="inline-flex items-center">
                                 {isSorted === "asc" ? (
-                                  <ArrowUp
-                                    size={13}
-                                    className="text-sky-600 dark:text-sky-400 stroke-[2.2]"
-                                  />
+                                  <ArrowUp size={13} strokeWidth={2} />
                                 ) : isSorted === "desc" ? (
-                                  <ArrowDown
-                                    size={13}
-                                    className="text-sky-600 dark:text-sky-400 stroke-[2.2]"
-                                  />
+                                  <ArrowDown size={13} strokeWidth={2} />
                                 ) : (
                                   <ArrowUpDown
                                     size={12}
-                                    className="text-slate-400 opacity-0 group-hover:opacity-70 transition-opacity"
+                                    className="opacity-45"
                                   />
                                 )}
                               </span>
@@ -951,68 +1375,68 @@ export default function DashboardClient({
                   </tr>
                 ))}
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {isSearching ? (
+              <tbody className="divide-y divide-[#f1f5f9] dark:divide-slate-800/70 text-[13.5px]">
+                {effectiveIsSearching ? (
                   <DashboardTableSkeletonRows rows={5} />
-                ) : dashboardTable.getRowModel().rows.length === 0 ? (
+                ) : visibleRows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={dashboardColumns.length}
-                      className="py-12 text-center text-slate-400"
+                      className="py-16 px-4 text-center"
                     >
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <Search
-                          className="w-8 h-8 text-slate-300 dark:text-slate-600"
-                          strokeWidth={1.5}
-                        />
-                        <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                          {searchQuery.trim()
-                            ? `ไม่พบบันทึกข้อความที่ตรงกับ "${searchQuery.trim()}"`
-                            : "ไม่พบรายการบันทึกข้อความในหมวดหมู่นี้"}
-                        </p>
-                        {(searchQuery.trim() ||
-                          selectedDept !== "ALL" ||
-                          startDate ||
-                          endDate ||
-                          filterTab !== "all") && (
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs text-slate-400">
-                              (ค้นหาครอบคลุมเลขที่บันทึก, ชื่อเรื่อง,
-                              และรายละเอียด)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSearchQuery("");
-                                setSelectedDept("ALL");
-                                setStartDate("");
-                                setEndDate("");
-                                setFilterTab("all");
-                              }}
-                              className="text-xs text-sky-600 dark:text-sky-400 hover:underline font-semibold cursor-pointer"
-                            >
-                              ล้างเงื่อนไขการค้นหาทั้งหมด
-                            </button>
-                          </div>
-                        )}
+                      <div className="max-w-sm mx-auto space-y-3">
+                        <div className="w-14 h-14 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] ring-8 ring-slate-100/70 dark:ring-slate-800/40 flex items-center justify-center mx-auto">
+                          <FileText size={22} strokeWidth={1.75} />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-[15px] font-semibold text-[#0f172a] dark:text-slate-200">
+                            {searchQuery.trim()
+                              ? `ไม่พบเอกสารที่ตรงกับ "${searchQuery.trim()}"`
+                              : "ไม่พบรายการบันทึกข้อความในหมวดหมู่นี้"}
+                          </p>
+                          <p className="text-[13px] text-[#64748b] dark:text-slate-400">
+                            {hasAnyActiveFilter
+                              ? "ลองปรับเปลี่ยนคำค้นหา หรือล้างเงื่อนไขตัวกรองทั้งหมด"
+                              : "ยังไม่มีรายการบันทึกข้อความในขณะนี้"}
+                          </p>
+                        </div>
+                        {hasAnyActiveFilter ? (
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#f1f5f9] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0284c7] dark:text-sky-400 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <RotateCcw size={13} strokeWidth={2} />
+                            <span>ล้างตัวกรองทั้งหมด</span>
+                          </button>
+                        ) : canCreateDoc ? (
+                          <button
+                            type="button"
+                            onClick={() => setIsCreateOpen(true)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                          >
+                            <PlusCircle size={14} strokeWidth={2} />
+                            <span>สร้างบันทึกข้อความแรก</span>
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
                 ) : (
-                  dashboardTable.getRowModel().rows.map((row) => (
+                  visibleRows.map((row) => (
                     <tr
                       key={row.id}
                       onClick={() => setSelectedDoc(row.original)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group"
+                      className="hover:bg-[#f8fafc] dark:hover:bg-slate-800/40 transition-colors duration-150 cursor-pointer group"
                     >
                       {row.getVisibleCells().map((cell) => {
                         const meta = cell.column.columnDef.meta as
-                          | { cellClassName?: string }
+                          | DashboardColumnMeta
                           | undefined;
                         return (
                           <td
                             key={cell.id}
-                            className={meta?.cellClassName || "py-3.5 px-4"}
+                            className={meta?.cellClassName || "py-3 px-4"}
                           >
                             {flexRender(
                               cell.column.columnDef.cell,
@@ -1028,250 +1452,658 @@ export default function DashboardClient({
             </table>
           </div>
 
-          <div className="p-3 border-t border-slate-100 dark:border-slate-800 text-center bg-slate-50/30 dark:bg-slate-800/10">
+          {/* Mobile Responsive Card List (< md) */}
+          <div className="md:hidden divide-y divide-[#f1f5f9] dark:divide-slate-800/70">
+            {effectiveIsSearching ? (
+              <div className="p-6 flex items-center justify-center gap-2 text-xs text-[#64748b]">
+                <CircularProgress size={16} sx={{ color: "#0284c7" }} />
+                <span>กำลังค้นหาเอกสาร...</span>
+              </div>
+            ) : visibleRows.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center mx-auto">
+                  <FileText size={20} strokeWidth={1.75} />
+                </div>
+                <p className="text-sm font-semibold text-[#0f172a] dark:text-slate-200">
+                  ไม่พบรายการบันทึกข้อความ
+                </p>
+                {hasAnyActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] bg-[#f1f5f9] text-[#0284c7] text-xs font-semibold cursor-pointer"
+                  >
+                    <RotateCcw size={13} strokeWidth={1.75} />
+                    <span>ล้างตัวกรอง</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              visibleRows.map((row) => {
+                const doc = row.original;
+                const canManage =
+                  data.role === "admin" ||
+                  (data.role === "department_user" &&
+                    doc.department_id === user?.department_id);
+                const userAck =
+                  data.role === "local_po_user" && doc.document_acknowledgements
+                    ? doc.document_acknowledgements[0]
+                    : null;
+                const ackCount =
+                  doc.document_acknowledgements?.filter(
+                    (a) => a.is_acknowledged,
+                  ).length || 0;
+                const totalTarget = doc.document_acknowledgements?.length || 0;
+
+                return (
+                  <div
+                    key={row.id}
+                    onClick={() => setSelectedDoc(doc)}
+                    className="p-4 space-y-2.5 hover:bg-[#f8fafc] dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <PriorityBadge priority={doc.priority} />
+                        <DepartmentBadge
+                          code={doc.departments?.code}
+                          name={doc.departments?.name}
+                        />
+                        <DocumentTypeBadge name={doc.document_types?.name} />
+                      </div>
+                      <span className="text-[11px] font-mono text-[#94a3b8]">
+                        {formatThaiShortDate(doc.doc_date)}
+                      </span>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      {doc.doc_no && (
+                        <p className="font-mono text-[11px] text-[#94a3b8]">
+                          {doc.doc_no}
+                        </p>
+                      )}
+                      <p className="text-sm font-semibold text-[#0f172a] dark:text-white leading-snug flex items-start gap-1.5">
+                        {doc.is_pinned && (
+                          <Pin
+                            size={12}
+                            strokeWidth={2}
+                            className="text-[#0284c7] shrink-0 mt-1 rotate-45"
+                          />
+                        )}
+                        <span className="line-clamp-2">{doc.title}</span>
+                      </p>
+                    </div>
+
+                    <div
+                      className="flex items-center justify-between gap-2 pt-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div>
+                        {data.role === "local_po_user" && userAck ? (
+                          userAck.is_acknowledged ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] border border-emerald-200/80">
+                              <CheckCircle2 size={12} strokeWidth={2} />
+                              <span>รับทราบแล้ว</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickAcknowledge(doc.id)}
+                              disabled={acknowledgingId === doc.id}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] text-white cursor-pointer"
+                            >
+                              {acknowledgingId === doc.id ? (
+                                <CircularProgress size={11} color="inherit" />
+                              ) : (
+                                <>
+                                  <CheckCircle2 size={12} strokeWidth={2} />
+                                  <span>กดรับทราบ</span>
+                                </>
+                              )}
+                            </button>
+                          )
+                        ) : totalTarget > 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#f1f5f9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                            รับทราบ {ackCount}/{totalTarget} ปณ.
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoc(doc)}
+                          title="เปิดดูรายละเอียด"
+                          className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#0284c7] hover:bg-sky-50"
+                        >
+                          <Eye size={15} strokeWidth={1.75} />
+                        </button>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setEditingDoc(doc)}
+                              title="แก้ไข"
+                              className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#0f172a] hover:bg-[#f1f5f9]"
+                            >
+                              <FileEdit size={15} strokeWidth={1.75} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSoftDelete(doc)}
+                              title="ย้ายไปถังขยะ"
+                              className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#94a3b8] hover:text-[#ef4444] hover:bg-[#fef2f2]"
+                            >
+                              <Trash2 size={15} strokeWidth={1.75} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Table Footer */}
+          <div className="px-4 sm:px-5 py-3.5 border-t border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc]/80 dark:bg-slate-800/30 flex items-center justify-between gap-3">
+            <span className="text-xs text-[#64748b] dark:text-slate-400">
+              แสดง{" "}
+              <span className="font-mono font-semibold text-[#0f172a] dark:text-slate-200">
+                {visibleRows.length}
+              </span>{" "}
+              รายการล่าสุด
+            </span>
             <Link
               href={
                 searchQuery.trim()
                   ? `/documents?q=${encodeURIComponent(searchQuery.trim())}`
                   : "/documents"
               }
-              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
+              className="group inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284c7] hover:text-[#0369a1] dark:text-sky-400 transition-colors"
             >
               <span>
                 {searchQuery.trim()
-                  ? `ดูผลการค้นหาทั้งหมดในระบบ (${totalFound ?? displayDocs.length} ฉบับ)`
-                  : "ดูบันทึกข้อความทั้งหมดในระบบ"}
+                  ? `ดูผลการค้นหาทั้งหมด (${effectiveTotalFound ?? displayDocs.length} ฉบับ)`
+                  : "ดูบันทึกข้อความทั้งหมด"}
               </span>
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <ArrowRight
+                size={14}
+                strokeWidth={1.75}
+                className="group-hover:translate-x-0.5 transition-transform"
+              />
             </Link>
           </div>
         </div>
 
-        {/* Right Column: Unified Operations & Activity Panel (2-col on md-lg, 1-col sidebar on xl+) */}
-        <div className="xl:col-span-4 2xl:col-span-3 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 divide-y md:divide-y-0 md:divide-x xl:divide-x-0 xl:divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-          {/* Section 1: Quick Management Shortcuts (For Admin) */}
+        {/* Right Column: Elevated Operations & Activity Widgets */}
+        <div className="xl:col-span-4 2xl:col-span-3 min-w-0 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5">
+          {/* Widget 1: Role-Based Quick Actions */}
           {data.role === "admin" && (
-            <div className="p-4 sm:p-5 space-y-2.5">
-              <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
-                การจัดการระบบด่วน
-              </span>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
+                  การจัดการระบบด่วน
+                </h3>
+                <span className="text-[11px] text-[#94a3b8]">Admin</span>
+              </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Link
                   href="/admin/users"
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#eff6ff] dark:bg-blue-950/60 text-[#3b82f6] dark:text-blue-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                       <Users size={16} strokeWidth={1.75} />
                     </div>
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors leading-tight truncate">
                         จัดการผู้ใช้งาน
                       </p>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
+                      <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
                         กำหนดสิทธิ์ / รีเซ็ตรหัสผ่าน
                       </span>
                     </div>
                   </div>
                   <ChevronRight
-                    size={16}
+                    size={15}
                     strokeWidth={1.75}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
+                    className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
                   />
                 </Link>
 
                 <Link
                   href="/admin/departments"
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                       <Building2 size={16} strokeWidth={1.75} />
                     </div>
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                        โครงสร้างส่วนงาน
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors leading-tight truncate">
+                        โครงสร้างส่วนงานและ ปณ.
                       </p>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                        7 ฝ่ายงานหลักและเครือข่าย
+                      <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                        ส่วนงานหลักและที่ทำการในสังกัด
                       </span>
                     </div>
                   </div>
                   <ChevronRight
-                    size={16}
+                    size={15}
                     strokeWidth={1.75}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
+                    className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
                   />
                 </Link>
 
                 <Link
                   href="/news"
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
+                  className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                       <Megaphone size={16} strokeWidth={1.75} />
                     </div>
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors leading-tight truncate">
                         ประชาสัมพันธ์ข่าว
                       </p>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
+                      <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
                         สื่อสารภายในสังกัด ปข.6
                       </span>
                     </div>
                   </div>
                   <ChevronRight
-                    size={16}
+                    size={15}
                     strokeWidth={1.75}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
+                    className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </Link>
+
+                <Link
+                  href="/contacts"
+                  className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                      <Phone size={16} strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors leading-tight truncate">
+                        สมุดหมายเลขโทรศัพท์
+                      </p>
+                      <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                        เบอร์สายตรงและติดต่อภายใน ปข.6
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={15}
+                    strokeWidth={1.75}
+                    className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
                   />
                 </Link>
               </div>
             </div>
           )}
 
-          {/* Section 1 for Department User */}
           {data.role === "department_user" && (
-            <div className="p-4 sm:p-5 space-y-2.5">
-              <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
-                เครื่องมือประจำฝ่าย (Department Tools)
-              </span>
+            <>
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3">
+                <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
+                  เครื่องมือประจำส่วนงาน
+                </h3>
 
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(true)}
-                  className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
-                      <Plus size={16} strokeWidth={1.75} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                        ออกเลข / สร้างบันทึก
-                      </p>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                        สร้างคำสั่งและบันทึกข้อความใหม่
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight
-                    size={16}
-                    strokeWidth={1.75}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
-                  />
-                </button>
-
-                <Link
-                  href="/news"
-                  className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:border-sky-500/40 group-hover:bg-sky-50 group-hover:text-sky-600 dark:group-hover:border-sky-500/40 dark:group-hover:bg-sky-500/10 dark:group-hover:text-sky-400 shadow-2xs">
-                      <Megaphone size={16} strokeWidth={1.75} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-tight">
-                        ข่าวสารฝ่ายงาน
-                      </p>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight block mt-0.5">
-                        เผยแพร่ข้อมูล ปข.6
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight
-                    size={16}
-                    strokeWidth={1.75}
-                    className="text-slate-300 dark:text-slate-600 group-hover:text-sky-600 dark:group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all shrink-0"
-                  />
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {/* Section 1 for Local PO User */}
-          {data.role === "local_po_user" && (
-            <div className="p-4 sm:p-5 space-y-2.5">
-              <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
-                สถานะที่ทำการ ({data.localPo?.name})
-              </span>
-
-              <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">คำสั่งค้างรับทราบ</span>
-                  <span
-                    className={`font-bold ${
-                      data.stats.pendingAcksCount > 0
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-emerald-600"
-                    }`}
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateOpen(true)}
+                    className="w-full flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group text-left cursor-pointer"
                   >
-                    {data.stats.pendingAcksCount} ฉบับ
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">รับทราบเรียบร้อยแล้ว</span>
-                  <span className="font-bold text-emerald-600">
-                    {data.stats.completedAcksCount} ฉบับ
-                  </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                        <PlusCircle size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          ออกเลข / สร้างบันทึก
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                          สร้างคำสั่งและบันทึกข้อความใหม่
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </button>
+
+                  <Link
+                    href="/documents"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#eff6ff] dark:bg-blue-950/60 text-[#3b82f6] dark:text-blue-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                        <FolderOpen size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          คลังเอกสารทั้งหมด
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                          ค้นหาและจัดการเอกสารย้อนหลัง
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
+
+                  <Link
+                    href="/news"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                        <Megaphone size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          ข่าวสารฝ่ายงาน
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                          เผยแพร่ข้อมูล ปข.6
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
+
+                  <Link
+                    href="/contacts"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                        <Phone size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          สมุดหมายเลขโทรศัพท์
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 leading-tight block mt-0.5 truncate">
+                          ติดต่อที่ทำการในสังกัด ปข.6
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
                 </div>
               </div>
 
-              {data.stats.pendingAcksCount > 0 && (
-                <button
-                  onClick={() => setFilterTab("pending")}
-                  className="w-full text-center py-1.5 px-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-semibold text-xs hover:bg-amber-100 transition-colors border border-amber-200/60 dark:border-amber-800"
-                >
-                  กรองเฉพาะคำสั่งที่ค้างรับทราบ
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Section 2: Audit Stream (For Admin) */}
-          {data.role === "admin" && data.recentLogs && (
-            <div className="p-4 sm:p-5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[11px] text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <History size={14} strokeWidth={1.75} />
-                  <span>กิจกรรมล่าสุดในระบบ</span>
-                </span>
-                <Link
-                  href="/admin/logs"
-                  className="text-[11px] text-sky-600 hover:underline font-medium"
-                >
-                  ดูทั้งหมด
-                </Link>
-              </div>
-
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {data.recentLogs.slice(0, 5).map((log: any) => (
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
+                    ความคืบหน้าการรับทราบ
+                  </h3>
+                  <span className="font-mono text-xs font-semibold text-[#059669] dark:text-emerald-400">
+                    {deptAckPercentage}%
+                  </span>
+                </div>
+                <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                   <div
-                    key={log.id}
-                    className="py-2 flex items-center justify-between gap-2"
-                  >
-                    <div className="truncate">
-                      <p className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate">
-                        {log.users?.full_name || "ระบบ"}
-                      </p>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        {log.action} • {log.table_name}
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
-                      {log.created_at
-                        ? new Date(log.created_at).toLocaleTimeString("th-TH", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : ""}
+                    className="bg-[#10b981] h-full rounded-full transition-all"
+                    style={{ width: `${deptAckPercentage}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div className="p-3 rounded-[10px] bg-[#ecfdf5]/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50">
+                    <span className="text-[11px] text-[#059669] dark:text-emerald-400 block">
+                      รับทราบแล้ว
+                    </span>
+                    <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
+                      {deptCompletedAcks}
                     </span>
                   </div>
-                ))}
+                  <div className="p-3 rounded-[10px] bg-[#fffbeb]/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50">
+                    <span className="text-[11px] text-[#d97706] dark:text-amber-400 block">
+                      รอรับทราบ
+                    </span>
+                    <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
+                      {deptPendingAcks}
+                    </span>
+                  </div>
+                </div>
               </div>
+            </>
+          )}
+
+          {data.role === "local_po_user" && (
+            <>
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider truncate">
+                    สถานะที่ทำการ ({data.localPo?.name || "ปณ."})
+                  </h3>
+                  <span className="font-mono text-xs font-semibold text-[#059669] dark:text-emerald-400">
+                    {poAckPercentage}%
+                  </span>
+                </div>
+
+                <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                  <div
+                    className="bg-[#10b981] h-full rounded-full transition-all"
+                    style={{ width: `${poAckPercentage}%` }}
+                  />
+                </div>
+
+                <div className="p-3.5 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/50 border border-[#e2e8f0] dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#64748b] dark:text-slate-400 flex items-center gap-1.5">
+                      <AlertCircle
+                        size={13}
+                        strokeWidth={1.75}
+                        className="text-[#f59e0b]"
+                      />
+                      <span>คำสั่งค้างรับทราบ</span>
+                    </span>
+                    <span
+                      className={`font-mono font-semibold ${poPendingAcks > 0
+                          ? "text-[#d97706] dark:text-amber-400"
+                          : "text-[#059669] dark:text-emerald-400"
+                        }`}
+                    >
+                      {poPendingAcks} ฉบับ
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#64748b] dark:text-slate-400 flex items-center gap-1.5">
+                      <CheckCircle2
+                        size={13}
+                        strokeWidth={1.75}
+                        className="text-[#10b981]"
+                      />
+                      <span>รับทราบเรียบร้อยแล้ว</span>
+                    </span>
+                    <span className="font-mono font-semibold text-[#059669] dark:text-emerald-400">
+                      {poCompletedAcks} ฉบับ
+                    </span>
+                  </div>
+                </div>
+
+                {poPendingAcks > 0 && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setFilterTab("pending")}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-[10px] bg-[#fffbeb] hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-[#b45309] dark:text-amber-300 font-semibold text-xs transition-colors border border-amber-200/80 dark:border-amber-800/70 cursor-pointer"
+                  >
+                    <Clock3 size={14} strokeWidth={1.75} />
+                    <span>กรองเฉพาะคำสั่งที่ค้างรับทราบ</span>
+                  </motion.button>
+                )}
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3">
+                <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
+                  ทางลัดที่ใช้บ่อย
+                </h3>
+                <div className="space-y-1.5">
+                  <Link
+                    href="/documents"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <FolderOpen size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          คลังเอกสารทั้งหมด
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
+                          ค้นหาคำสั่งและเอกสารย้อนหลัง
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
+                  <Link
+                    href="/news"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <Megaphone size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          ข่าวประชาสัมพันธ์
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
+                          ประกาศและข่าวสาร ปข.6
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
+                  <Link
+                    href="/contacts"
+                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <Phone size={16} strokeWidth={1.75} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
+                          สมุดหมายเลขโทรศัพท์
+                        </p>
+                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
+                          เบอร์สายตรงและติดต่อภายใน
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
+                    />
+                  </Link>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Widget 2 (Admin): Activity / Audit Stream */}
+          {data.role === "admin" && data.recentLogs && (
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <History size={14} strokeWidth={1.75} />
+                  <span>กิจกรรมล่าสุดในระบบ</span>
+                </h3>
+                <Link
+                  href="/admin/logs"
+                  className="inline-flex items-center gap-1 text-[11px] text-[#0284c7] hover:text-[#0369a1] dark:text-sky-400 font-semibold transition-colors"
+                >
+                  <span>ดูทั้งหมด</span>
+                  <ArrowRight size={12} strokeWidth={1.75} />
+                </Link>
+              </div>
+
+              {data.recentLogs.length === 0 ? (
+                <p className="text-xs text-[#94a3b8] py-4 text-center">
+                  ยังไม่มีบันทึกกิจกรรมล่าสุด
+                </p>
+              ) : (
+                <div className="divide-y divide-[#f1f5f9] dark:divide-slate-800/80">
+                  {data.recentLogs.slice(0, 6).map((log) => {
+                    const style = getAuditBadgeStyle(log.action);
+                    return (
+                      <div
+                        key={log.id}
+                        className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2.5"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span
+                            className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${style.dot}`}
+                          />
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-medium text-xs text-[#0f172a] dark:text-slate-100 truncate">
+                              {log.users?.full_name || "ระบบ"}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium border ${style.badge}`}
+                              >
+                                {style.label}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#94a3b8] truncate">
+                                {log.table_name}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-[#94a3b8] font-mono whitespace-nowrap pt-0.5 shrink-0">
+                          {log.created_at
+                            ? new Date(log.created_at).toLocaleTimeString(
+                              "th-TH",
+                              {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "Asia/Bangkok",
+                              },
+                            )
+                            : ""}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1289,11 +2121,11 @@ export default function DashboardClient({
         }}
         onEdit={(doc) => {
           setSelectedDoc(null);
-          setEditingDoc(doc);
+          setEditingDoc(doc as DashboardDocument);
         }}
         onDelete={(doc) => {
           setSelectedDoc(null);
-          handleSoftDelete(doc);
+          handleSoftDelete(doc as DashboardDocument);
         }}
       />
 

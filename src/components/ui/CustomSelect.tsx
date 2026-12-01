@@ -23,6 +23,8 @@ interface CustomSelectProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  triggerClassName?: string;
+  error?: boolean;
   size?: 'sm' | 'md';
   leadingIcon?: React.ReactNode;
   align?: 'left' | 'right';
@@ -40,6 +42,8 @@ export default function CustomSelect({
   placeholder = 'เลือกรายการ...',
   disabled = false,
   className = '',
+  triggerClassName = '',
+  error = false,
   size = 'sm',
   leadingIcon,
   align = 'left',
@@ -178,6 +182,7 @@ export default function CustomSelect({
 
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setIsOpen(false);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -204,9 +209,9 @@ export default function CustomSelect({
     }
 
     if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('keydown', handleKeyDown, true);
     }
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, highlightedIndex, filteredOptions, onChange]);
 
   // Scroll highlighted item into view
@@ -368,7 +373,11 @@ export default function CustomSelect({
           }
           setIsOpen((prev) => !prev);
         }}
-        className={`w-full flex items-center justify-between gap-2.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50/70 dark:hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_1px_2px_0_rgba(15,23,42,0.04)] cursor-pointer select-none ${sizeClasses}`}
+        className={`w-full flex items-center justify-between gap-2.5 bg-white dark:bg-slate-900 border text-slate-800 dark:text-slate-100 hover:bg-slate-50/70 dark:hover:bg-slate-800/60 focus:outline-none focus:ring-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_1px_2px_0_rgba(15,23,42,0.04)] cursor-pointer select-none ${
+          error
+            ? 'border-[#ef4444] focus:ring-rose-500/20 focus:border-[#ef4444]'
+            : 'border-slate-200/90 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 focus:ring-sky-500/20 focus:border-sky-500'
+        } ${sizeClasses} ${triggerClassName}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >
@@ -388,7 +397,13 @@ export default function CustomSelect({
             />
           )}
 
-          <span className="truncate font-medium">
+          <span
+            className={`truncate ${
+              selectedOption
+                ? 'font-medium'
+                : 'font-normal text-[#94a3b8] dark:text-slate-400'
+            }`}
+          >
             {selectedOption ? selectedOption.label : placeholder}
           </span>
 

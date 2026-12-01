@@ -109,12 +109,12 @@ export default function ManagementSidebar({
       items: [
         ...(canAccessNews
           ? [
-              {
-                label: "ข่าวประชาสัมพันธ์",
-                href: "/news",
-                icon: <Megaphone size={18} strokeWidth={1.75} />,
-              },
-            ]
+            {
+              label: "ข่าวประชาสัมพันธ์",
+              href: "/news",
+              icon: <Megaphone size={18} strokeWidth={1.75} />,
+            },
+          ]
           : []),
         {
           label: "ระบบงานและคู่มือ",
@@ -130,52 +130,52 @@ export default function ManagementSidebar({
     },
     ...(isAdmin
       ? [
-          {
-            title: "ระบบบริหารจัดการของผู้ดูแล",
-            items: [
-              {
-                label: "ผู้ใช้งานและสิทธิ์",
-                href: "/admin/users",
-                icon: <Users size={18} strokeWidth={1.75} />,
-              },
-              {
-                label: "ส่วนงานและที่ทำการ ปข.6",
-                href: "/admin/departments",
-                icon: <Building2 size={18} strokeWidth={1.75} />,
-              },
-              {
-                label: "ถังขยะและพื้นที่จัดเก็บ",
-                href: "/admin/trash",
-                icon: <Trash2 size={18} strokeWidth={1.75} />,
-                badge:
-                  adminBadges?.trashCount && adminBadges.trashCount > 0
-                    ? String(adminBadges.trashCount)
-                    : undefined,
-                badgeTone: "warning" as const,
-                showMiniDot: Boolean(
-                  adminBadges?.trashCount && adminBadges.trashCount > 0,
-                ),
-              },
-              {
-                label: "ปรับแต่งและควบคุมระบบ",
-                href: "/admin/settings",
-                icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
-              },
-              {
-                label: "ประวัติการใช้งาน",
-                href: "/admin/logs",
-                icon: <History size={18} strokeWidth={1.75} />,
-              },
-              {
-                label: "รายงานและส่งออก",
-                href: "/admin/export",
-                icon: <FileSpreadsheet size={18} strokeWidth={1.75} />,
-                badge: "Excel",
-                badgeTone: "success" as const,
-              },
-            ],
-          },
-        ]
+        {
+          title: "ระบบบริหารจัดการของผู้ดูแล",
+          items: [
+            {
+              label: "ผู้ใช้งานและสิทธิ์",
+              href: "/admin/users",
+              icon: <Users size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "ส่วนงานและที่ทำการ ปข.6",
+              href: "/admin/departments",
+              icon: <Building2 size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "ถังขยะและพื้นที่จัดเก็บ",
+              href: "/admin/trash",
+              icon: <Trash2 size={18} strokeWidth={1.75} />,
+              badge:
+                adminBadges?.trashCount && adminBadges.trashCount > 0
+                  ? String(adminBadges.trashCount)
+                  : undefined,
+              badgeTone: "warning" as const,
+              showMiniDot: Boolean(
+                adminBadges?.trashCount && adminBadges.trashCount > 0,
+              ),
+            },
+            {
+              label: "ปรับแต่งและควบคุมระบบ",
+              href: "/admin/settings",
+              icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "ประวัติการใช้งาน",
+              href: "/admin/logs",
+              icon: <History size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "รายงานและส่งออก",
+              href: "/admin/export",
+              icon: <FileSpreadsheet size={18} strokeWidth={1.75} />,
+              badge: "Excel",
+              badgeTone: "success" as const,
+            },
+          ],
+        },
+      ]
       : []),
   ];
 
@@ -199,11 +199,10 @@ export default function ManagementSidebar({
       <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800 transition-colors select-none">
         {/* Top Header: Integrated User Profile & Collapse Control */}
         <div
-          className={`border-b border-slate-100 dark:border-slate-800 flex items-center transition-all ${
-            isMini
-              ? "h-14 px-2 justify-center"
-              : "h-14 px-3 justify-between gap-2.5 bg-slate-50/50 dark:bg-slate-900/50"
-          }`}
+          className={`border-b border-slate-100 dark:border-slate-800 flex items-center transition-all ${isMini
+            ? "h-14 px-2 justify-center"
+            : "h-14 px-3 justify-between gap-2.5 bg-slate-50/50 dark:bg-slate-900/50"
+            }`}
         >
           {isMini ? (
             /* Mini Mode: Expand Toggle Button */
@@ -310,13 +309,12 @@ export default function ManagementSidebar({
           {menuSections.map((section, idx) => (
             <div
               key={section.title}
-              className={`space-y-0.5 ${
-                idx > 0
-                  ? isMini
-                    ? "pt-2 border-t border-slate-100 dark:border-slate-800"
-                    : "pt-3 border-t border-slate-100/80 dark:border-slate-800/60"
-                  : ""
-              }`}
+              className={`space-y-0.5 ${idx > 0
+                ? isMini
+                  ? "pt-2 border-t border-slate-100 dark:border-slate-800"
+                  : "pt-3 border-t border-slate-100/80 dark:border-slate-800/60"
+                : ""
+                }`}
             >
               {!isMini && (
                 <h3 className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
@@ -387,19 +385,16 @@ export default function ManagementSidebar({
                         onBlur={() => {
                           if (isMini) setHoveredNavTooltip(null);
                         }}
-                        className={`flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                          isMini
-                            ? `w-10 h-10 mx-auto justify-center relative ${
-                                isActive
-                                  ? "bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 font-semibold shadow-xs border border-sky-200/60 dark:border-sky-800/60"
-                                  : "text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
-                              }`
-                            : `px-3 py-2 justify-between gap-2 ${
-                                isActive
-                                  ? "bg-sky-50/90 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 font-semibold"
-                                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200"
-                              }`
-                        }`}
+                        className={`flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${isMini
+                          ? `w-10 h-10 mx-auto justify-center relative ${isActive
+                            ? "bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 font-semibold shadow-xs border border-sky-200/60 dark:border-sky-800/60"
+                            : "text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          }`
+                          : `px-3 py-2 justify-between gap-2 ${isActive
+                            ? "bg-sky-50/90 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200"
+                          }`
+                          }`}
                       >
                         {/* Active Organic Left Indicator */}
                         {!isMini && isActive && (
@@ -410,11 +405,10 @@ export default function ManagementSidebar({
                           className={`flex items-center gap-2.5 min-w-0 truncate ${!isMini ? "pl-1.5" : ""}`}
                         >
                           <span
-                            className={`flex items-center justify-center shrink-0 transition-colors ${
-                              isActive
-                                ? "text-sky-600 dark:text-sky-400"
-                                : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
-                            }`}
+                            className={`flex items-center justify-center shrink-0 transition-colors ${isActive
+                              ? "text-sky-600 dark:text-sky-400"
+                              : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+                              }`}
                           >
                             {item.icon}
                           </span>
@@ -452,11 +446,10 @@ export default function ManagementSidebar({
             <Link
               href="/"
               onClick={isMobile ? onCloseMobile : undefined}
-              className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700 transition-colors cursor-pointer ${
-                isMini
-                  ? "w-10 h-10 mx-auto justify-center"
-                  : "px-3 py-2 justify-between"
-              }`}
+              className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700 transition-colors cursor-pointer ${isMini
+                ? "w-10 h-10 mx-auto justify-center"
+                : "px-3 py-2 justify-between"
+                }`}
             >
               <div className="flex items-center gap-2">
                 <Globe
@@ -484,11 +477,10 @@ export default function ManagementSidebar({
             <button
               type="button"
               onClick={() => signOut({ callbackUrl: "/login" })}
-              className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer ${
-                isMini
-                  ? "w-10 h-10 mx-auto justify-center"
-                  : "w-full px-3 py-2 justify-between"
-              }`}
+              className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer ${isMini
+                ? "w-10 h-10 mx-auto justify-center"
+                : "w-full px-3 py-2 justify-between"
+                }`}
             >
               <div className="flex items-center gap-2">
                 <LogOut
@@ -522,14 +514,6 @@ export default function ManagementSidebar({
               </div>
             </div>
           )}
-
-          {/* Footer Version Details */}
-          {!isMini && (
-            <div className="pt-2 px-3 text-[10px] text-slate-400 dark:text-slate-500 flex items-center justify-between border-t border-slate-100/60 dark:border-slate-800/40">
-              <span>ปข.6</span>
-              <span>Made by Geronimo</span>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -539,9 +523,8 @@ export default function ManagementSidebar({
     <>
       {/* Desktop Fixed Sidebar with Dynamic Width (Expanded: 240px on lg / 256px on xl+, Collapsed: 72px) */}
       <aside
-        className={`hidden lg:block h-screen fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out ${
-          collapsed ? "w-[72px]" : "w-60 xl:w-64"
-        }`}
+        className={`hidden lg:block h-screen fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out ${collapsed ? "w-[72px]" : "w-60 xl:w-64"
+          }`}
       >
         {renderSidebarInner(false)}
       </aside>
