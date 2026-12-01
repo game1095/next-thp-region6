@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700;800&family=Source+Code+Pro:wght@400;600;700&display=swap');
 @import "sweetalert2/dist/sweetalert2.min.css";
 @import "tailwindcss";
 
@@ -496,6 +496,417 @@ body {
   .landing-tactile-canvas * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   THP Region 6 Pastel Bento v2.0 (Bulletproof Edition — landing.md)
+   Aesthetic: Soft Neo-Brutalism × Airy Pastel Bento
+   WCAG 2.1 AA Compliant • CLS = 0 • Defensive UI Ready
+   ========================================================================== */
+.thp-pastel-bento {
+  /* --- Brand & Core Actions --- */
+  --color-primary: #9C3535;
+  --color-primary-hover: #822828;
+  --color-primary-active: #6B1F1F;
+  --color-primary-soft: #FDECEC;
+
+  --color-secondary: #445A7E;
+  --color-secondary-soft: #EDF2FA;
+
+  --color-tertiary: #0D6A40;
+  --color-tertiary-soft: #E6F6EE;
+
+  /* --- Surfaces & Neutrals --- */
+  --bg-canvas: #F7F4F2;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #FAF8F7;
+  --bg-glass: rgba(255, 255, 255, 0.90);
+
+  /* --- Ink & Borders --- */
+  --ink-primary: #1E242B;
+  --ink-secondary: #4A5568;
+  --ink-muted: #64748B;
+  --border-strong: #1E242B;
+  --border-subtle: rgba(30, 36, 43, 0.12);
+
+  /* --- Semantic Status (สารบรรณ & แจ้งเตือน) --- */
+  --status-urgent-bg: #FEE2E2;
+  --status-urgent-text: #991B1B;
+  --status-urgent-dot: #DC2626;
+
+  --status-high-bg: #FEF3C7;
+  --status-high-text: #92400E;
+  --status-high-dot: #D97706;
+
+  --status-normal-bg: #E0F2FE;
+  --status-normal-text: #075985;
+  --status-normal-dot: #0284C7;
+
+  /* --- Elevation & Radius --- */
+  --radius-card: 24px;
+  --radius-inner: 16px;
+  --radius-pill: 12px;
+  --radius-full: 9999px;
+
+  --shadow-card: 4px 4px 0px #1E242B;
+  --shadow-btn: 3px 3px 0px #1E242B;
+  --shadow-btn-pressed: 1px 1px 0px #1E242B;
+
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: 'Noto Sans Thai', 'IBM Plex Sans Thai', sans-serif;
+  line-height: 1.6;
+}
+
+.thp-pastel-bento .font-bento-sans {
+  font-family: 'Noto Sans Thai', 'IBM Plex Sans Thai', sans-serif;
+}
+
+.thp-pastel-bento .font-bento-mono {
+  font-family: 'Source Code Pro', 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.thp-pastel-bento .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Typography Tokens (landing.md §1.3) */
+.thp-pastel-bento .text-display-lg {
+  font-size: 2rem; /* 32px */
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.thp-pastel-bento .text-headline-lg {
+  font-size: 1.5rem; /* 24px */
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.thp-pastel-bento .text-headline-md {
+  font-size: 1.125rem; /* 18px */
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.thp-pastel-bento .text-title-md {
+  font-size: 0.9375rem; /* 15px */
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.thp-pastel-bento .text-body-md {
+  font-size: 0.875rem; /* 14px */
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.thp-pastel-bento .text-body-sm {
+  font-size: 0.8125rem; /* 13px */
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.thp-pastel-bento .text-label-sm {
+  font-size: 0.6875rem; /* 11px */
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Soft Neo-Brutalism Bento Card */
+.thp-pastel-bento .bento-card {
+  background-color: var(--bg-surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  position: relative;
+  z-index: 20;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   Responsive 12-Column Bento Grid Architecture (landing.md §2)
+   Strictly ordered Mobile (<768px) -> Tablet (768-1199px) -> Desktop (>=1200px)
+   to prevent Tailwind v4 arbitrary breakpoint cascade inversion.
+   ========================================================================== */
+.thp-pastel-bento .bento-container {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.thp-pastel-bento .bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.thp-pastel-bento .bento-col-hero,
+.thp-pastel-bento .bento-col-news,
+.thp-pastel-bento .bento-col-divisions,
+.thp-pastel-bento .bento-col-executive,
+.thp-pastel-bento .bento-col-saraban,
+.thp-pastel-bento .bento-col-phone,
+.thp-pastel-bento .bento-col-footer {
+  grid-column: span 12 / span 12;
+  min-width: 0;
+}
+
+.thp-pastel-bento .bento-hero-card {
+  min-height: 440px;
+}
+
+.thp-pastel-bento .bento-hero-top {
+  padding: 14px;
+}
+
+.thp-pastel-bento .bento-hero-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  padding: 150px 14px 14px;
+}
+
+.thp-pastel-bento .bento-hero-left,
+.thp-pastel-bento .bento-hero-right {
+  grid-column: span 1 / span 1;
+  min-width: 0;
+}
+
+.thp-pastel-bento .bento-phone-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .thp-pastel-bento .bento-container {
+    padding: 24px;
+  }
+
+  .thp-pastel-bento .bento-grid {
+    gap: 16px;
+  }
+
+  .thp-pastel-bento .bento-col-divisions,
+  .thp-pastel-bento .bento-col-executive {
+    grid-column: span 6 / span 6;
+  }
+
+  .thp-pastel-bento .bento-hero-card {
+    min-height: 540px;
+  }
+
+  .thp-pastel-bento .bento-hero-top {
+    padding: 20px;
+  }
+
+  .thp-pastel-bento .bento-hero-bottom {
+    padding: 240px 20px 20px;
+  }
+
+  .thp-pastel-bento .bento-phone-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .thp-pastel-bento .bento-grid {
+    gap: 20px;
+  }
+
+  .thp-pastel-bento .bento-col-news {
+    grid-column: span 6 / span 6;
+  }
+
+  .thp-pastel-bento .bento-col-divisions {
+    grid-column: span 3 / span 3;
+  }
+
+  .thp-pastel-bento .bento-col-executive {
+    grid-column: span 3 / span 3;
+  }
+
+  .thp-pastel-bento .bento-col-saraban {
+    grid-column: span 8 / span 8;
+  }
+
+  .thp-pastel-bento .bento-col-phone {
+    grid-column: span 4 / span 4;
+  }
+
+  .thp-pastel-bento .bento-hero-card {
+    min-height: 640px;
+  }
+
+  .thp-pastel-bento .bento-hero-top {
+    padding: 20px 24px;
+  }
+
+  .thp-pastel-bento .bento-hero-bottom {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+    padding: 360px 24px 24px;
+  }
+
+  .thp-pastel-bento .bento-hero-left {
+    grid-column: span 7 / span 7;
+  }
+
+  .thp-pastel-bento .bento-hero-right {
+    grid-column: span 5 / span 5;
+  }
+
+  .thp-pastel-bento .bento-phone-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Interactive Bento Card & Row */
+.thp-pastel-bento .bento-interactive {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Primary & Tactile Buttons (landing.md §3.1) */
+.thp-pastel-bento .bento-btn {
+  border: 2px solid var(--border-strong);
+  box-shadow: var(--shadow-btn);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.thp-pastel-bento .bento-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #1E242B;
+}
+
+.thp-pastel-bento .bento-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-btn-pressed);
+}
+
+.thp-pastel-bento .bento-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Division / Soft Action Pill */
+.thp-pastel-bento .bento-pill-btn {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.thp-pastel-bento .bento-pill-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #1E242B;
+}
+
+.thp-pastel-bento .bento-pill-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-btn-pressed);
+}
+
+.thp-pastel-bento .bento-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Mandatory Keyboard Focus Ring (WCAG 2.1 AA — landing.md §3.1) */
+.thp-pastel-bento :is(a, button, input, select, textarea, [tabindex]):focus-visible,
+.thp-pastel-bento-modal :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #445A7E;
+  outline-offset: 2px;
+}
+
+/* Thin Scrollbar for E-Saraban & Phone Directory */
+.bento-thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.bento-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bento-thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(30, 36, 43, 0.2);
+  border-radius: 9999px;
+}
+
+.bento-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 36, 43, 0.38);
+}
+
+/* Shimmer Skeleton for CLS = 0 Loading States (landing.md §4.5) */
+@keyframes bento-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.bento-skeleton {
+  background: linear-gradient(
+    90deg,
+    #F1ECE9 25%,
+    #FAF8F7 50%,
+    #F1ECE9 75%
+  );
+  background-size: 200% 100%;
+  animation: bento-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Online Status Pulse Dot */
+@keyframes bento-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(13, 106, 64, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(13, 106, 64, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(13, 106, 64, 0);
+  }
+}
+
+.bento-status-pulse {
+  animation: bento-pulse-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Reduced Motion Support (landing.md §5) */
+@media (prefers-reduced-motion: reduce) {
+  .thp-pastel-bento .bento-status-pulse,
+  .thp-pastel-bento .bento-skeleton,
+  .thp-pastel-bento .bento-btn,
+  .thp-pastel-bento .bento-pill-btn,
+  .thp-pastel-bento .bento-interactive,
+  .thp-pastel-bento * {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

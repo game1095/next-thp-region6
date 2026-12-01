@@ -1,353 +1,400 @@
-# Ultra-Detailed UI/UX Design Specification (Handoff Ready)
+HP Region 6: Production-Ready UI/UX Design Specification
 
-## โครงการ: พอร์ทัลดิจิทัล สำนักงานไปรษณีย์เขต 6 (Thailand Post Region 6)
+Project: สำนักงานไปรษณีย์ เขต 6 (ปข.6) — Information Logistics Portal
 
-**Design Direction:** Tactile Pop & Friendly Postal (Modern Neo-Brutalism Lite)
+Design System: THP Region 6 Pastel Bento v2.0 (Bulletproof Edition)
 
-**Version:** 3.1 (Complete Edition — รวม Hero, Systems, News, Documents, Footer)
+Aesthetic: Soft Neo-Brutalism × Airy Pastel Bento
 
-## 1. Design Philosophy & Core Principles
+Target Standard: WCAG 2.1 AA Compliant • Zero Layout Shift (CLS = 0) • Defensive UI Ready
 
-แนวทางการออกแบบนี้ผสมผสาน **ความสนุกและเป็นมิตร (Playfulness)** เข้ากับ **ความเป็นระเบียบระดับองค์กร (Enterprise Clarity)** โดยหยิบยกอัตลักษณ์ของกิจการไปรษณีย์ (โปสการ์ด, แสตมป์, สติกเกอร์พัสดุด่วน, แถบซองจดหมายอากาศ) มาตีความใหม่ผ่านภาษาการออกแบบ **Tactile UI**
+1. Design Tokens (Production CSS Variables)
 
-### หลักการสำคัญ 4 ประการ
+กำหนดค่าตัวแปรทั้งหมดให้เป็น Single Source of Truth เพื่อป้องกันสีเพี้ยน ระยะห่างไม่เท่ากัน หรือความคมชัดไม่ผ่านมาตรฐาน
 
-1. **Physicality & Tactility (จับต้องได้จริง):** ทุกองค์ประกอบที่กดได้ต้องมี "น้ำหนัก" และ "มิติ" ผ่านเส้นขอบสีเข้ม (`2px solid #18181B`) และเงาทึบแบบ Offset (`4px 4px 0px`) เมื่อกดลงไปปุ่มต้องยุบตัวเหมือนกดปุ่มจริง
+1.1 Color System & Contrast Verification
 
-2. **Controlled Whimsy (ขี้เล่นอย่างมีขอบเขต):** ใช้การเอียงองศาเล็กน้อย (`-2deg` ถึง `2deg`) เฉพาะกับสติกเกอร์ แท็ก และกรอบรูป Polaroid เท่านั้น ห้ามเอียงตารางข้อมูลหรือเนื้อหาที่ต้องอ่านยาวๆ
+:root {
+/_ --- Brand & Core Actions --- _/
+--color-primary: #9C3535; /_ THP Crimson (Contrast vs White: 6.4:1 - AA/AAA) _/
+--color-primary-hover: #822828; /_ Hover state _/
+--color-primary-active: #6B1F1F; /_ Active/Pressed state _/
+--color-primary-soft: #FDECEC; /_ Soft tint background _/
 
-3. **Color-Coded Scannability (แยกหมวดหมู่ด้วยสี):** ใช้สีสดใสระดับ Candy-Coated แยกตามส่วนงานและประเภทเอกสาร เพื่อให้เจ้าหน้าที่กวาดสายตาหาสิ่งที่ต้องการได้ในเสี้ยววินาที
+--color-secondary: #445A7E; /_ Slate Navy (Contrast vs White: 7.1:1 - AAA) _/
+--color-secondary-soft: #EDF2FA;
 
-4. **High-Contrast Readability (อ่านง่ายสบายตา):** ใช้พื้นหลังสีครีมอุ่น (`#FAF8F5`) แทนสีขาวจ้า เพื่อลดอาการล้าสายตาจากการทำงานหน้าจอทั้งวัน และตัดด้วยตัวอักษรสีดำชาร์โคล (`#18181B`) ที่มีความคมชัดสูง
+--color-tertiary: #0D6A40; /_ Mint Forest / Online Status (Contrast vs White: 6.8:1) _/
+--color-tertiary-soft: #E6F6EE;
 
-## 2. Design Tokens (System Foundation)
+/_ --- Surfaces & Neutrals --- _/
+--bg-canvas: #F7F4F2; /_ Warm Off-White Canvas _/
+--bg-surface: #FFFFFF; /_ Main Bento Card Surface _/
+--bg-surface-subtle: #FAF8F7; /_ Inner Row / Table Hover Surface _/
+--bg-glass: rgba(255, 255, 255, 0.90);
 
-### 2.1 Color System
+/_ --- Ink & Borders --- _/
+--ink-primary: #1E242B; /_ Primary Text & Main Border (Soft Charcoal) _/
+--ink-secondary: #4A5568; /_ Body Text (Contrast vs White: 7.5:1) _/
+--ink-muted: #64748B; /_ Metadata, Dates (Contrast vs White: 4.7:1 - AA) _/
+--border-strong: #1E242B; /_ Outer Bento Card & Primary CTA _/
+--border-subtle: rgba(30, 36, 43, 0.12); /_ Inner Dividers & Soft Rows _/
 
-| Token Name | Hex Code | Tailwind Class | การใช้งานหลัก | 
-| ----- | ----- | ----- | ----- | 
-| `bg-canvas` | `#FAF8F5` | `bg-[#FAF8F5]` | พื้นหลังหลักของทั้งหน้าเว็บ (Warm Cream) | 
-| `bg-dot-pattern` | `#D4D4D8` | Custom CSS | สีของลายจุดพื้นหลัง (Dot Grid 24px) | 
-| `surface-white` | `#FFFFFF` | `bg-white` | พื้นหลังการ์ดหลัก, ช่องกรอกข้อมูล | 
-| `ink-primary` | `#18181B` | `text-[#18181B]` | ข้อความหลัก, เส้นขอบ (`border-2`), เงา Offset | 
-| `ink-secondary` | `#52525B` | `text-neutral-600` | คำอธิบายรอง, เนื้อหาข่าว | 
-| `ink-muted` | `#71717A` | `text-neutral-500` | วันที่, Metadata, ข้อความกำกับ | 
-| `brand-postal` | `#FF3B30` | `bg-[#FF3B30]` | ปุ่ม Primary CTA, สติกเกอร์ `ด่วนที่สุด!`, Hover Accent | 
-| `accent-sunshine` | `#FFD43B` | `bg-[#FFD43B]` | ส่วนการเงิน (`กง.`), ไฮไลต์คำ, ปุ่มดาวรายการโปรด | 
-| `accent-sticky` | `#FEF08A` | `bg-[#FEF08A]` | พื้นหลังแถบ Pinned Favorites (Sticky Note) | 
-| `accent-skypop` | `#38BDF8` | `bg-[#38BDF8]` | ส่วนระบบไปรษณีย์ (`รป.`), แท็กบันทึกข้อความ | 
-| `accent-mint` | `#34D399` | `bg-[#34D399]` | แท็กคู่มือ PDF, สถานะเปิดทำการ, ระเบียบ | 
-| `accent-lilac` | `#C084FC` | `bg-[#C084FC]` | แท็กคำสั่ง, การ์ดข่าวรองพิเศษ (`#F3E8FF` สำหรับพื้นหลัง) | 
+/_ --- Semantic Status (สารบรรณ & แจ้งเตือน) --- _/
+--status-urgent-bg: #FEE2E2; /_ ด่วนที่สุด _/
+--status-urgent-text: #991B1B;
+--status-urgent-dot: #DC2626;
 
-### 2.2 Typography Scale
+--status-high-bg: #FEF3C7; /_ ด่วน _/
+--status-high-text: #92400E;
+--status-high-dot: #D97706;
 
-ใช้ชุดฟอนต์ 3 ตระกูลเพื่อแยกบทบาทอย่างชัดเจน:
-
-* **Display / Headings:** `Prompt` (Weights: `600`, `700`, `800`) — ทรงกลมมน เป็นมิตร มีพลัง
-
-* **Body / UI Text:** `IBM Plex Sans Thai` (Weights: `400`, `500`, `600`, `700`) — อ่านง่ายมากในขนาดเล็ก เป็นระเบียบ
-
-* **Code / Numbers / Dates:** `JetBrains Mono` (Weights: `500`, `700`) — ใช้กับเลขที่หนังสือ (`ปณภ.6/ว.104`), รหัสหน่วยงาน (`กง.`, `รป.`), เวลาทำการ
-
-| Element | Font Family | Desktop Size | Mobile Size | Weight | Line Height | Letter Spacing | 
-| ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| **Hero H1** | `Prompt` | `54px` (`3.375rem`) | `36px` (`2.25rem`) | `800` | `1.12` | `-0.02em` | 
-| **Section H2** | `Prompt` | `36px` (`2.25rem`) | `28px` (`1.75rem`) | `800` | `1.20` | `-0.015em` | 
-| **Card Title H3** | `Prompt` | `20px–24px` | `18px` | `700` | `1.30` | `-0.01em` | 
-| **Body Large** | `IBM Plex Sans Thai` | `18px` | `16px` | `400` | `1.60` | `0` | 
-| **Body Default** | `IBM Plex Sans Thai` | `14px–16px` | `14px` | `400` | `1.55` | `0` | 
-| **Badge / Pill** | `Prompt` / `Mono` | `12px` | `11px` | `700` | `1.00` | `0.02em` | 
-
-### 2.3 Elevation, Borders & Shadows (Tactile Physics)
-
-ไม่ใช้เงาฟุ้ง (Blur Shadow) แต่ใช้ **Hard Offset Shadow** ทั้งหมด:
-
-* **Standard Border:** `2px solid #18181B`
-
-* **Dashed Divider (ภายในกาด):** `2px dashed #E4E4E7`
-
-* **Shadow Levels:**
-
-  * `shadow-xs` (Badges/Stickers): `2px 2px 0px #18181B`
-
-  * `shadow-sm` (Buttons/Inputs): `3px 3px 0px #18181B`
-
-  * `shadow-md` (Standard Cards): `4px 4px 0px #18181B`
-
-  * `shadow-lg` (Hero/Footer Container & Hover Card): `7px 7px 0px #18181B` หรือ `8px 8px 0px #18181B`
-
-  * `shadow-footer-pop`: `6px 6px 0px #FF3B30` (เงาสีแดงตัดกับ Footer สีดำ)
-
-### 2.4 Border Radius System
-
-* **Outer Containers (Hero, Footer):** `36px` (`rounded-[36px]`)
-
-* **Standard Cards (App, News, Doc Row):** `24px` (`rounded-3xl`)
-
-* **Buttons, Inputs, Icon Boxes:** `16px` (`rounded-2xl`)
-
-* **Small Badges, Stickers:** `8px`–`12px` (`rounded-lg` / `rounded-xl`)
-
-* **Status Pills / Avatars:** `9999px` (`rounded-full`)
-
-### 2.5 Motion & Spring Physics
-
-* **Bouncy Easing Curve:** `cubic-bezier(0.34, 1.56, 0.64, 1)` (ให้ความรู้สึกเด้งเล็กน้อยแบบสปริง)
-
-* **Card Hover State:** `transform: translate(-2px, -3px); box-shadow: 7px 7px 0px #18181B;` (Duration: `250ms`)
-
-* **Button Hover State:** `transform: translate(-1px, -1px); box-shadow: 4px 4px 0px #18181B;` (Duration: `150ms`)
-
-* **Button Active (Pressed) State:** `transform: translate(2px, 2px); box-shadow: 1px 1px 0px #18181B;` (Duration: `100ms`)
-
-* **Sticker Hover:** จาก `rotate(-2deg)` หรือ `rotate(2deg)` กลับมาเป็น `rotate(0deg)`
-
-## 3. Global Canvas & Reusable Primitives
-
-### 3.1 Dot-Grid Canvas Background
-
-```
-body {
-  background-color: #FAF8F5;
-  background-image: radial-gradient(#D4D4D8 1.2px, transparent 1.2px);
-  background-size: 24px 24px;
+--status-normal-bg: #E0F2FE; /_ ทั่วไป _/
+--status-normal-text: #075985;
+--status-normal-dot: #0284C7;
 }
 
-```
+1.2 7-Division Semantic Pastel Matrix (คุมค่า Contrast ทุกส่วนงาน)
 
-### 3.2 Air Mail Stripe Pattern (กิมมิกแถบซองจดหมายอากาศ)
+กำหนดชุดสี 3 ค่า (Background / Border / Text) สำหรับ 7 ส่วนงานหลัก เพื่อให้แยกแยะได้ทันทีและอ่านง่ายแม้ในจอที่สีซีด:
 
-ใช้พาดด้านบนสุดของ **Hero Container** และ **Footer Container** (ความสูง `12px` / `h-3` พร้อม `border-b-2 border-[#18181B]`):
+รหัส
 
-```
-.airmail-stripe {
-  background: repeating-linear-gradient(
-    -45deg,
-    #FF3B30, #FF3B30 14px,
-    #FAF8F5 14px, #FAF8F5 24px,
-    #38BDF8 24px, #38BDF8 38px,
-    #FAF8F5 38px, #FAF8F5 48px
-  );
-}
+ชื่อส่วนงาน
 
-```
+Background (--div-bg)
 
-### 3.3 Layout Grid & Spacing
+Border (--div-border)
 
-* **Max Container Width:** `1152px` (`max-w-6xl mx-auto`)
+Text / Badge (--div-text)
 
-* **Horizontal Padding:** `16px` (Mobile) / `24px` (Desktop)
+รป.
 
-* **Vertical Section Gap:** `80px` (`space-y-20`)
+ระบบปฏิบัติการและสารสนเทศ
 
-## 4. Section-by-Section Detailed Specification
+#FCE7F3 (Soft Rose)
 
-### 4.0 Hero Section (Playful Postcard & Stamp Hero)
+#F472B6
 
-* **Container:** การ์ดสีขาวขนาดใหญ่ `rounded-[36px]`, `border-2 border-ink`, `shadow-[8px_8px_0px_#18181B]` ด้านบนสุดคาดด้วย `.airmail-stripe`
+#9D174D
 
-* **Internal Padding:** `24px` (Mobile) / `40px` (Tablet) / `48px` (Desktop)
+ตล.
 
-* **Grid Layout:** 12-Column Grid (`gap-8 lg:gap-10 items-center`)
+การตลาดและการขาย
 
-#### ฝั่งซ้าย (7 Columns — Typography & Universal Search)
+#FFEDD5 (Soft Apricot)
 
-1. **Top Sticker Row:**
+#FB923C
 
-   * Badge 1: `📮 THAILAND POST • REGION 6` (พื้นหลัง `brand-postal`, ตัวหนังสือขาว, เอียง `-1deg`, `shadow-xs`)
+#9A3412
 
-   * Badge 2: `● พิษณุโลก • ภาคเหนือตอนล่าง` (พื้นหลัง `accent-mint/40`, จุดสีเขียวกระพริบ `animate-pulse`, เอียง `1deg`)
+ทข.
 
-2. **Main Headline:**
+ทีมขายและดูแลลูกค้า
 
-   * ข้อความ: `สำนักงานไปรษณีย์ [เขต 6]`
+#FEF3C7 (Soft Butter)
 
-   * คำว่า **"เขต 6"** หุ้มด้วยกล่องสติกเกอร์สี `accent-sunshine`, `border-2`, `shadow-sm`, `rounded-2xl`, เอียง `-2deg`
+#FBBF24
 
-3. **Subtitle:** คำอธิบายสั้นกระชับ พร้อมขีดเส้นใต้เน้นคำสำคัญด้วย `underline decoration-[#FF3B30] decoration-2 underline-offset-4`
+#92400E
 
-4. **Chunky Universal Search Bar:**
+บค.
 
-   * ช่อง Input พื้นหลัง `bg-canvas`, `border-2`, `shadow-md`, `rounded-2xl` (Focus แล้วเปลี่ยนพื้นหลังเป็น `bg-sunshine/15`)
+บริการหลังการขายและคุณภาพ
 
-   * ปุ่ม `ค้นหาเลย!` สี `brand-postal` ตัวหนังสือขาว กดยุบได้ (`tactile-btn`)
+#DCFCE7 (Soft Mint)
 
-5. **Quick Jump Pills:** ปุ่มทางลัดเลื่อนไปยัง Section ต่างๆ (`🚀 ระบบงาน`, `📣 ข่าวสารล่าสุด`, `📑 หนังสือเวียน`) ใช้พื้นหลังพาสเทลอ่อน (`sunshine/40`, `skypop/30`, `mint/30`)
+#4ADE80
 
-#### ฝั่งขวา (5 Columns — Polaroid Building Frame)
+#166534
 
-1. **Floating Round Stamp (มุมขวาบน):** วงกลมขนาด `80px x 80px` สี `accent-sunshine`, `border-2`, เอียง `12deg` แสดงข้อความ `CALL 1545` (Hover แล้วหมุนกลับมา `0deg`)
+อบ.
 
-2. **Postcard Frame:** กรอบพื้นหลัง `bg-canvas`, `p-3.5`, `rounded-[28px]`, `border-2`, `shadow-[6px_6px_0px_#18181B]`, เอียง `1deg` (Hover แล้วตั้งตรง `0deg`)
+อำนวยการและบุคคล
 
-3. **Photo Area:** สัดส่วน `4:3`, `rounded-2xl`, `border-2`, มีป้าย `📍 PHITSANULOK HQ` สีขาวขอบดำลอยอยู่มุมซ้ายล่าง
+#E0F2FE (Soft Sky)
 
-4. **Caption & Staff Login Strip:** ด้านล่างภาพแสดงวันเวลาทำการ (`จันทร์ – ศุกร์ 08:30 – 16:30 น.`) คู่กับปุ่ม `เข้าสู่ระบบเจ้าหน้าที่ →` สีดำ (Hover เป็นสีแดง)
+#38BDF8
 
-### 4.1 ระบบงานและคู่มือปฏิบัติงาน (Sticker & Toybox Launcher)
+#075985
 
-* **Section Header:**
+ทพ.
 
-  * ด้านซ้าย: Sticker Tag `🚀 SYSTEMS & MANUALS` (สี `sunshine` เอียง `-1deg`) + H2 + คำอธิบาย
+ทรัพย์สินและพัสดุ
 
-  * ด้านขวา: **Chunky Filter Pills** (`ทั้งหมด`, `กง. การเงินฯ`, `รป. ระบบไปรษณีย์ฯ`)
+#F3E8FF (Soft Lavender)
 
-    * *Active State:* พื้นหลังสี `ink-primary` ตัวหนังสือขาว
+#C084FC
 
-    * *Inactive State:* พื้นหลังสีประจำหน่วยงาน (`sunshine` / `skypop`) ตัวหนังสือดำ
+#6B21A8
 
-* **Pinned Favorites Bar (Sticky Note):**
+กง.
 
-  * กล่องแนวนอนเต็มความกว้าง พื้นหลัง `#FEF08A`, `rounded-3xl`, `border-2`, `shadow-md`, `p-5`
+การเงินและบัญชี
 
-  * ด้านซ้าย: ไอคอนดาวในกล่องขาวเอียง `-3deg` + ชื่อหัวข้อ "รายการโปรดของคุณ (Pinned)"
+#CCFBF1 (Soft Teal)
 
-  * ด้านขวา: รายการปุ่มทางลัดสีขาว (`tactile-btn`) กดเปิดระบบได้ทันที
+#2DD4BF
 
-  * *Empty State:* หากยังไม่ได้ปักหมุด ให้แสดงข้อความจางๆ ว่า *"กดปุ่มดาว ☆ บนการ์ดระบบงาน เพื่อปักหมุดทางลัดไว้ตรงนี้"*
+#115E59
 
-* **App Cards Grid:** `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6`
+1.3 Typography Scale (Thai-Optimized)
 
-  * **Card Anatomy:**
+Font Family:
 
-    * *Top Row:* ไอคอนขนาด `56px x 56px` (`rounded-2xl`, `border-2`, พื้นหลังสีตามหมวดหมู่, Hover แล้วหมุน `6deg`) | ด้านขวาเป็นสติกเกอร์ส่วนงาน (`กง.`/`รป.`) + ปุ่มดาว `★`/`☆` (`36px x 36px`)
+Primary (Thai + Latin): 'Noto Sans Thai', 'IBM Plex Sans Thai', sans-serif
 
-    * *Middle:* แท็กประเภท (`WEB SYSTEM` / `MANUAL PDF` ฟอนต์ Mono) + ชื่อระบบ (H3) + คำอธิบาย 2 บรรทัด
+Monospace (ตัวเลข/รหัส/เบอร์ต่อ): 'Source Code Pro', 'JetBrains Mono', monospace
 
-    * *Bottom (คั่นด้วยเส้นประ `border-t-2 border-dashed`):* ชื่อเต็มส่วนงานด้านซ้าย + ปุ่ม `เปิดใช้งาน ↗` สีดำด้านขวา
+กฎเหล็กภาษาไทย: ห้ามตั้ง line-height ต่ำกว่า 1.35 สำหรับหัวข้อ และ 1.6 สำหรับเนื้อหา เพื่อป้องกันสระบน/ล่างและวรรณยุกต์ชนกันหรือถูกตัดขอบ (overflow: hidden)
 
-### 4.2 ข่าวสารและประชาสัมพันธ์ล่าสุด (Postal Stamp Gallery)
+Numeric Alignment: บังคับใช้ font-variant-numeric: tabular-nums; กับตัวเลข KPI, วันที่ พ.ศ., จำนวนฉบับ และหมายเลขโทรศัพท์
 
-* **Section Header:** Sticker Tag `📣 NEWS & UPDATES` (สี `postal` ตัวหนังสือขาว เอียง `1deg`) + H2 + ปุ่ม `ดูข่าวทั้งหมด →`
+Token
 
-* **Asymmetric 12-Column Grid (`gap-6`):**
+Size
 
-  * **Featured Story (7 Columns):**
+Weight
 
-    * ภาพปกความสูง `256px–288px` (`border-b-2 border-ink`), Hover แล้วภาพซูม `scale-105 duration-500`
+Line Height
 
-    * **Stamp Badge (มุมซ้ายบนของภาพ):** `📮 รป. • ข่าวเด่น` พื้นหลัง `skypop`, ขอบดำ, เอียง `-2deg`
+การใช้งาน
 
-    * เนื้อหา: วันที่ + ส่วนงาน (Mono) -> พาดหัวขนาด `24px` -> คำโปรย 2–3 บรรทัด -> เส้นประคั่น -> ชื่อผู้โพสต์ + ลิงก์ `อ่านต่อเลย →` สีแดง
+display-lg
 
-  * **Secondary News Stack (5 Columns):**
+32px (2rem)
 
-    * การ์ดแนวตั้ง 2 ใบซ้อนกัน (`flex flex-col gap-6`), สูงเท่ากันเพื่อรับกับความสูงของข่าวเด่นด้านซ้าย
+700
 
-    * *Visual Variety:* การ์ดใบที่ 1 ใช้พื้นหลังสีขาว (`bg-white`), การ์ดใบที่ 2 ใช้พื้นหลังสีม่วงอ่อนพาสเทล (`bg-[#F3E8FF]`) เพื่อสร้างจังหวะสีที่ไม่จำเจ
+1.3
 
-### 4.3 หนังสือเวียนและบันทึกข้อความ (Express Parcel Feed)
+ตัวเลข KPI (9, 86, 16)
 
-* **Section Header:** Sticker Tag `📑 DOCUMENTS & CIRCULARS` (สี `mint` เอียง `-1deg`) + H2 + ช่องค้นหาเอกสาร (`w-full md:w-72`, `rounded-2xl`, `border-2`, `shadow-sm`)
+headline-lg
 
-* **Feed Container:** เปลี่ยนจากตาราง HTML แบบเดิม เป็น **Card Stack (`space-y-4`)** โดยแต่ละเอกสารคือ 1 `tactile-card` (`rounded-3xl`, `p-5 sm:px-6`)
+24px (1.5rem)
 
-* **Document Row Anatomy (Flexbox):**
+700
 
-  1. **Date & Code Box (ซ้ายสุด, `w-36`):** กล่องสีครีม `bg-canvas`, `rounded-2xl`, `border-2` แสดงเลขที่หนังสือ (Mono Bold) ด้านบน และวันที่ด้านล่าง
+1.35
 
-  2. **Content & Status (ตรงกลาง):**
+ชื่อหน่วยงานใน Hero (สำนักงานไปรษณีย์ เขต 6)
 
-     * *Badge Row:* แสดงระดับความเร่งด่วน + ประเภทเอกสาร + ส่วนงาน + จำนวนไฟล์แนบ (`📎 1 ไฟล์แนบ` / `🔗 1 ลิงก์แนบ`)
+headline-md
 
-     * **Urgency Visual Hierarchy:**
+18px (1.125rem)
 
-       * `ด่วนที่สุด`: สติกเกอร์สี `brand-postal` ตัวหนังสือขาว ขอบดำ `shadow-xs` เอียง `-2deg` พร้อมไอคอน `⚡ ด่วนที่สุด!`
+700
 
-       * `ด่วนมาก`: สติกเกอร์สีส้มสด (`#FB923C`) ตัวหนังสือดำ ขอบดำ
+1.4
 
-       * `ด่วน`: สติกเกอร์สีเหลือง (`#FFD43B`) ตัวหนังสือดำ ขอบดำ
+หัวข้อ Bento Card (ข่าวประชาสัมพันธ์, สารบรรณ ปข.6)
 
-     * *Document Title:* ชื่อเรื่องขนาด `16px–18px` Font `Prompt` Bold
+title-md
 
-  3. **Action Button (ขวาสุด):** ปุ่ม `เปิดดูเอกสาร ↗` (Default พื้นขาวขอบดำ / Hover เป็นพื้นดำหรือแดงสำหรับเอกสารด่วน)
+15px (0.9375rem)
 
-### 4.4 Footer (Playful Air Mail Card Footer)
+600
 
-* **Container:** การ์ดสีดำชาร์โคล (`bg-[#18181B]`) ขนาดใหญ่ `rounded-[36px]`, `border-2 border-ink`, เงาสีแดงสด `shadow-[6px_6px_0px_#FF3B30]`
+1.5
 
-* **Top Edge:** คาดด้วยแถบ `.airmail-stripe` (`h-3`)
+พาดหัวข่าวเด่น, ชื่อผู้บริหาร
 
-* **Content Grid (12 Columns, `p-8 sm:p-12`):**
+body-md
 
-  * **Col 1–5 (Brand):** สติกเกอร์ `📮 THAILAND POST • REGION 6` + ชื่อหน่วยงาน + คำอธิบาย + ปุ่ม `📞 Contact Center 1545` สีเหลือง `accent-sunshine` ตัวหนังสือดำ (`tactile-btn`)
+14px (0.875rem)
 
-  * **Col 6–8 (Quick Links):** หัวข้อสี `sunshine` + ลิงก์พร้อม Emoji นำหน้า
+400
 
-  * **Col 9–12 (Contact):** หัวข้อสี `skypop` + ที่อยู่และเวลาทำการ
+1.6
 
-* **Bottom Bar (`border-t border-white/15 pt-6`):** ลิขสิทธิ์ด้านซ้าย + ปุ่ม `↑ กลับขึ้นด้านบน` ทรง Pill ด้านขวา
+เนื้อหาข่าว, ชื่อเรื่องสารบรรณ, ปุ่มส่วนงาน
 
-## 5. Responsive Behavior Guidelines
+body-sm
 
-| Breakpoint | Grid & Layout Adaptation | 
-| ----- | ----- | 
-| **Mobile (`< 640px`)** | • Hero ยุบเป็น 1 คอลัมน์ (Typography อยู่บน, Polaroid อยู่ล่าง) ซ่อนสติกเกอร์วงกลม `1545` เพื่อไม่ให้บังภาพ | 
+13px (0.8125rem)
 
-• ปุ่มค้นหาขยายเต็มความกว้าง (`w-full`)
+400
 
-• Document Row ปรับกล่องเลขที่หนังสือเป็นแนวนอนด้านบนชื่อเรื่อง และปุ่ม `เปิดดูเอกสาร` ชิดขวา |
-| **Tablet (`640px – 1023px`)** | • App Cards แสดงผลแบบ 2 คอลัมน์ (`sm:grid-cols-2`)
+1.5
 
-• ข่าวสารยังคงเรียงแนวตั้ง (Featured ด้านบน, Secondary 2 ใบเรียงคู่กันด้านล่าง) |
-| **Desktop (`>= 1024px`)** | • แสดงผลเต็มรูปแบบ 12-Column Asymmetric Grid ทั้งใน Hero (7/5) และ News (7/5)
+คำอธิบายรอง, เบอร์โทรศัพท์
 
-• App Cards แสดงผลแบบ 3 คอลัมน์ (`lg:grid-cols-3`) |
+label-sm
 
-## 6. Accessibility (a11y) & Polish Checklist
+11px (0.6875rem)
 
-1. **Color Contrast:** ข้อความหลัก (`#18181B`) บนพื้นหลังครีม (`#FAF8F5`), ขาว (`#FFFFFF`), เหลือง (`#FFD43B`), ฟ้า (`#38BDF8`) และมิ้นต์ (`#34D399`) ผ่านเกณฑ์ **WCAG AA/AAA** ทั้งหมด
+600
 
-2. **Keyboard Focus State:** ทุกปุ่มและลิงก์ต้องมี `focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40` เพื่อรองรับการใช้งานผ่านคีย์บอร์ด
+1.2
 
-3. **Reduced Motion:** รองรับผู้ใช้ที่ปิดแอนิเมชันในระบบปฏิบัติการ:
+Badge (รป., NEW, ด่วนที่สุด)
 
-   ```
-   @media (prefers-reduced-motion: reduce) {
-     .tactile-card, .tactile-btn, * {
-       transition: none !important;
-       animation: none !important;
-     }
-   }
-   
-   ```
+1.4 Elevation, Radius & Z-Index Scale
 
-## 7. Developer Handoff: Tailwind Config Snippet
+Radius: --radius-card: 24px, --radius-inner: 16px, --radius-pill: 12px, --radius-full: 9999px
 
-สามารถนำค่าด้านล่างไปวางใน `tailwind.config.js` เพื่อเริ่มพัฒนาได้ทันที:
+Shadow:
 
-```
-// tailwind.config.js
-module.exports = {
-  theme: {
-    extend: {
-      fontFamily: {
-        display: ['"Prompt"', 'sans-serif'],
-        sans: ['"IBM Plex Sans Thai"', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'monospace'],
-      },
-      colors: {
-        cream: '#FAF8F5',
-        ink: '#18181B',
-        postal: '#FF3B30',
-        sunshine: '#FFD43B',
-        skypop: '#38BDF8',
-        mint: '#34D399',
-        lilac: '#C084FC',
-      },
-      boxShadow: {
-        'tactile-xs': '2px 2px 0px #18181B',
-        'tactile-sm': '3px 3px 0px #18181B',
-        'tactile-md': '4px 4px 0px #18181B',
-        'tactile-lg': '7px 7px 0px #18181B',
-        'tactile-xl': '8px 8px 0px #18181B',
-        'tactile-red': '6px 6px 0px #FF3B30',
-      },
-      transitionTimingFunction: {
-        'bouncy': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-      },
-    },
-  },
-}
+--shadow-card: 4px 4px 0px #1E242B; (Bento Card หลัก)
 
-```
+--shadow-btn: 3px 3px 0px #1E242B; (ปุ่ม Primary & Active Pill)
+
+--shadow-btn-pressed: 1px 1px 0px #1E242B; (สถานะกำลังกด)
+
+Z-Index Layers:
+
+z-0: Canvas & Hero Background Image
+
+z-10: Hero Gradient Scrim
+
+z-20: Hero Floating Cards & Bento Cards
+
+z-30: Sticky Header / Quick Search Bar (ถ้ามี)
+
+z-40: Tooltips & Dropdowns
+
+z-50: Modals & Toast Notifications (เช่น แจ้งเตือนคัดลอกเบอร์โทร)
+
+2. Responsive Bento Grid Architecture
+
+กำหนดโครงสร้าง Grid ให้รองรับทุกขนาดหน้าจอโดยไม่เกิดการบีบอัด (Squishing) หรือสกรอลล์แนวนอน (Horizontal Overflow)
+
+Container: max-width: 1360px; margin: 0 auto; padding: 24px; (Mobile: padding: 12px;)
+
+Grid Gap: Desktop 20px | Tablet 16px | Mobile 14px
+
+Breakpoint
+
+Row 1 (Hero)
+
+Row 2 (Main Content)
+
+Row 3 (Operations)
+
+Desktop (>= 1200px)
+
+12 cols (Full Width)
+
+News (6 cols) • Divisions (3 cols) • Executive (3 cols)
+
+E-Saraban (8 cols) • Phone Dir (4 cols)
+
+Tablet (768px - 1199px)
+
+12 cols (Stack KPI below Title)
+
+News (12 cols)
+
+Divisions (6 cols) • Executive (6 cols) | E-Saraban (12 cols)
+
+Phone Dir (12 cols, 2-col inner grid) |
+| Mobile (< 768px) | 12 cols (Compact Hero min-h: 360px) | Stack 12 cols ทุกการ์ดตามลำดับความสำคัญ | Stack 12 cols ทุกการ์ด (E-Saraban filter เป็น Horizontal Scroll) |
+
+3. Component Specifications & State Matrix
+
+3.1 Interactive States (มาตรฐานทุกปุ่มและการ์ดที่คลิกได้)
+
+Default: ขอบและเงาตามระดับชั้น (Hierarchy)
+
+Hover: transform: translate(-1px, -1px); เงาขยายเพิ่ม 1px + เปลี่ยนสีพื้นหลังเล็กน้อย (transition: 150ms cubic-bezier(0.22, 1, 0.36, 1))
+
+Active (Pressed): transform: translate(2px, 2px); เงาหดเหลือ 1px 1px 0px ให้ความรู้สึกเหมือนกดปุ่มจริง
+
+Focus-Visible (Keyboard A11y): outline: 3px solid #445A7E; outline-offset: 2px; (ห้ามปิด outline โดยเด็ดขาด)
+
+Disabled: opacity: 0.45; cursor: not-allowed; box-shadow: none; transform: none;
+
+3.2 Section-by-Section Functional Specs
+
+Hero Section:
+
+ภาพพื้นหลังใช้ object-fit: cover; object-position: center 35%; เพื่อรักษาตำแหน่งอาคาร ปข.6 และธงชาติไม่ให้ถูกตัดหัวบนจอกว้าง
+
+ด้านล่างของภาพใส่ linear-gradient(to top, rgba(30,36,43,0.45) 0%, transparent 55%) เพื่อให้การ์ดกระจกฝ้า (Frosted Glass) ด้านหน้าตัดกับพื้นหลังชัดเจน
+
+คลังระบบงาน (7 ส่วนงาน):
+
+แสดงครบทั้ง 7 ส่วนงาน (รป., ตล., ทข., บค., อบ., ทพ., กง.)
+
+ปุ่มมีความสูงขั้นต่ำ 44px (Touch Target มาตรฐานมือถือ)
+
+วางโครงสร้างภายในเป็น Flexbox: [Badge รหัส 36px] [ชื่อส่วนงาน flex-1 truncate] [Chevron > 16px]
+
+สารบรรณ ปข.6 (E-Saraban):
+
+ด้านซ้ายเป็น Filter Tabs ที่คลิกกรองรายการด้านขวาได้ทันที (ทั้งหมด, ด่วนที่สุด, ด่วน, ทั่วไป)
+
+ด้านขวาจำกัดแสดงสูงสุด 8 รายการ ต่อหน้า (หรือใส่ Scrollbar แบบบาง max-height: 360px; overflow-y: auto;) เพื่อไม่ให้การ์ดยืดยาวเกินการ์ดสมุดโทรศัพท์ด้านข้าง
+
+หมายเลขโทรศัพท์ ปข.6:
+
+เพิ่ม Mini Search Input ด้านบน กรองแบบ Real-time จากชื่อฝ่ายหรือเลขต่อ
+
+คลิกที่การ์ดหรือปุ่ม Copy -> คัดลอกเบอร์โทรลง Clipboard + แสดง Toast มุมขวาล่าง คัดลอก "055-258-001 ต่อ 101" แล้ว นาน 2.5 วินาที
+
+4. Defensive UI & Edge-Case Handling (จุดป้องกันการพังของข้อมูล 100%)
+
+ส่วนนี้คือเกราะป้องกันไม่ให้หน้าเว็บพังเมื่อเชื่อมต่อกับข้อมูลจริง (Real API / CMS)
+
+4.1 Text Overflow & Thai Word-Wrapping (ป้องกันข้อความล้นกรอบ)
+
+ภาษาไทยไม่มีช่องว่างระหว่างคำ หากข้อความยาวเกินไปจะดัน Bento Card จนเบี้ยว ต้องบังคับใช้กฎดังนี้:
+
+หัวข้อข่าวเด่น (Featured News Title): จำกัดสูงสุด 2 บรรทัด (display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;)
+
+เนื้อหาย่อข่าวเด่น: จำกัดสูงสุด 3 บรรทัด
+
+รายการข่าวย่อย & รายการสารบรรณ: จำกัด 1 บรรทัด (white-space: nowrap; overflow: hidden; text-overflow: ellipsis;) พร้อมใส่ title="ชื่อเรื่องเต็ม" เพื่อให้เอาเมาส์ชี้แล้วอ่านตัวเต็มได้
+
+ชื่อผู้บริหาร & ตำแหน่ง: ใส่ word-break: break-word; overflow-wrap: anywhere; และจำกัดความกว้างให้อยู่ในกรอบการ์ดเสมอ
+
+4.2 Numeric & Counter Overflow (ป้องกันตัวเลขทะลุกล่อง)
+
+KPI ตัวเลข (9 จังหวัด, 86 แห่ง): ใช้ min-width: 0 บน Flex child และรองรับตัวเลขได้ถึง 4 หลัก (เช่น 1,250) หากเกิน 9,999 ให้ย่อเป็น 9.9k+
+
+Badge จำนวนฉบับ (5 ฉบับ, 16 ฉบับ): กำหนด white-space: nowrap; flex-shrink: 0; เพื่อไม่ให้คำว่า "ฉบับ" ตกบรรทัด
+
+4.3 Image Aspect Ratio & Broken Image Fallback (ป้องกันรูปเพี้ยน/รูปแตก)
+
+รูปข่าวเด่น: บังคับ aspect-ratio: 4 / 5; (หรือ 16 / 10 บนมือถือ) + object-fit: cover; ห้ามปล่อยความสูงอัตโนมัติตามไฟล์รูปที่อัปโหลด
+
+รูปผู้บริหาร: บังคับ aspect-ratio: 4 / 5; object-fit: cover; object-position: top center; (เพื่อไม่ให้ตัดศีรษะผู้บริหาร)
+
+Fallback กรณีรูปโหลดไม่ขึ้น (onError):
+
+ข่าวเด่น: แสดงพื้นหลังสี --bg-surface-subtle พร้อมไอคอนโลโก้ ปข.6 จางๆ ตรงกลาง
+
+ผู้บริหาร: แสดง Avatar สีพาสเทลพร้อมอักษรย่อชื่อ (Initials) หรือไอคอน User Silhouette
+
+4.4 Empty States (กรณีไม่มีข้อมูล)
+
+ห้ามปล่อยกล่องว่างโล่งเด็ดขาด ต้องแสดง Empty State ที่สื่อสารชัดเจน:
+
+ไม่มีข่าวประชาสัมพันธ์: แสดงไอคอนเอกสาร + ข้อความ "ยังไม่มีข่าวประชาสัมพันธ์ในขณะนี้"
+
+กรองสารบรรณแล้วไม่พบ (เช่น ด่วนที่สุด = 0 ฉบับ): แสดงไอคอนเช็คถูกสีเขียว + "ไม่มีหนังสือด่วนที่สุดค้างดำเนินการ"
+
+ค้นหาเบอร์โทรศัพท์ไม่พบ: แสดง "ไม่พบหมายเลขที่ตรงกับคำค้นหา" + ปุ่ม ล้างการค้นหา
+
+4.5 Loading States (Skeleton Screens — ป้องกันหน้าเว็บกระตุก)
+
+ขณะดึงข้อมูลจาก API ให้แสดง Shimmer Skeleton ที่มีขนาด ความสูง และ border-radius เท่ากับข้อมูลจริงเป๊ะๆ (เช่น Skeleton ข่าวเด่น 1 ก้อน + แถวข่าว 3 แถว, Skeleton สารบรรณ 8 แถว) เพื่อรักษาค่า CLS (Cumulative Layout Shift) = 0
+
+4.6 Error & Offline States (กรณีระบบล่มหรือเน็ตหลุด)
+
+API Error รายโมดูล (Partial Failure): หาก API ของ "สารบรรณ" ล่ม ให้แสดงกล่อง Error เฉพาะในการ์ดสารบรรณ (พร้อมปุ่ม ลองใหม่อีกครั้ง ↻) โดยที่การ์ดข่าว, คลังระบบงาน และเบอร์โทร ยังต้องใช้งานได้ตามปกติ (ห้ามพังทั้งหน้า)
+
+Offline Indicator: หากตรวจพบ navigator.onLine === false ให้เปลี่ยนป้ายมุมซ้ายบนของ Hero จาก ● THP REGION 6 • ONLINE (สีเขียว) เป็น ● OFFLINE MODE (สีส้ม/แดง) ทันที
+
+5. Accessibility & Performance Checklist (ก่อนขึ้น Production)
+
+[ ] Reduced Motion: รองรับ @media (prefers-reduced-motion: reduce) โดยปิดแอนิเมชันจุด Pulse และลด Transition ของปุ่ม
+
+[ ] Keyboard Navigation: สามารถกด Tab ไล่ตั้งแต่ปุ่มเข้าสู่ระบบ -> ข่าว -> 7 ส่วนงาน -> ปุ่มเปลี่ยนหน้าผู้บริหาร -> แท็บสารบรรณ -> ช่องค้นหาเบอร์โทร ได้อย่างเป็นลำดับ
+
+[ ] Touch Targets: ปุ่มและลิงก์ทุกตัวบนมือถือมีพื้นที่กดอย่างน้อย 44px × 44px
+
+[ ] Font Loading: ใช้ font-display: swap; สำหรับ Noto Sans Thai เพื่อไม่ให้เกิดหน้าขาวระหว่างรอโหลดฟอนต์
+
+[ ] Image Optimization: ภาพ Hero ควรแปลงเป็น .webp หรือ .avif ขนาดไม่เกิน 250KB และใส่ fetchpriority="high" เพื่อทำคะแนน LCP (Largest Contentful Paint) ให้อยู่ในเกณฑ์สีเขียว
