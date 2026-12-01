@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { type CSSProperties } from "react";
 
-interface BorderBeamProps {
+export interface BorderBeamProps {
   className?: string;
   size?: number;
   duration?: number;
@@ -14,39 +14,35 @@ interface BorderBeamProps {
 }
 
 /**
- * BorderBeam conforming strictly to news.md & MagicUI:
- * - size: 240
- * - durationSec: 10
- * - colorFrom: "#da291c"
- * - colorTo: "#38bdf8"
- * - borderWidth: 1.5
- * Traces a luminous light beam along the rounded perimeter of the featured bento card
- * without darkening the pure white card surface.
+ * BorderBeam (@magicui/border-beam) for hero_section.md v3.0.0:
+ * Orbits a smooth Red-to-Cyan light beam along the rounded perimeter of the scroll bridge pill.
  */
 export default function BorderBeam({
   className = "",
-  size = 240,
-  duration = 10,
+  size = 90,
+  duration = 7,
   anchor = 90,
   borderWidth = 1.5,
   colorFrom = "#da291c",
-  colorTo = "#38bdf8",
+  colorTo = "#7dd3fc",
   delay = 0,
 }: BorderBeamProps) {
   return (
     <div
+      aria-hidden="true"
       style={
         {
           "--size": size,
-          "--duration": duration,
+          "--duration": `${duration}s`,
           "--anchor": anchor,
           "--border-width": borderWidth,
           "--color-from": colorFrom,
           "--color-to": colorTo,
           "--delay": `-${delay}s`,
-        } as React.CSSProperties
+        } as CSSProperties
       }
-      className={`pointer-events-none absolute inset-0 rounded-[inherit] [border:calc(var(--border-width)*1px)_solid_transparent] ![mask-clip:padding-box,border-box] ![mask-composite:intersect] [mask:linear-gradient(transparent,transparent),linear-gradient(white,white)] after:absolute after:aspect-square after:w-[calc(var(--size)*1px)] after:animate-border-beam after:[animation-delay:var(--delay)] after:[animation-duration:calc(var(--duration)*1s)] after:[background:linear-gradient(to_left,var(--color-from),var(--color-to),transparent)] after:[offset-anchor:calc(var(--anchor)*1%)_50%] after:[offset-path:rect(0_auto_auto_0_round_calc(var(--size)*1px))] ${className}`}
+      className={`pointer-events-none absolute inset-0 rounded-[inherit] [border:calc(var(--border-width)*1px)_solid_transparent] ![mask-clip:padding-box,border-box] ![mask-composite:intersect] [mask:linear-gradient(transparent,transparent),linear-gradient(white,white)] after:absolute after:aspect-square after:w-[calc(var(--size)*1px)] after:animate-border-beam after:[animation-delay:var(--delay)] after:[background:linear-gradient(to_left,var(--color-from),var(--color-to),transparent)] after:[offset-anchor:calc(var(--anchor)*1%)_50%] after:[offset-path:rect(0_auto_auto_0_round_9999px)] ${className}`}
     />
   );
 }
+

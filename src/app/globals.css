@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Prompt:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700;800&display=swap');
 @import "sweetalert2/dist/sweetalert2.min.css";
 @import "tailwindcss";
 
@@ -30,6 +30,28 @@
   --color-dept-bk: #ccfbf1;
   --color-dept-tp: #dcfce7;
   --color-dept-kg: #fef3c7;
+
+  /* Landing Page Design System V3.1 — Tactile Pop & Friendly Postal */
+  --color-cream: #FAF8F5;
+  --color-tactile-ink: #18181B;
+  --color-postal: #FF3B30;
+  --color-sunshine: #FFD43B;
+  --color-sticky: #FEF08A;
+  --color-skypop: #38BDF8;
+  --color-mint: #34D399;
+  --color-lilac: #C084FC;
+
+  --shadow-tactile-xs: 2px 2px 0px #18181B;
+  --shadow-tactile-sm: 3px 3px 0px #18181B;
+  --shadow-tactile-md: 4px 4px 0px #18181B;
+  --shadow-tactile-lg: 7px 7px 0px #18181B;
+  --shadow-tactile-xl: 8px 8px 0px #18181B;
+  --shadow-tactile-red: 6px 6px 0px #FF3B30;
+
+  --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --font-display: 'Prompt', 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'IBM Plex Sans Thai', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Prompt', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -316,7 +338,11 @@ body {
   text-decoration: line-through !important;
 }
 
-/* Shimmer Button Keyframes (Magic UI) */
+/* Hero Section Typography & Magic UI Keyframes (hero_section.md v4.0.0-architectural-luxury) */
+.font-hero {
+  font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', -apple-system, system-ui, sans-serif;
+}
+
 @keyframes shimmer-slide {
   to {
     transform: translate(calc(100cqw - 100%), 0);
@@ -339,11 +365,11 @@ body {
 }
 
 .animate-shimmer-slide {
-  animation: shimmer-slide var(--speed, 2.5s) ease-in-out infinite alternate;
+  animation: shimmer-slide var(--speed, 2.8s) ease-in-out infinite alternate;
 }
 
 .animate-spin-around {
-  animation: spin-around calc(var(--speed, 2.5s) * 2) infinite linear;
+  animation: spin-around calc(var(--speed, 2.8s) * 2) infinite linear;
 }
 
 /* Border Beam (Magic UI) */
@@ -354,40 +380,124 @@ body {
 }
 
 .animate-border-beam {
-  animation: border-beam linear infinite;
+  animation: border-beam var(--duration, 7s) linear infinite;
 }
 
-/* Hero Title Shimmer & Ambient Radiant Pulse */
-@keyframes title-shimmer {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
+/* ==========================================================================
+   Landing Page Design System V3.1 — Tactile Pop & Friendly Postal
+   ========================================================================== */
+.landing-tactile-canvas {
+  background-color: #FAF8F5;
+  background-image: radial-gradient(#D4D4D8 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+  color: #18181B;
+  font-family: 'IBM Plex Sans Thai', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-display-prompt {
+  font-family: 'Prompt', 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-body-thai {
+  font-family: 'IBM Plex Sans Thai', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.airmail-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #FF3B30,
+    #FF3B30 14px,
+    #FAF8F5 14px,
+    #FAF8F5 24px,
+    #38BDF8 24px,
+    #38BDF8 38px,
+    #FAF8F5 38px,
+    #FAF8F5 48px
+  );
+}
+
+.tactile-card {
+  border: 2px solid #18181B;
+  box-shadow: 4px 4px 0px #18181B;
+  transition:
+    transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 250ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.tactile-card:hover {
+  transform: translate(-2px, -3px);
+  box-shadow: 7px 7px 0px #18181B;
+}
+
+.tactile-card-static {
+  border: 2px solid #18181B;
+  box-shadow: 4px 4px 0px #18181B;
+}
+
+.tactile-btn {
+  border: 2px solid #18181B;
+  box-shadow: 3px 3px 0px #18181B;
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.tactile-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #18181B;
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #18181B;
+  transition-duration: 100ms;
+}
+
+.tactile-btn-xs {
+  border: 2px solid #18181B;
+  box-shadow: 2px 2px 0px #18181B;
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.tactile-btn-xs:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #18181B;
+}
+
+.tactile-btn-xs:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 0px 0px 0px #18181B;
+  transition-duration: 100ms;
+}
+
+.tactile-sticker {
+  border: 2px solid #18181B;
+  box-shadow: 2px 2px 0px #18181B;
+  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tactile-sticker:hover {
+  transform: rotate(0deg) scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-tactile-canvas .tactile-card,
+  .landing-tactile-canvas .tactile-btn,
+  .landing-tactile-canvas .tactile-btn-xs,
+  .landing-tactile-canvas .tactile-sticker,
+  .landing-tactile-canvas * {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
-.animate-title-shimmer {
-  background-size: 200% 200%;
-  animation: title-shimmer 5s ease-in-out infinite;
-}
-
-@keyframes pulse-subtle-glow {
-  0%, 100% {
-    opacity: 0.65;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.08);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulse-subtle-glow 4s ease-in-out infinite;
-}
 
 

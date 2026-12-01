@@ -90,8 +90,9 @@ export default function ManagementLayout({
         adminBadges={adminBadges}
       />
       <div
-        className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ease-in-out ${collapsed ? "lg:pl-[72px]" : "lg:pl-60 xl:pl-64"
-          }`}
+        className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ease-in-out ${
+          collapsed ? "lg:pl-[72px]" : "lg:pl-60 xl:pl-64"
+        }`}
       >
         <ManagementHeader
           onOpenMobileSidebar={() => setMobileOpen(true)}
@@ -113,10 +114,9 @@ export default function ManagementLayout({
         <footer className="py-4 px-4 sm:px-6 border-t border-slate-200/80 dark:border-slate-800/80 text-center text-xs text-slate-400">
           <div className="max-w-[1600px] mx-auto">
             <span>
-              THP Region 6 — สำนักงานไปรษณีย์เขต 6 | Craft
-              with 💖 by{" "}
+              THP Region 6 — สำนักงานไปรษณีย์เขต 6 | Craft with 💖 by{" "}
               <strong className="text-[#0284c7] dark:text-sky-400 font-semibold">
-                Geronimo EKIA
+                Geronimo
               </strong>
             </span>
           </div>

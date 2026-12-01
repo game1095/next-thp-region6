@@ -53,9 +53,26 @@ async function authorizeDocumentFile(
   const doc = fileRecord.documents;
   const downloadName = fileRecord.file_name || filename;
 
-  // Active public document: published and not targeted to specific local POs
+  // Active public document: published and either not targeted to any local PO or sent to ALL active local POs
+  let isTargetedToAllLocalPos = false;
+  if (doc.is_published === true && doc.document_acknowledgements.length > 0) {
+    const activeLocalPos = await prisma.local_pos.findMany({
+      where: { is_active: true },
+      select: { id: true },
+    });
+    if (activeLocalPos.length > 0) {
+      const ackPoIds = new Set(
+        doc.document_acknowledgements
+          .map((a) => a.local_po_id)
+          .filter((id): id is number => id !== null)
+      );
+      isTargetedToAllLocalPos = activeLocalPos.every((po) => ackPoIds.has(po.id));
+    }
+  }
+
   const isPublicDoc =
-    doc.is_published === true && doc.document_acknowledgements.length === 0;
+    doc.is_published === true &&
+    (doc.document_acknowledgements.length === 0 || isTargetedToAllLocalPos);
   if (isPublicDoc) {
     return { allowed: true, status: 200, isPublic: true, downloadName };
   }

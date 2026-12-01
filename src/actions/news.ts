@@ -15,7 +15,7 @@ import {
   validateFileSignature,
 } from '@/lib/storage';
 
-export async function getLatestNews(limit: number = 6) {
+export async function getLatestNews(limit: number = 3) {
   return prisma.news.findMany({
     where: {
       deleted_at: null,
@@ -26,7 +26,13 @@ export async function getLatestNews(limit: number = 6) {
       created_at: 'desc',
     },
     include: {
-      departments: true,
+      departments: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+        },
+      },
       users: {
         select: {
           id: true,
@@ -34,9 +40,10 @@ export async function getLatestNews(limit: number = 6) {
         },
       },
       news_images: {
-        orderBy: {
-          display_order: 'asc',
-        },
+        orderBy: [
+          { is_cover: 'desc' },
+          { display_order: 'asc' },
+        ],
       },
     },
   });

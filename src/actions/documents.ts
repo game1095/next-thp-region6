@@ -1067,8 +1067,10 @@ export async function acknowledgeDocument(documentId: number) {
 }
 
 // =========================================================================
-// Public Documents (Landing Page: Published & No Target Recipient Only)
+// Public Documents (Landing Page: Published & No Recipient OR All Local POs)
 // =========================================================================
+
+export type PublicDocumentRecipientScope = 'ALL' | 'NONE' | 'ALL_LOCAL_POS';
 
 export interface GetPublicDocumentsFilter {
   keyword?: string;
@@ -1076,6 +1078,7 @@ export interface GetPublicDocumentsFilter {
   departmentCode?: string;
   docTypeId?: number;
   priority?: doc_priority;
+  recipientScope?: PublicDocumentRecipientScope;
   startDate?: string;
   endDate?: string;
   page?: number;
@@ -1098,6 +1101,7 @@ export interface PublicDocumentItem {
   is_pinned: boolean | null;
   created_at: string | null;
   updated_at: string | null;
+  recipient_scope: 'NONE' | 'ALL_LOCAL_POS';
   departments: {
     id: number;
     code: string;
@@ -1132,14 +1136,17 @@ export interface PublicDocumentsQueryResult {
     total: number;
     totalPages: number;
   };
+  totalActiveLocalPos: number;
 }
 
 /**
- * Fetches public documents for the Landing Page.
- * Strictly filters:
- * 1. is_published: true
- * 2. document_acknowledgements: { none: {} } (documents with NO destination/recipient specified)
- * 3. deleted_at: null
+ * Fetches published documents eligible for the Landing Page:
+ * 1. deleted_at: null
+ * 2. is_published: true
+ * 3. Recipient Scope:
+ *    - NONE: Not sent to any local post office (document_acknowledgements: { none: {} })
+ *    - ALL_LOCAL_POS: Sent to EVERY active local post office in the system
+ *    - ALL (default): Union of both NONE and ALL_LOCAL_POS
  */
 export async function getPublicDocuments(
   filter: GetPublicDocumentsFilter = {}
@@ -1150,6 +1157,7 @@ export async function getPublicDocuments(
     departmentCode,
     docTypeId,
     priority,
+    recipientScope = 'ALL',
     startDate,
     endDate,
     page = 1,
@@ -1158,68 +1166,136 @@ export async function getPublicDocuments(
     sortOrder = 'desc',
   } = filter;
 
-  const where: Prisma.documentsWhereInput = {
-    deleted_at: null,
-    is_published: true,
-    document_acknowledgements: { none: {} },
-  };
-
-  if (departmentId && departmentId > 0) {
-    where.department_id = departmentId;
-  } else if (departmentCode && departmentCode !== 'ALL') {
-    where.departments = { code: departmentCode };
-  }
-
-  if (docTypeId && docTypeId > 0) {
-    where.doc_type_id = docTypeId;
-  }
-
-  if (priority && String(priority) !== 'ALL') {
-    where.priority = priority;
-  }
-
-  if (keyword && keyword.trim() !== '') {
-    const q = keyword.trim();
-    where.OR = [
-      { doc_no: { contains: q, mode: 'insensitive' } },
-      { title: { contains: q, mode: 'insensitive' } },
-      { content: { contains: q, mode: 'insensitive' } },
-    ];
-  }
-
-  if ((startDate && startDate.trim()) || (endDate && endDate.trim())) {
-    where.doc_date = {};
-    if (startDate && startDate.trim()) {
-      const s = new Date(`${startDate.trim()}T00:00:00.000Z`);
-      if (!isNaN(s.getTime())) {
-        where.doc_date.gte = s;
-      }
-    }
-    if (endDate && endDate.trim()) {
-      const e = new Date(`${endDate.trim()}T23:59:59.999Z`);
-      if (!isNaN(e.getTime())) {
-        where.doc_date.lte = e;
-      }
-    }
-    if (Object.keys(where.doc_date).length === 0) {
-      delete where.doc_date;
-    }
-  }
-
   const safePage = Math.max(1, page);
   const safeLimit = Math.max(1, Math.min(100, limit));
   const skip = (safePage - 1) * safeLimit;
 
-  // Ordering: Pinned always on top, then user sort or doc_date desc
-  const orderBy: Prisma.documentsOrderByWithRelationInput[] = [{ is_pinned: 'desc' }];
-  if (sortBy && ['doc_date', 'doc_no', 'title', 'priority'].includes(sortBy)) {
-    orderBy.push({ [sortBy]: sortOrder === 'asc' ? 'asc' : 'desc' });
-  } else {
-    orderBy.push({ doc_date: 'desc' });
-    orderBy.push({ id: 'desc' });
-  }
-
   try {
+    // Resolve active local post offices and documents sent to ALL of them
+    const activeLocalPos = await prisma.local_pos.findMany({
+      where: { is_active: true },
+      select: { id: true },
+    });
+    const activeLocalPoIds = activeLocalPos.map((p) => p.id);
+    const totalActiveLocalPos = activeLocalPoIds.length;
+
+    let allRecipientDocIds: number[] = [];
+    if (totalActiveLocalPos > 0 && recipientScope !== 'NONE') {
+      const grouped = await prisma.document_acknowledgements.groupBy({
+        by: ['document_id'],
+        where: {
+          document_id: { not: null },
+          local_po_id: { in: activeLocalPoIds },
+        },
+        _count: {
+          local_po_id: true,
+        },
+        having: {
+          local_po_id: {
+            _count: {
+              gte: totalActiveLocalPos,
+            },
+          },
+        },
+      });
+      allRecipientDocIds = grouped
+        .map((g) => g.document_id)
+        .filter((id): id is number => id !== null);
+    }
+
+    const allRecipientDocIdSet = new Set(allRecipientDocIds);
+
+    // If explicitly filtering for ALL_LOCAL_POS and none match, short-circuit cleanly
+    if (recipientScope === 'ALL_LOCAL_POS' && allRecipientDocIds.length === 0) {
+      return {
+        documents: [],
+        pagination: {
+          page: safePage,
+          limit: safeLimit,
+          total: 0,
+          totalPages: 1,
+        },
+        totalActiveLocalPos,
+      };
+    }
+
+    const andConditions: Prisma.documentsWhereInput[] = [
+      { deleted_at: null },
+      { is_published: true },
+    ];
+
+    if (recipientScope === 'NONE') {
+      andConditions.push({ document_acknowledgements: { none: {} } });
+    } else if (recipientScope === 'ALL_LOCAL_POS') {
+      andConditions.push({ id: { in: allRecipientDocIds } });
+    } else {
+      const scopeOr: Prisma.documentsWhereInput[] = [
+        { document_acknowledgements: { none: {} } },
+      ];
+      if (allRecipientDocIds.length > 0) {
+        scopeOr.push({ id: { in: allRecipientDocIds } });
+      }
+      andConditions.push({ OR: scopeOr });
+    }
+
+    if (departmentId && departmentId > 0) {
+      andConditions.push({ department_id: departmentId });
+    } else if (departmentCode && departmentCode !== 'ALL') {
+      andConditions.push({ departments: { code: departmentCode } });
+    }
+
+    if (docTypeId && docTypeId > 0) {
+      andConditions.push({ doc_type_id: docTypeId });
+    }
+
+    if (priority && String(priority) !== 'ALL') {
+      andConditions.push({ priority });
+    }
+
+    if (keyword && keyword.trim() !== '') {
+      const q = keyword.trim();
+      andConditions.push({
+        OR: [
+          { doc_no: { contains: q, mode: 'insensitive' } },
+          { title: { contains: q, mode: 'insensitive' } },
+          { content: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if ((startDate && startDate.trim()) || (endDate && endDate.trim())) {
+      const docDateRange: Prisma.DateTimeNullableFilter = {};
+      if (startDate && startDate.trim()) {
+        const s = new Date(`${startDate.trim()}T00:00:00.000Z`);
+        if (!Number.isNaN(s.getTime())) {
+          docDateRange.gte = s;
+        }
+      }
+      if (endDate && endDate.trim()) {
+        const e = new Date(`${endDate.trim()}T23:59:59.999Z`);
+        if (!Number.isNaN(e.getTime())) {
+          docDateRange.lte = e;
+        }
+      }
+      if (Object.keys(docDateRange).length > 0) {
+        andConditions.push({ doc_date: docDateRange });
+      }
+    }
+
+    const where: Prisma.documentsWhereInput = { AND: andConditions };
+
+    // Ordering: Pinned always on top, then user sort or doc_date desc
+    const orderBy: Prisma.documentsOrderByWithRelationInput[] = [
+      { is_pinned: 'desc' },
+    ];
+    if (sortBy && ['doc_date', 'doc_no', 'title', 'priority'].includes(sortBy)) {
+      orderBy.push({ [sortBy]: sortOrder === 'asc' ? 'asc' : 'desc' });
+      orderBy.push({ id: 'desc' });
+    } else {
+      orderBy.push({ doc_date: 'desc' });
+      orderBy.push({ id: 'desc' });
+    }
+
     const [total, rawDocuments] = await Promise.all([
       prisma.documents.count({ where }),
       prisma.documents.findMany({
@@ -1267,10 +1343,25 @@ export async function getPublicDocuments(
     ]);
 
     const documents: PublicDocumentItem[] = rawDocuments.map((doc) => ({
-      ...doc,
+      id: doc.id,
+      doc_no: doc.doc_no,
+      title: doc.title,
       doc_date: doc.doc_date ? doc.doc_date.toISOString() : null,
+      department_id: doc.department_id,
+      doc_type_id: doc.doc_type_id,
+      content: doc.content,
+      contact_phone: doc.contact_phone,
+      is_published: doc.is_published,
+      priority: doc.priority,
+      is_pinned: doc.is_pinned,
       created_at: doc.created_at ? doc.created_at.toISOString() : null,
       updated_at: doc.updated_at ? doc.updated_at.toISOString() : null,
+      recipient_scope: allRecipientDocIdSet.has(doc.id) ? 'ALL_LOCAL_POS' : 'NONE',
+      departments: doc.departments,
+      document_types: doc.document_types,
+      document_files: doc.document_files,
+      document_links: doc.document_links,
+      users: doc.users,
     }));
 
     return {
@@ -1281,6 +1372,7 @@ export async function getPublicDocuments(
         total,
         totalPages: Math.ceil(total / safeLimit) || 1,
       },
+      totalActiveLocalPos,
     };
   } catch (error) {
     console.error('Error fetching public documents:', error);
@@ -1290,14 +1382,15 @@ export async function getPublicDocuments(
         page: safePage,
         limit: safeLimit,
         total: 0,
-        totalPages: 0,
+        totalPages: 1,
       },
+      totalActiveLocalPos: 0,
     };
   }
 }
 
 /**
- * Filter options for the public Landing Page (active departments and document types).
+ * Filter options for the public Landing Page documents table (active departments and document types).
  */
 export async function getPublicDocumentFilterOptions() {
   try {
@@ -1320,66 +1413,4 @@ export async function getPublicDocumentFilterOptions() {
   }
 }
 
-/**
- * Fetches a single public document by ID.
- */
-export async function getPublicDocumentById(id: number): Promise<PublicDocumentItem | null> {
-  try {
-    const doc = await prisma.documents.findFirst({
-      where: {
-        id,
-        deleted_at: null,
-        is_published: true,
-        document_acknowledgements: { none: {} },
-      },
-      include: {
-        departments: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-          },
-        },
-        document_types: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        document_files: {
-          select: {
-            id: true,
-            file_name: true,
-            file_url: true,
-            file_size_kb: true,
-          },
-        },
-        document_links: {
-          select: {
-            id: true,
-            link_title: true,
-            link_url: true,
-          },
-        },
-        users: {
-          select: {
-            id: true,
-            full_name: true,
-          },
-        },
-      },
-    });
 
-    if (!doc) return null;
-
-    return {
-      ...doc,
-      doc_date: doc.doc_date ? doc.doc_date.toISOString() : null,
-      created_at: doc.created_at ? doc.created_at.toISOString() : null,
-      updated_at: doc.updated_at ? doc.updated_at.toISOString() : null,
-    };
-  } catch (error) {
-    console.error('Error fetching public document by id:', error);
-    return null;
-  }
-}

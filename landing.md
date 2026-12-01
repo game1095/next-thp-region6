@@ -1,249 +1,353 @@
----
-version: "1.0.0"
-name: "THP Region 6 Bento Portal (PaperFlow Layout × Airbnb Palette)"
-description: "ระบบการออกแบบหน้าเว็บพอร์ทัลสำนักงานไปรษณีย์เขต 6 (เครือข่ายบริการภาคเหนือตอนล่าง) ที่ผสานโครงสร้าง Bento Grid & Smart Workflows จาก PaperFlow เข้ากับระบบสีขาวสะอาดและสีแดงอมชมพู Airbnb Rausch (#ff385c) โดยแสดงผลหน้าแรกเป็น Bento Dashboard สรุปข้อมูลทั้ง 6 หมวดหมู่หลัก และคลิกเพื่อเจาะลึก (Drill-Down) เข้าสู่ตารางข้อมูลและหน้ารายละเอียดฉบับเต็มได้ทันที"
+# Ultra-Detailed UI/UX Design Specification (Handoff Ready)
 
-colors:
-  primary: "#ff385c" # Airbnb Rausch - สีหลักสำหรับปุ่ม CTA, Search Orb, ป้ายด่วนที่สุด และจุดเน้นสำคัญ
-  primary-active: "#e00b41" # สีปุ่มเมื่อกดหรือชี้เมาส์ (Hover/Active)
-  primary-disabled: "#ffd1da" # สีชมพูพาสเทลอ่อนสำหรับพื้นหลังป้ายสถานะ, กราฟแท่งเปรียบเทียบ และ Mesh Gradient
-  luxe: "#460479" # สีม่วงเข้มสำหรับป้ายกำกับระดับบริหาร / ทำเนียบผู้บริหาร
-  plus: "#92174d" # สีแดงอมม่วงสำหรับป้ายคำสั่งการ หรือส่วนงานปฏิบัติการหลัก
-  ink: "#222222" # สีตัวอักษรหลักและหัวข้อทั้งหมด (ไม่ใช้สีดำสนิท #000000)
-  body: "#3f3f3f" # สีตัวอักษรเนื้อหารองและข้อความในตาราง
-  muted: "#6a6a6a" # สีคำอธิบายย่อย วันที่ และป้ายกำกับรอง
-  muted-soft: "#929292" # สีข้อความ Placeholder ในช่องค้นหา
-  hairline: "#dddddd" # เส้นขอบการ์ด 1px และเส้นแบ่งช่องค้นหา/ตาราง
-  hairline-soft: "#ebebeb" # เส้นแบ่งแถวในตารางและเส้นคั่นส่วนย่อยในการ์ด
-  border-strong: "#c1c1c1" # เส้นขอบปุ่มรองและช่อง Input เมื่อใช้งาน
-  canvas: "#ffffff" # พื้นหลังหลักของการ์ด Bento และหน้าต่างข้อมูล (Pure White)
-  surface-soft: "#f7f7f7" # พื้นหลังช่องตัวกรอง แถวหัวตาราง และการ์ดสถิติย่อย
-  surface-strong: "#f2f2f2" # พื้นหลังปุ่มไอคอนวงกลมและแท็บที่ไม่ได้เลือก
-  frame-bg: "#f4f3ef" # พื้นหลังกรอบใหญ่รอบนอกของกระดาน Bento (PaperFlow Outer Frame)
-  scrim: "rgba(0, 0, 0, 0.50)" # พื้นหลังมืดโปร่งแสงเมื่อเปิดหน้าต่าง Drill-Down Modal
+## โครงการ: พอร์ทัลดิจิทัล สำนักงานไปรษณีย์เขต 6 (Thailand Post Region 6)
 
-typography:
-  font-sans: "'Inter', 'Noto Sans Thai', 'Airbnb Cereal VF', -apple-system, BlinkMacSystemFont, sans-serif"
-  font-mono: "'JetBrains Mono', monospace"
-  scale:
-    stat-hero:
-      fontSize: "56px"
-      fontWeight: 700
-      lineHeight: "1.08"
-      letterSpacing: "-1px"
-      use: "ตัวเลขสรุปยอดรวมในการ์ด Bento (เช่น จำนวนบันทึกข้อความทั้งหมด 148 ฉบับ)"
-    display-xl:
-      fontSize: "28px"
-      fontWeight: 700
-      lineHeight: "1.25"
-      letterSpacing: "-0.3px"
-      use: "ข้อความต้อนรับหลัก 'ยินดีต้อนรับสู่สำนักงานไปรษณีย์เขต 6' และหัวข้อใหญ่ในการ์ดหลัก"
-    display-lg:
-      fontSize: "22px"
-      fontWeight: 600
-      lineHeight: "1.25"
-      letterSpacing: "-0.2px"
-      use: "หัวข้อการ์ด Bento แต่ละหมวดหมู่ และหัวข้อหน้าต่าง Drill-Down Modal"
-    title-md:
-      fontSize: "16px"
-      fontWeight: 600
-      lineHeight: "1.35"
-      use: "ชื่อเรื่องในตารางบันทึกข้อความ ชื่อข่าวประชาสัมพันธ์ และชื่อผู้บริหาร"
-    body-md:
-      fontSize: "15px"
-      fontWeight: 400
-      lineHeight: "1.55"
-      use: "เนื้อหาข่าวสารและคำอธิบายทั่วไป"
-    body-sm:
-      fontSize: "13.5px"
-      fontWeight: 400
-      lineHeight: "1.45"
-      use: "ข้อมูลในตาราง ป้ายส่วนงาน และคำอธิบายย่อยในการ์ด Bento"
-    label-mono:
-      fontFamily: "JetBrains Mono"
-      fontSize: "12px"
-      fontWeight: 600
-      lineHeight: "1.2"
-      use: "เลขที่หนังสือราชการ (เช่น ปข.6/ว.0241), หมายเลขโทรศัพท์ภายใน, วันที่ และรหัสคู่มือ SOP"
-    badge-uppercase:
-      fontSize: "10px"
-      fontWeight: 700
-      lineHeight: "1.2"
-      letterSpacing: "0.4px"
-      textTransform: "uppercase"
-      use: "ป้ายกำกับมุมการ์ด เช่น PRIORITY, DIRECTORY, EXECUTIVE, NEW"
+**Design Direction:** Tactile Pop & Friendly Postal (Modern Neo-Brutalism Lite)
 
-spacing:
-  base: "8px"
-  gap: "16px" # ระยะห่างมาตรฐานระหว่างการ์ดใน Bento Grid
-  card-padding: "24px" # ระยะขอบด้านในของการ์ด Bento มาตรฐาน
-  frame-padding: "20px" # ระยะขอบของกรอบ Bento Container รอบนอก
-  section-padding: "64px" # ระยะห่างแนวตั้งในหน้าต่าง Drill-Down
+**Version:** 3.1 (Complete Edition — รวม Hero, Systems, News, Documents, Footer)
 
-rounded:
-  control: "8px" # ปุ่มมาตรฐานและช่อง Input กรองข้อมูล
-  subcard: "14px" # การ์ดย่อยด้านในหรือรูปภาพประกอบข่าว
-  card: "20px" # ความโค้งมนของการ์ด Bento ทุกใบ
-  frame: "32px" # ความโค้งมนของกรอบใหญ่รอบนอก (Outer Bento Frame)
-  pill: "9999px" # แถบค้นหาหลัก ปุ่มตัวกรองส่วนงาน และป้ายสถานะทั้งหมด
+## 1. Design Philosophy & Core Principles
 
-elevation:
-  bento-rest: "0 1px 3px rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(221, 221, 221, 0.85)"
-  airbnb-hover: "rgba(0, 0, 0, 0.02) 0px 0px 0px 1px, rgba(0, 0, 0, 0.04) 0px 2px 6px 0px, rgba(0, 0, 0, 0.1) 0px 4px 8px 0px"
-  rausch-glow: "rgba(0, 0, 0, 0.02) 0px 0px 0px 1px, rgba(0, 0, 0, 0.05) 0px 6px 16px 0px, rgba(255, 56, 92, 0.12) 0px 12px 28px -4px"
----
+แนวทางการออกแบบนี้ผสมผสาน **ความสนุกและเป็นมิตร (Playfulness)** เข้ากับ **ความเป็นระเบียบระดับองค์กร (Enterprise Clarity)** โดยหยิบยกอัตลักษณ์ของกิจการไปรษณีย์ (โปสการ์ด, แสตมป์, สติกเกอร์พัสดุด่วน, แถบซองจดหมายอากาศ) มาตีความใหม่ผ่านภาษาการออกแบบ **Tactile UI**
 
-# การออกแบบพอร์ทัลสำนักงานไปรษณีย์เขต 6 (PaperFlow Bento Layout × Airbnb Palette)
+### หลักการสำคัญ 4 ประการ
 
-## 1. แนวคิดหลัก (Core Concept: Bento Summary → Full Drill-Down)
+1. **Physicality & Tactility (จับต้องได้จริง):** ทุกองค์ประกอบที่กดได้ต้องมี "น้ำหนัก" และ "มิติ" ผ่านเส้นขอบสีเข้ม (`2px solid #18181B`) และเงาทึบแบบ Offset (`4px 4px 0px`) เมื่อกดลงไปปุ่มต้องยุบตัวเหมือนกดปุ่มจริง
 
-เปลี่ยนรูปแบบหน้าเว็บจากหน้าเพจยาวที่ดูโล่งและต้องเลื่อนหน้าจอเยอะ ให้กลายเป็น **Bento Command Center (หน้าจอเดียวเห็นครบทุกส่วน)** ตามโครงสร้างของ **PaperFlow Design Layout** และใช้ระบบสีขาวสะอาด (`#ffffff`) ตัดกับสีแดงอมชมพู **Airbnb Rausch (`#ff385c`)** ตามมาตรฐาน **Airbnb Design System**
+2. **Controlled Whimsy (ขี้เล่นอย่างมีขอบเขต):** ใช้การเอียงองศาเล็กน้อย (`-2deg` ถึง `2deg`) เฉพาะกับสติกเกอร์ แท็ก และกรอบรูป Polaroid เท่านั้น ห้ามเอียงตารางข้อมูลหรือเนื้อหาที่ต้องอ่านยาวๆ
 
-- **จังหวะที่ 1: Bento Overview (หน้าแรก)** — ผู้ใช้เปิดเข้ามาจะพบกับการ์ด Bento ที่จัดวางอย่างสมดุลในกรอบเดียว แต่ละบล็อกทำหน้าที่แสดง **ข้อมูลสรุปแบบเรียลไทม์ (Executive Summary & Quick Actions)** ของทั้ง 6 ส่วนหลัก เช่น สรุปจำนวนบันทึกข้อความแยกตามส่วนงาน ข่าวเด่นล่าสุด ค้นหาเบอร์โทรศัพท์ด่วน และทำเนียบผู้บริหาร
-- **จังหวะที่ 2: Interactive Drill-Down (เมื่อคลิกเข้าไป)** — เมื่อผู้ใช้คลิกที่การ์ด Bento หรือคลิกปุ่มส่วนงานย่อยภายในบล็อก ระบบจะเปิด **Full Workspace View (หน้าต่างข้อมูลฉบับเต็ม)** ที่แสดงตารางบันทึกข้อความแบบดั้งเดิมพร้อมตัวกรองครบชุด หน้าอ่านข่าวทั้งหมด หรือตารางสมุดโทรศัพท์แบบละเอียดทันที
+3. **Color-Coded Scannability (แยกหมวดหมู่ด้วยสี):** ใช้สีสดใสระดับ Candy-Coated แยกตามส่วนงานและประเภทเอกสาร เพื่อให้เจ้าหน้าที่กวาดสายตาหาสิ่งที่ต้องการได้ในเสี้ยววินาที
 
----
+4. **High-Contrast Readability (อ่านง่ายสบายตา):** ใช้พื้นหลังสีครีมอุ่น (`#FAF8F5`) แทนสีขาวจ้า เพื่อลดอาการล้าสายตาจากการทำงานหน้าจอทั้งวัน และตัดด้วยตัวอักษรสีดำชาร์โคล (`#18181B`) ที่มีความคมชัดสูง
 
-## 2. โครงสร้างการจัดวาง Bento Grid ทั้ง 6 ส่วนหลัก (Bento Layout Mapping)
+## 2. Design Tokens (System Foundation)
 
-ใช้โครงสร้างตาราง **4 คอลัมน์ × 3 แถว (`gap: 16px`, `max-width: 1380px`)** บนหน้าจอ Desktop (และยุบเป็น 2 คอลัมน์บน Tablet / 1 คอลัมน์บน Mobile) โดยแบ่งพื้นที่ให้ทั้ง 6 ส่วนหลักดังนี้:
+### 2.1 Color System
 
-```text
-+-----------------------+-----------------------+-----------------------+-----------------------------+
-|                       |                       |                       |                             |
-|   [ส่วนที่ 1]           |   [ส่วนที่ 2.1]         |   [ส่วนที่ 2.2]         |   [ส่วนที่ 3.1]               |
-|   ข้อความต้อนรับ        |   ข่าวประชาสัมพันธ์      |   ภาพข่าวเด่นล่าสุด      |   บันทึกข้อความและคำสั่งการ     |
-|   "ยินดีต้อนรับสู่        |   (Editorial Summary  |   (Tactile Floating   |   (สรุปยอดรวม + ปุ่มกดเลือก    |
-|    สำนักงานไปรษณีย์     |    & Category Pills)  |    Photo Cards)       |    แยกตามส่วนงาน + ค้นหาด่วน)  |
-|    เขต 6"             |                       |                       |                             |
-|   (Col 1, Row 1-2)    +-----------------------+-----------------------+   (Col 4, Row 1-2)          |
-|                       |                       |                       |                             |
-|                       |   [ส่วนที่ 6]           |   [ส่วนที่ 3.2]         |                             |
-|                       |   ทำเนียบผู้บริหาร       |   สัดส่วนบันทึกข้อความ   |                             |
-|                       |   (ผู้บริหาร ปข.6 &     |   & หนังสือด่วนที่สุด     |                             |
-|                       |    หัวหน้าส่วนงาน)      |   (3-Stripe Action)   |                             |
-|                       |   (Col 2, Row 2)      |   (Col 3, Row 2)      |                             |
-+-----------------------+-----------------------+-----------------------+-----------------------------+
-|                       |                                               |                             |
-|   [ส่วนที่ 5]           |   [ส่วนที่ 4]                                   |   [ส่วนเสริม/Quick Info]     |
-|   หมายเลขโทรศัพท์ ปข.6 |   ระบบงานและคู่มือการปฏิบัติงาน (SOP)             |   ตราไปรษณีย์เขต 6 &         |
-|   (ค้นหาเบอร์ภายในด่วน  |   (รวมลิงก์ระบบงานสารสนเทศและไฟล์คู่มือ PDF)       |   สถานะระบบเครือข่าย 9 จังหวัด |
-|    แยกตามส่วนงาน/ปณ.)  |   (Col 2-3, Row 3)                            |   (Col 4, Row 3)            |
-|   (Col 1, Row 3)      |                                               |                             |
-+-----------------------+-----------------------------------------------+-----------------------------+
+| Token Name | Hex Code | Tailwind Class | การใช้งานหลัก | 
+| ----- | ----- | ----- | ----- | 
+| `bg-canvas` | `#FAF8F5` | `bg-[#FAF8F5]` | พื้นหลังหลักของทั้งหน้าเว็บ (Warm Cream) | 
+| `bg-dot-pattern` | `#D4D4D8` | Custom CSS | สีของลายจุดพื้นหลัง (Dot Grid 24px) | 
+| `surface-white` | `#FFFFFF` | `bg-white` | พื้นหลังการ์ดหลัก, ช่องกรอกข้อมูล | 
+| `ink-primary` | `#18181B` | `text-[#18181B]` | ข้อความหลัก, เส้นขอบ (`border-2`), เงา Offset | 
+| `ink-secondary` | `#52525B` | `text-neutral-600` | คำอธิบายรอง, เนื้อหาข่าว | 
+| `ink-muted` | `#71717A` | `text-neutral-500` | วันที่, Metadata, ข้อความกำกับ | 
+| `brand-postal` | `#FF3B30` | `bg-[#FF3B30]` | ปุ่ม Primary CTA, สติกเกอร์ `ด่วนที่สุด!`, Hover Accent | 
+| `accent-sunshine` | `#FFD43B` | `bg-[#FFD43B]` | ส่วนการเงิน (`กง.`), ไฮไลต์คำ, ปุ่มดาวรายการโปรด | 
+| `accent-sticky` | `#FEF08A` | `bg-[#FEF08A]` | พื้นหลังแถบ Pinned Favorites (Sticky Note) | 
+| `accent-skypop` | `#38BDF8` | `bg-[#38BDF8]` | ส่วนระบบไปรษณีย์ (`รป.`), แท็กบันทึกข้อความ | 
+| `accent-mint` | `#34D399` | `bg-[#34D399]` | แท็กคู่มือ PDF, สถานะเปิดทำการ, ระเบียบ | 
+| `accent-lilac` | `#C084FC` | `bg-[#C084FC]` | แท็กคำสั่ง, การ์ดข่าวรองพิเศษ (`#F3E8FF` สำหรับพื้นหลัง) | 
+
+### 2.2 Typography Scale
+
+ใช้ชุดฟอนต์ 3 ตระกูลเพื่อแยกบทบาทอย่างชัดเจน:
+
+* **Display / Headings:** `Prompt` (Weights: `600`, `700`, `800`) — ทรงกลมมน เป็นมิตร มีพลัง
+
+* **Body / UI Text:** `IBM Plex Sans Thai` (Weights: `400`, `500`, `600`, `700`) — อ่านง่ายมากในขนาดเล็ก เป็นระเบียบ
+
+* **Code / Numbers / Dates:** `JetBrains Mono` (Weights: `500`, `700`) — ใช้กับเลขที่หนังสือ (`ปณภ.6/ว.104`), รหัสหน่วยงาน (`กง.`, `รป.`), เวลาทำการ
+
+| Element | Font Family | Desktop Size | Mobile Size | Weight | Line Height | Letter Spacing | 
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
+| **Hero H1** | `Prompt` | `54px` (`3.375rem`) | `36px` (`2.25rem`) | `800` | `1.12` | `-0.02em` | 
+| **Section H2** | `Prompt` | `36px` (`2.25rem`) | `28px` (`1.75rem`) | `800` | `1.20` | `-0.015em` | 
+| **Card Title H3** | `Prompt` | `20px–24px` | `18px` | `700` | `1.30` | `-0.01em` | 
+| **Body Large** | `IBM Plex Sans Thai` | `18px` | `16px` | `400` | `1.60` | `0` | 
+| **Body Default** | `IBM Plex Sans Thai` | `14px–16px` | `14px` | `400` | `1.55` | `0` | 
+| **Badge / Pill** | `Prompt` / `Mono` | `12px` | `11px` | `700` | `1.00` | `0.02em` | 
+
+### 2.3 Elevation, Borders & Shadows (Tactile Physics)
+
+ไม่ใช้เงาฟุ้ง (Blur Shadow) แต่ใช้ **Hard Offset Shadow** ทั้งหมด:
+
+* **Standard Border:** `2px solid #18181B`
+
+* **Dashed Divider (ภายในกาด):** `2px dashed #E4E4E7`
+
+* **Shadow Levels:**
+
+  * `shadow-xs` (Badges/Stickers): `2px 2px 0px #18181B`
+
+  * `shadow-sm` (Buttons/Inputs): `3px 3px 0px #18181B`
+
+  * `shadow-md` (Standard Cards): `4px 4px 0px #18181B`
+
+  * `shadow-lg` (Hero/Footer Container & Hover Card): `7px 7px 0px #18181B` หรือ `8px 8px 0px #18181B`
+
+  * `shadow-footer-pop`: `6px 6px 0px #FF3B30` (เงาสีแดงตัดกับ Footer สีดำ)
+
+### 2.4 Border Radius System
+
+* **Outer Containers (Hero, Footer):** `36px` (`rounded-[36px]`)
+
+* **Standard Cards (App, News, Doc Row):** `24px` (`rounded-3xl`)
+
+* **Buttons, Inputs, Icon Boxes:** `16px` (`rounded-2xl`)
+
+* **Small Badges, Stickers:** `8px`–`12px` (`rounded-lg` / `rounded-xl`)
+
+* **Status Pills / Avatars:** `9999px` (`rounded-full`)
+
+### 2.5 Motion & Spring Physics
+
+* **Bouncy Easing Curve:** `cubic-bezier(0.34, 1.56, 0.64, 1)` (ให้ความรู้สึกเด้งเล็กน้อยแบบสปริง)
+
+* **Card Hover State:** `transform: translate(-2px, -3px); box-shadow: 7px 7px 0px #18181B;` (Duration: `250ms`)
+
+* **Button Hover State:** `transform: translate(-1px, -1px); box-shadow: 4px 4px 0px #18181B;` (Duration: `150ms`)
+
+* **Button Active (Pressed) State:** `transform: translate(2px, 2px); box-shadow: 1px 1px 0px #18181B;` (Duration: `100ms`)
+
+* **Sticker Hover:** จาก `rotate(-2deg)` หรือ `rotate(2deg)` กลับมาเป็น `rotate(0deg)`
+
+## 3. Global Canvas & Reusable Primitives
+
+### 3.1 Dot-Grid Canvas Background
+
+```
+body {
+  background-color: #FAF8F5;
+  background-image: radial-gradient(#D4D4D8 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
 ```
 
----
+### 3.2 Air Mail Stripe Pattern (กิมมิกแถบซองจดหมายอากาศ)
 
-## 3. รายละเอียดการออกแบบทั้ง 6 ส่วน (Bento Card & Drill-Down View)
+ใช้พาดด้านบนสุดของ **Hero Container** และ **Footer Container** (ความสูง `12px` / `h-3` พร้อม `border-b-2 border-[#18181B]`):
 
-### ส่วนที่ 1: ข้อความสำหรับต้อนรับ (Welcome & Identity Bento)
+```
+.airmail-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #FF3B30, #FF3B30 14px,
+    #FAF8F5 14px, #FAF8F5 24px,
+    #38BDF8 24px, #38BDF8 38px,
+    #FAF8F5 38px, #FAF8F5 48px
+  );
+}
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 1 แถวที่ 1–2 (การ์ดแนวตั้งฝั่งซ้ายมือตามต้นแบบ PaperFlow)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - มุมซ้ายบนแสดงจุดสีแดง Rausch (`#ff385c`) คู่กับชื่อย่อ `THP REGION 6` และปุ่มเข้าสู่ระบบเจ้าหน้าที่
-  - ตรงกลางแสดงข้อความต้อนรับหลัก **"ยินดีต้อนรับสู่สำนักงานไปรษณีย์เขต 6"** (`26px–28px`, น้ำหนัก `700`, สี `#222222`) พร้อมคำโปรย _"ศูนย์กลางเครือข่ายบริการไปรษณีย์ภาคเหนือตอนล่าง 9 จังหวัด มุ่งเน้นความรวดเร็ว ถูกต้อง และตรวจสอบได้"_
-  - พื้นหลังตกแต่งด้วยวงกลมซ้อนเรขาคณิตและแสงไล่เฉดสีชมพูอ่อน (`#ffd1da` → `#ffffff`)
-  - ด้านล่างมีปุ่มแคปซูลสี `#ff385c` **"ข้อมูลเครือข่าย ปข.6 ↗"** และแถบสรุปจำนวนที่ทำการไปรษณีย์ในสังกัด
-- **เมื่อคลิกเข้าไป (Drill-Down View):**
-  - แสดงหน้าแนะนำสำนักงานไปรษณีย์เขต 6 วิสัยทัศน์ พันธกิจ และแผนผังเครือข่ายที่ทำการไปรษณีย์ในสังกัดทั้ง 9 จังหวัด (นครสวรรค์, พิษณุโลก, กำแพงเพชร, ตาก, พิจิตร, เพชรบูรณ์, สุโขทัย, อุตรดิตถ์, อุทัยธานี)
+```
 
----
+### 3.3 Layout Grid & Spacing
 
-### ส่วนที่ 2: ข่าวประชาสัมพันธ์ (Public Relations & Activity Bento)
+* **Max Container Width:** `1152px` (`max-w-6xl mx-auto`)
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 2–3 แถวที่ 1 (แบ่งเป็นการ์ดข้อความผสมรูปภาพ + การ์ดรูปภาพซ้อนเอียง 2 ใบแบบ Tactile)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - **บล็อก 2.1 (Editorial Summary):** แสดงข้อความพาดหัวข่าวแบบมีรูปภาพขนาดจิ๋ว (`36x24px` ขอบมน) แทรกอยู่ในประโยคตามสไตล์ PaperFlow พร้อมปุ่มตัวเลขสรุปหมวดหมู่ `ข่าวสารและกิจกรรม (4)` และ `ข่าวประชาสัมพันธ์ทั่วไป (2)`
-  - **บล็อก 2.2 (Tactile Photo Showcase):** แสดงการ์ดรูปภาพข่าวล่าสุด 2 ใบวางซ้อนเอียงทำมุม `-8deg` และ `7deg` บนพื้นหลังสีเทาอุ่น `#f1efe9` เมื่อชี้เมาส์การ์ดจะกางออกอย่างนุ่มนวล พร้อมป้ายวันที่อัปเดตล่าสุดด้วยฟอนต์ `JetBrains Mono`
-- **เมื่อคลิกเข้าไป (Drill-Down View):**
-  - เปิดหน้ารวมข่าวประชาสัมพันธ์ฉบับเต็ม โดยมีปุ่มกรองหมวดหมู่ทรงแคปซูล (`ทั้งหมด`, `ข่าวสารและกิจกรรม`, `ข่าวประชาสัมพันธ์ทั่วไป`)
-  - ด้านซ้ายแสดง **การ์ดข่าวเด่นขนาดใหญ่ (Featured News)** พร้อมภาพประกอบขนาดใหญ่และเนื้อหาเกริ่นนำ ด้านขวาแสดงรายการข่าวย่อยเรียงลงมาให้คลิกอ่านรายละเอียดและดูแกลเลอรีภาพทั้งหมดได้
+* **Horizontal Padding:** `16px` (Mobile) / `24px` (Desktop)
 
----
+* **Vertical Section Gap:** `80px` (`space-y-20`)
 
-### ส่วนที่ 3: บันทึกข้อความและคำสั่งการ (Memos & Directives Smart Hub)
+## 4. Section-by-Section Detailed Specification
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 4 แถวที่ 1–2 (การ์ดใหญ่ฝั่งขวาสุด) และ คอลัมน์ที่ 3 แถวที่ 2 (การ์ด 3 แถบสีเปรียบเทียบสัดส่วน)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - **บล็อก 3.1 (Hero Summary Card):**
-    - แถบบนแสดงสถานะ `สารบรรณ ปข.6` พร้อมลิงก์ด่วน `ทั้งหมด (148)` | `คำสั่งการ (34)` | `ด่วนที่สุด (12)` (สี `#ff385c`)
-    - ตรงกลางแสดงหัวข้อใหญ่ **"บันทึกข้อความและคำสั่งการ"** พร้อมตัวเลขสรุปยอดรวมทั้งหมด
-    - **ปุ่มแคปซูลสรุปจำนวนแยกตามส่วนงาน (Interactive Department Pills):** แสดงชื่อส่วนงานคู่กับจำนวนบันทึกข้อความที่มีอยู่ในแต่ละส่วนงาน เช่น:
-      - `[● บริหารงานทั่วไป 42]`
-      - `[● ส่วนปฏิบัติการ 38]`
-      - `[● คุณภาพและบริการ 29]`
-      - `[● ทรัพย์สินและพัสดุ 21]`
-      - `[● การเงินและบัญชี 18]`
-    - **แถบค้นหาด่วนทรงแคปซูล (`rounded-full`):** พิมพ์เลขที่หนังสือหรือชื่อเรื่องแล้วกดปุ่มสี `#ff385c` **"เปิดตาราง →"** เพื่อค้นหาได้ทันทีจากหน้าแรก
-  - **บล็อก 3.2 (3-Stripe Department & Priority Action Card):**
-    - ถอดแบบจากการ์ดแถบสี 3 ชั้นของ PaperFlow ด้านบนแสดงจำนวนหนังสือด่วนที่สุดที่ต้องดำเนินการ ด้านล่างเป็นแถบสี 3 ชั้น (`#eae8e1`, `#ffd1da`, `#ff385c`) แสดงสัดส่วนเอกสารและปุ่ม `ACTION ↗` เพื่อเปิดดูรายการด่วนที่สุดทันที
-- **เมื่อคลิกเข้าไป (Drill-Down View - ตารางบันทึกข้อความแบบเต็ม):**
-  - หากผู้ใช้คลิกที่ปุ่ม `[ส่วนปฏิบัติการ 38]` บนหน้า Bento ระบบจะเปิดหน้าต่างตารางบันทึกข้อความและ **กรองเฉพาะส่วนปฏิบัติการให้โดยอัตโนมัติ** (สามารถกดสลับดูส่วนงานอื่น ๆ ได้จากแถบการ์ดสรุปด้านบนของตาราง)
-  - ประกอบด้วยแผงตัวกรอง 4 ช่อง (ช่องค้นหาคำสำคัญ, ดรอปดาวน์เลือกส่วนงาน, ดรอปดาวน์ประเภทเอกสาร, ดรอปดาวน์ระดับความด่วน/วันที่)
-  - แสดงตารางข้อมูลมาตรฐาน 7 คอลัมน์ (`ลำดับ`, `เลขที่หนังสือ` ใช้ฟอนต์ `JetBrains Mono`, `เรื่อง` พร้อมป้าย `ด่วนที่สุด` สี `#ff385c` และป้าย `PDF`, `ส่วนงาน`, `ประเภท`, `ลงวันที่`, และปุ่มวงกลม `เปิดดู/ดาวน์โหลด`)
+### 4.0 Hero Section (Playful Postcard & Stamp Hero)
 
----
+* **Container:** การ์ดสีขาวขนาดใหญ่ `rounded-[36px]`, `border-2 border-ink`, `shadow-[8px_8px_0px_#18181B]` ด้านบนสุดคาดด้วย `.airmail-stripe`
 
-### ส่วนที่ 4: ระบบงานและคู่มือการปฏิบัติงาน (Operational Systems & SOP Collection)
+* **Internal Padding:** `24px` (Mobile) / `40px` (Tablet) / `48px` (Desktop)
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 2–3 แถวที่ 3 (การ์ดแนวกว้างตรงกลางด้านล่าง)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - ด้านบนมีป้ายไอคอน `Collection • ระบบงาน & คู่มือปฏิบัติงาน`
-  - ตรงกลางแสดงหัวข้อ **"ระบบงานและคู่มือการปฏิบัติงาน"** พร้อมสรุปจำนวนแยกชัดเจน เช่น **ระบบงานสารสนเทศ (9 ระบบ)** และ **คู่มือการปฏิบัติงานมาตรฐาน SOP (15 ฉบับ)**
-  - ด้านล่างแสดงปุ่มแคปซูลแยกหมวดหมู่ `[🖥️ ระบบงานออนไลน์ (9)]`, `[เปิดคลังระบบงานและคู่มือ ↗]`, และ `[📘 คู่มือ PDF (15)]`
-- **เมื่อคลิกเข้าไป (Drill-Down View):**
-  - แสดงหน้าคลังระบบงานและคู่มือที่มีช่องค้นหามุมขวาบน พร้อมปุ่มสลับหมวดหมู่ตามส่วนงาน
-  - แสดงผลเป็นการ์ดระบบงานและคู่มือในรูปแบบตาราง 3 คอลัมน์ แต่ละใบระบุรหัส (`SYS-01`, `SOP-01` ด้วยฟอนต์ `JetBrains Mono`), สังกัดส่วนงาน, ชื่อระบบ/คู่มือ และปุ่มกดเข้าสู่ระบบงานหรือดาวน์โหลดไฟล์ PDF
+* **Grid Layout:** 12-Column Grid (`gap-8 lg:gap-10 items-center`)
 
----
+#### ฝั่งซ้าย (7 Columns — Typography & Universal Search)
 
-### ส่วนที่ 5: หมายเลขโทรศัพท์ ปข.6 (Internal Phone Directory Bento)
+1. **Top Sticker Row:**
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 1 แถวที่ 3 (การ์ดมุมซ้ายล่าง)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - มุมซ้ายบนติดป้าย `PHONE DIRECTORY` คู่กับไอคอนโทรศัพท์สี `#ff385c`
-  - แสดงหัวข้อ **"หมายเลขโทรศัพท์ ปข.6"** พร้อมจำนวนหมายเลขในระบบ (เช่น `86 หมายเลข / 9 จังหวัด`)
-  - มี **ช่องค้นหาเบอร์ด่วน (Quick Extension Finder)** สำหรับพิมพ์ชื่อส่วนงาน ชื่อที่ทำการไปรษณีย์ หรือเลขเบอร์ภายใน
-  - แสดงรายการเบอร์ติดต่อหลัก 3 แถวด้านล่างด้วยฟอนต์ `JetBrains Mono` เช่น:
-    - `ส่วนบริหารงานทั่วไป (กลาง)` — `056-255-xxx ต่อ 101`
-    - `ศูนย์ควบคุมการขนส่ง ปข.6` — `056-255-xxx ต่อ 205`
-    - `แจ้งเหตุขัดข้องระบบไอที` — `ภายใน 409`
-- **เมื่อคลิกเข้าไป (Drill-Down View):**
-  - เปิดสมุดโทรศัพท์อิเล็กทรอนิกส์ฉบับเต็ม แบ่งแท็บออกเป็น **1) เบอร์ภายในสำนักงานไปรษณีย์เขต 6 (แยกตาม 5 ส่วนงาน)** และ **2) เบอร์โทรศัพท์ที่ทำการไปรษณีย์ในสังกัดทั้ง 9 จังหวัด**
-  - มีช่องค้นหาแบบเรียลไทม์ (ค้นหาจากชื่อเจ้าหน้าที่, ตำแหน่ง, ส่วนงาน, รหัสปณ., หรือหมายเลขโทรศัพท์) พร้อมปุ่มกดคัดลอกเบอร์ (`Copy`) หรือกดโทรออก (`tel:`) บนมือถือได้ทันที
+   * Badge 1: `📮 THAILAND POST • REGION 6` (พื้นหลัง `brand-postal`, ตัวหนังสือขาว, เอียง `-1deg`, `shadow-xs`)
 
----
+   * Badge 2: `● พิษณุโลก • ภาคเหนือตอนล่าง` (พื้นหลัง `accent-mint/40`, จุดสีเขียวกระพริบ `animate-pulse`, เอียง `1deg`)
 
-### ส่วนที่ 6: ทำเนียบผู้บริหาร (Executive Directory Bento)
+2. **Main Headline:**
 
-- **ตำแหน่งใน Bento Grid:** คอลัมน์ที่ 2 แถวที่ 2 (การ์ดตรงกลาง)
-- **สิ่งที่แสดงบนการ์ด Bento:**
-  - มุมซ้ายบนแสดงป้าย `EXECUTIVE DIRECTORY` สีม่วงเข้ม `#460479` (`luxe`)
-  - แสดงการ์ดโปรไฟล์ย่อของ **ผู้จัดการฝ่ายไปรษณีย์เขต 6** (รูปถ่ายกรอบมน, ชื่อ-นามสกุล, ตำแหน่ง)
-  - ด้านล่างแสดงรูปโปรไฟล์ขนาดเล็กซ้อนกัน (Stacked Avatars) ของรองผู้จัดการฝ่ายฯ และหัวหน้าส่วนงานทั้ง 5 ส่วนงาน พร้อมปุ่ม **"ดูทำเนียบผู้บริหารทั้งหมด (8) →"**
-- **เมื่อคลิกเข้าไป (Drill-Down View):**
-  - แสดงโครงสร้างผู้บริหารสำนักงานไปรษณีย์เขต 6 แบบ **Organizational Hierarchy**
-  - แถวบนสุดเป็นการ์ดผู้จัดการฝ่ายไปรษณีย์เขต 6 ขนาดเด่น ถัดลงมาเป็นรองผู้จัดการฝ่ายฯ และการ์ดหัวหน้าส่วนงานทั้ง 5 ส่วนงาน (ระบุรูปถ่าย, ชื่อ-นามสกุล, ตำแหน่ง, ส่วนงานที่กำกับดูแล, เบอร์โทรศัพท์ภายใน และอีเมลติดต่อราชการ)
+   * ข้อความ: `สำนักงานไปรษณีย์ [เขต 6]`
 
----
+   * คำว่า **"เขต 6"** หุ้มด้วยกล่องสติกเกอร์สี `accent-sunshine`, `border-2`, `shadow-sm`, `rounded-2xl`, เอียง `-2deg`
 
-## 4. เอฟเฟกต์และการโต้ตอบ (Motion & Atmospheric Effects)
+3. **Subtitle:** คำอธิบายสั้นกระชับ พร้อมขีดเส้นใต้เน้นคำสำคัญด้วย `underline decoration-[#FF3B30] decoration-2 underline-offset-4`
 
-1. **Cursor-Tracked Rausch Spotlight Border:**
-   - การ์ด Bento ทุกใบใช้ CSS Radial Gradient ที่ผูกกับพิกัดเมาส์ (`--mouse-x`, `--mouse-y`) ทำให้เกิดแสงสีแดงอมชมพู `#ff385c` วิ่งตามขอบการ์ดอย่างนุ่มนวลเวลาลากเมาส์ผ่าน
-2. **Airbnb Elevation & Hover Lift:**
-   - เมื่อชี้เมาส์บนการ์ด Bento ตัวการ์ดจะลอยขึ้น `translateY(-4px)` ด้วย Easing แบบ `cubic-bezier(0.22, 1, 0.36, 1)` พร้อมเงา 3 ชั้นตามสูตรของ Airbnb
-3. **Tactile Micro-Interactions:**
-   - การ์ดรูปภาพซ้อนกันในส่วนข่าวประชาสัมพันธ์และรูปโปรไฟล์ในส่วนทำเนียบผู้บริหารจะขยับแยกออกจากกันเล็กน้อยเมื่อนำเมาส์ไปวาง (Hover Fan-Out)
-4. **Unified Workspace Modal Navigation:**
-   - เมื่อคลิกเปิดหน้าต่างข้อมูลฉบับเต็ม (Drill-Down Modal) ด้านบนสุดของหน้าต่างจะมี **แถบสลับหมวดหมู่ทั้ง 6 ส่วน** ทำให้ผู้ใช้สามารถสลับจาก _ตารางบันทึกข้อความ_ ไปยัง _หมายเลขโทรศัพท์ ปข.6_ หรือ _ทำเนียบผู้บริหาร_ ได้ทันทีโดยไม่ต้องกดปิดหน้าต่างก่อน
+4. **Chunky Universal Search Bar:**
 
----
+   * ช่อง Input พื้นหลัง `bg-canvas`, `border-2`, `shadow-md`, `rounded-2xl` (Focus แล้วเปลี่ยนพื้นหลังเป็น `bg-sunshine/15`)
 
-## 5. กฎเหล็กในการพัฒนา (Design Guardrails)
+   * ปุ่ม `ค้นหาเลย!` สี `brand-postal` ตัวหนังสือขาว กดยุบได้ (`tactile-btn`)
 
-- **ห้ามกลับไปใช้หน้าเพจขาวโล่งแบบเดิม:** หน้าแรกต้องคุมให้อยู่ในกรอบ **PaperFlow Framed Bento Container** พื้นหลังสี `#f4f3ef` ที่จัดวางการ์ดสีขาว `#ffffff` อย่างสมดุลและมีความหนาแน่นของข้อมูลที่เหมาะสม
-- **คุมโทนสี Airbnb อย่างเคร่งครัด:** ใช้สีแดงอมชมพู `#ff385c` เป็นสีเน้นหลักเพียงสีเดียวบนพื้นหลังสีขาว `#ffffff` และสีเทาอ่อน `#f7f7f7` ห้ามใช้สีน้ำเงินเข้มทึบแบบเว็บราชการยุคเก่า
-- **ใช้ฟอนต์ Mono กับข้อมูลรหัสและตัวเลขเสมอ:** เลขที่หนังสือราชการ (`ปข.6/ว.xxxx`), หมายเลขโทรศัพท์, รหัสไปรษณีย์ และวันที่ ต้องใช้ฟอนต์ `JetBrains Mono` เสมอเพื่อความคมชัดและอ่านง่ายในพริบตา
-- **ทุก Bento ต้องกดเพื่อดูข้อมูลจริงได้:** ปุ่มจำนวนบันทึกข้อความของแต่ละส่วนงาน ปุ่มหมวดหมู่ข่าว และช่องค้นหาเบอร์โทรศัพท์บนหน้า Bento ต้องส่งค่าตัวกรอง (Filter State) เข้าไปยังหน้าตารางฉบับเต็มทันทีที่กด
+5. **Quick Jump Pills:** ปุ่มทางลัดเลื่อนไปยัง Section ต่างๆ (`🚀 ระบบงาน`, `📣 ข่าวสารล่าสุด`, `📑 หนังสือเวียน`) ใช้พื้นหลังพาสเทลอ่อน (`sunshine/40`, `skypop/30`, `mint/30`)
+
+#### ฝั่งขวา (5 Columns — Polaroid Building Frame)
+
+1. **Floating Round Stamp (มุมขวาบน):** วงกลมขนาด `80px x 80px` สี `accent-sunshine`, `border-2`, เอียง `12deg` แสดงข้อความ `CALL 1545` (Hover แล้วหมุนกลับมา `0deg`)
+
+2. **Postcard Frame:** กรอบพื้นหลัง `bg-canvas`, `p-3.5`, `rounded-[28px]`, `border-2`, `shadow-[6px_6px_0px_#18181B]`, เอียง `1deg` (Hover แล้วตั้งตรง `0deg`)
+
+3. **Photo Area:** สัดส่วน `4:3`, `rounded-2xl`, `border-2`, มีป้าย `📍 PHITSANULOK HQ` สีขาวขอบดำลอยอยู่มุมซ้ายล่าง
+
+4. **Caption & Staff Login Strip:** ด้านล่างภาพแสดงวันเวลาทำการ (`จันทร์ – ศุกร์ 08:30 – 16:30 น.`) คู่กับปุ่ม `เข้าสู่ระบบเจ้าหน้าที่ →` สีดำ (Hover เป็นสีแดง)
+
+### 4.1 ระบบงานและคู่มือปฏิบัติงาน (Sticker & Toybox Launcher)
+
+* **Section Header:**
+
+  * ด้านซ้าย: Sticker Tag `🚀 SYSTEMS & MANUALS` (สี `sunshine` เอียง `-1deg`) + H2 + คำอธิบาย
+
+  * ด้านขวา: **Chunky Filter Pills** (`ทั้งหมด`, `กง. การเงินฯ`, `รป. ระบบไปรษณีย์ฯ`)
+
+    * *Active State:* พื้นหลังสี `ink-primary` ตัวหนังสือขาว
+
+    * *Inactive State:* พื้นหลังสีประจำหน่วยงาน (`sunshine` / `skypop`) ตัวหนังสือดำ
+
+* **Pinned Favorites Bar (Sticky Note):**
+
+  * กล่องแนวนอนเต็มความกว้าง พื้นหลัง `#FEF08A`, `rounded-3xl`, `border-2`, `shadow-md`, `p-5`
+
+  * ด้านซ้าย: ไอคอนดาวในกล่องขาวเอียง `-3deg` + ชื่อหัวข้อ "รายการโปรดของคุณ (Pinned)"
+
+  * ด้านขวา: รายการปุ่มทางลัดสีขาว (`tactile-btn`) กดเปิดระบบได้ทันที
+
+  * *Empty State:* หากยังไม่ได้ปักหมุด ให้แสดงข้อความจางๆ ว่า *"กดปุ่มดาว ☆ บนการ์ดระบบงาน เพื่อปักหมุดทางลัดไว้ตรงนี้"*
+
+* **App Cards Grid:** `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6`
+
+  * **Card Anatomy:**
+
+    * *Top Row:* ไอคอนขนาด `56px x 56px` (`rounded-2xl`, `border-2`, พื้นหลังสีตามหมวดหมู่, Hover แล้วหมุน `6deg`) | ด้านขวาเป็นสติกเกอร์ส่วนงาน (`กง.`/`รป.`) + ปุ่มดาว `★`/`☆` (`36px x 36px`)
+
+    * *Middle:* แท็กประเภท (`WEB SYSTEM` / `MANUAL PDF` ฟอนต์ Mono) + ชื่อระบบ (H3) + คำอธิบาย 2 บรรทัด
+
+    * *Bottom (คั่นด้วยเส้นประ `border-t-2 border-dashed`):* ชื่อเต็มส่วนงานด้านซ้าย + ปุ่ม `เปิดใช้งาน ↗` สีดำด้านขวา
+
+### 4.2 ข่าวสารและประชาสัมพันธ์ล่าสุด (Postal Stamp Gallery)
+
+* **Section Header:** Sticker Tag `📣 NEWS & UPDATES` (สี `postal` ตัวหนังสือขาว เอียง `1deg`) + H2 + ปุ่ม `ดูข่าวทั้งหมด →`
+
+* **Asymmetric 12-Column Grid (`gap-6`):**
+
+  * **Featured Story (7 Columns):**
+
+    * ภาพปกความสูง `256px–288px` (`border-b-2 border-ink`), Hover แล้วภาพซูม `scale-105 duration-500`
+
+    * **Stamp Badge (มุมซ้ายบนของภาพ):** `📮 รป. • ข่าวเด่น` พื้นหลัง `skypop`, ขอบดำ, เอียง `-2deg`
+
+    * เนื้อหา: วันที่ + ส่วนงาน (Mono) -> พาดหัวขนาด `24px` -> คำโปรย 2–3 บรรทัด -> เส้นประคั่น -> ชื่อผู้โพสต์ + ลิงก์ `อ่านต่อเลย →` สีแดง
+
+  * **Secondary News Stack (5 Columns):**
+
+    * การ์ดแนวตั้ง 2 ใบซ้อนกัน (`flex flex-col gap-6`), สูงเท่ากันเพื่อรับกับความสูงของข่าวเด่นด้านซ้าย
+
+    * *Visual Variety:* การ์ดใบที่ 1 ใช้พื้นหลังสีขาว (`bg-white`), การ์ดใบที่ 2 ใช้พื้นหลังสีม่วงอ่อนพาสเทล (`bg-[#F3E8FF]`) เพื่อสร้างจังหวะสีที่ไม่จำเจ
+
+### 4.3 หนังสือเวียนและบันทึกข้อความ (Express Parcel Feed)
+
+* **Section Header:** Sticker Tag `📑 DOCUMENTS & CIRCULARS` (สี `mint` เอียง `-1deg`) + H2 + ช่องค้นหาเอกสาร (`w-full md:w-72`, `rounded-2xl`, `border-2`, `shadow-sm`)
+
+* **Feed Container:** เปลี่ยนจากตาราง HTML แบบเดิม เป็น **Card Stack (`space-y-4`)** โดยแต่ละเอกสารคือ 1 `tactile-card` (`rounded-3xl`, `p-5 sm:px-6`)
+
+* **Document Row Anatomy (Flexbox):**
+
+  1. **Date & Code Box (ซ้ายสุด, `w-36`):** กล่องสีครีม `bg-canvas`, `rounded-2xl`, `border-2` แสดงเลขที่หนังสือ (Mono Bold) ด้านบน และวันที่ด้านล่าง
+
+  2. **Content & Status (ตรงกลาง):**
+
+     * *Badge Row:* แสดงระดับความเร่งด่วน + ประเภทเอกสาร + ส่วนงาน + จำนวนไฟล์แนบ (`📎 1 ไฟล์แนบ` / `🔗 1 ลิงก์แนบ`)
+
+     * **Urgency Visual Hierarchy:**
+
+       * `ด่วนที่สุด`: สติกเกอร์สี `brand-postal` ตัวหนังสือขาว ขอบดำ `shadow-xs` เอียง `-2deg` พร้อมไอคอน `⚡ ด่วนที่สุด!`
+
+       * `ด่วนมาก`: สติกเกอร์สีส้มสด (`#FB923C`) ตัวหนังสือดำ ขอบดำ
+
+       * `ด่วน`: สติกเกอร์สีเหลือง (`#FFD43B`) ตัวหนังสือดำ ขอบดำ
+
+     * *Document Title:* ชื่อเรื่องขนาด `16px–18px` Font `Prompt` Bold
+
+  3. **Action Button (ขวาสุด):** ปุ่ม `เปิดดูเอกสาร ↗` (Default พื้นขาวขอบดำ / Hover เป็นพื้นดำหรือแดงสำหรับเอกสารด่วน)
+
+### 4.4 Footer (Playful Air Mail Card Footer)
+
+* **Container:** การ์ดสีดำชาร์โคล (`bg-[#18181B]`) ขนาดใหญ่ `rounded-[36px]`, `border-2 border-ink`, เงาสีแดงสด `shadow-[6px_6px_0px_#FF3B30]`
+
+* **Top Edge:** คาดด้วยแถบ `.airmail-stripe` (`h-3`)
+
+* **Content Grid (12 Columns, `p-8 sm:p-12`):**
+
+  * **Col 1–5 (Brand):** สติกเกอร์ `📮 THAILAND POST • REGION 6` + ชื่อหน่วยงาน + คำอธิบาย + ปุ่ม `📞 Contact Center 1545` สีเหลือง `accent-sunshine` ตัวหนังสือดำ (`tactile-btn`)
+
+  * **Col 6–8 (Quick Links):** หัวข้อสี `sunshine` + ลิงก์พร้อม Emoji นำหน้า
+
+  * **Col 9–12 (Contact):** หัวข้อสี `skypop` + ที่อยู่และเวลาทำการ
+
+* **Bottom Bar (`border-t border-white/15 pt-6`):** ลิขสิทธิ์ด้านซ้าย + ปุ่ม `↑ กลับขึ้นด้านบน` ทรง Pill ด้านขวา
+
+## 5. Responsive Behavior Guidelines
+
+| Breakpoint | Grid & Layout Adaptation | 
+| ----- | ----- | 
+| **Mobile (`< 640px`)** | • Hero ยุบเป็น 1 คอลัมน์ (Typography อยู่บน, Polaroid อยู่ล่าง) ซ่อนสติกเกอร์วงกลม `1545` เพื่อไม่ให้บังภาพ | 
+
+• ปุ่มค้นหาขยายเต็มความกว้าง (`w-full`)
+
+• Document Row ปรับกล่องเลขที่หนังสือเป็นแนวนอนด้านบนชื่อเรื่อง และปุ่ม `เปิดดูเอกสาร` ชิดขวา |
+| **Tablet (`640px – 1023px`)** | • App Cards แสดงผลแบบ 2 คอลัมน์ (`sm:grid-cols-2`)
+
+• ข่าวสารยังคงเรียงแนวตั้ง (Featured ด้านบน, Secondary 2 ใบเรียงคู่กันด้านล่าง) |
+| **Desktop (`>= 1024px`)** | • แสดงผลเต็มรูปแบบ 12-Column Asymmetric Grid ทั้งใน Hero (7/5) และ News (7/5)
+
+• App Cards แสดงผลแบบ 3 คอลัมน์ (`lg:grid-cols-3`) |
+
+## 6. Accessibility (a11y) & Polish Checklist
+
+1. **Color Contrast:** ข้อความหลัก (`#18181B`) บนพื้นหลังครีม (`#FAF8F5`), ขาว (`#FFFFFF`), เหลือง (`#FFD43B`), ฟ้า (`#38BDF8`) และมิ้นต์ (`#34D399`) ผ่านเกณฑ์ **WCAG AA/AAA** ทั้งหมด
+
+2. **Keyboard Focus State:** ทุกปุ่มและลิงก์ต้องมี `focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40` เพื่อรองรับการใช้งานผ่านคีย์บอร์ด
+
+3. **Reduced Motion:** รองรับผู้ใช้ที่ปิดแอนิเมชันในระบบปฏิบัติการ:
+
+   ```
+   @media (prefers-reduced-motion: reduce) {
+     .tactile-card, .tactile-btn, * {
+       transition: none !important;
+       animation: none !important;
+     }
+   }
+   
+   ```
+
+## 7. Developer Handoff: Tailwind Config Snippet
+
+สามารถนำค่าด้านล่างไปวางใน `tailwind.config.js` เพื่อเริ่มพัฒนาได้ทันที:
+
+```
+// tailwind.config.js
+module.exports = {
+  theme: {
+    extend: {
+      fontFamily: {
+        display: ['"Prompt"', 'sans-serif'],
+        sans: ['"IBM Plex Sans Thai"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+      },
+      colors: {
+        cream: '#FAF8F5',
+        ink: '#18181B',
+        postal: '#FF3B30',
+        sunshine: '#FFD43B',
+        skypop: '#38BDF8',
+        mint: '#34D399',
+        lilac: '#C084FC',
+      },
+      boxShadow: {
+        'tactile-xs': '2px 2px 0px #18181B',
+        'tactile-sm': '3px 3px 0px #18181B',
+        'tactile-md': '4px 4px 0px #18181B',
+        'tactile-lg': '7px 7px 0px #18181B',
+        'tactile-xl': '8px 8px 0px #18181B',
+        'tactile-red': '6px 6px 0px #FF3B30',
+      },
+      transitionTimingFunction: {
+        'bouncy': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+}
+
+```
