@@ -44,7 +44,6 @@ import {
   Pin,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   User,
   X,
 } from "lucide-react";
@@ -110,20 +109,53 @@ const columnHelper = createColumnHelper<
 
 const EMPTY_DOCUMENTS: PublicDocumentItem[] = [];
 
-const PRIORITY_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "ALL", label: "ทุกชั้นความเร็ว" },
-  { value: "normal", label: "ปกติ" },
-  { value: "urgent", label: "ด่วน" },
-  { value: "very_urgent", label: "ด่วนมาก" },
-  { value: "most_urgent", label: "ด่วนที่สุด" },
+const PRIORITY_FILTER_OPTIONS: Array<{
+  value: doc_priority;
+  label: string;
+  activeClass: string;
+  inactiveClass: string;
+  chipClass: string;
+  iconName?: "urgent-bolt" | "very-urgent-flame" | "urgent-clock";
+}> = [
+  {
+    value: "most_urgent",
+    label: "ด่วนที่สุด",
+    activeClass: "bg-[#FF3B30] text-white -rotate-1",
+    inactiveClass: "bg-white text-[#18181B] hover:bg-[#FF3B30]/15",
+    chipClass: "bg-[#FF3B30] text-white",
+    iconName: "urgent-bolt",
+  },
+  {
+    value: "very_urgent",
+    label: "ด่วนมาก",
+    activeClass: "bg-[#FB923C] text-[#18181B]",
+    inactiveClass: "bg-white text-[#18181B] hover:bg-[#FB923C]/25",
+    chipClass: "bg-[#FB923C] text-[#18181B]",
+    iconName: "very-urgent-flame",
+  },
+  {
+    value: "urgent",
+    label: "ด่วน",
+    activeClass: "bg-[#FFD43B] text-[#18181B]",
+    inactiveClass: "bg-white text-[#18181B] hover:bg-[#FFD43B]/35",
+    chipClass: "bg-[#FFD43B] text-[#18181B]",
+    iconName: "urgent-clock",
+  },
+  {
+    value: "normal",
+    label: "ปกติ",
+    activeClass: "bg-[#18181B] text-white",
+    inactiveClass: "bg-white text-[#18181B] hover:bg-[#FAF8F5]",
+    chipClass: "bg-[#FAF8F5] text-[#18181B]",
+  },
 ];
 
-const PRIORITY_LABEL_MAP: Record<string, string> = {
-  normal: "ปกติ",
-  urgent: "ด่วน",
-  very_urgent: "ด่วนมาก",
-  most_urgent: "ด่วนที่สุด",
-};
+const PRIORITY_META_MAP: Record<
+  doc_priority,
+  (typeof PRIORITY_FILTER_OPTIONS)[number]
+> = Object.fromEntries(
+  PRIORITY_FILTER_OPTIONS.map((opt) => [opt.value, opt]),
+) as Record<doc_priority, (typeof PRIORITY_FILTER_OPTIONS)[number]>;
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
@@ -189,7 +221,7 @@ function TactilePriorityBadge({
   );
 }
 
-interface TactileSelectOption {
+interface TactileMultiSelectOption {
   value: string;
   label: string;
   badgeText?: string;
@@ -198,20 +230,22 @@ interface TactileSelectOption {
 }
 
 /**
- * Tactile Pop Select Dropdown (landing.md V3.1)
- * Renders menu via LandingModalPortal (position: fixed) so it is never clipped
- * by overflow-hidden containers or animated drawers.
+ * Tactile Pop Multi-Select Dropdown (landing.md V3.1)
+ * Supports selecting multiple options with tactile checkboxes, color-coded stickers,
+ * and portaled menu rendering so it is never clipped by overflow-hidden containers.
  */
-function TactileSelect({
+function TactileMultiSelect({
   label,
-  value,
+  allLabel,
+  values,
   options,
   onChange,
 }: {
   label: string;
-  value: string;
-  options: TactileSelectOption[];
-  onChange: (nextVal: string) => void;
+  allLabel: string;
+  values: string[];
+  options: TactileMultiSelectOption[];
+  onChange: (nextVals: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{
@@ -229,12 +263,9 @@ function TactileSelect({
     if (!btn) return null;
     const rect = btn.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
-    const estimatedHeight = Math.min(options.length * 42 + 16, 260);
+    const estimatedHeight = Math.min(options.length * 42 + 108, 340);
     const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
-    const width = Math.min(
-      Math.max(rect.width, 220),
-      window.innerWidth - 16,
-    );
+    const width = Math.min(Math.max(rect.width, 250), window.innerWidth - 16);
     const left = Math.max(
       8,
       Math.min(rect.left, window.innerWidth - width - 8),
@@ -298,37 +329,95 @@ function TactileSelect({
     };
   }, [open, computeMenuPosition]);
 
-  const activeOption = options.find((o) => o.value === value) || options[0];
-  const isFiltered = value !== "ALL";
+  const selectedSet = useMemo(() => new Set(values), [values]);
+  const selectedOptions = useMemo(
+    () => options.filter((o) => selectedSet.has(o.value)),
+    [options, selectedSet],
+  );
+  const isFiltered = selectedOptions.length > 0;
+  const hasBadges = options.some((o) => Boolean(o.badgeText));
+
+  const toggleOption = (optValue: string) => {
+    const nextSet = new Set(selectedSet);
+    if (nextSet.has(optValue)) {
+      nextSet.delete(optValue);
+    } else {
+      nextSet.add(optValue);
+    }
+    const orderedNext = options
+      .filter((o) => nextSet.has(o.value))
+      .map((o) => o.value);
+    onChange(orderedNext);
+  };
 
   return (
     <div ref={containerRef} className="relative">
-      <label className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600">
-        {label}
+      <label className="mb-1.5 flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+        <span>{label}</span>
+        {isFiltered && (
+          <span className="rounded-md bg-[#18181B] px-1.5 py-0.2 font-mono text-[10px] font-bold text-[#FFD43B]">
+            {selectedOptions.length}
+          </span>
+        )}
       </label>
       <button
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
         aria-expanded={open}
+        aria-haspopup="listbox"
         className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border-2 border-[#18181B] px-3.5 text-left text-[13px] font-bold text-[#18181B] shadow-[3px_3px_0px_#18181B] transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_#18181B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
           isFiltered ? "bg-[#FEF08A]" : "bg-white hover:bg-[#FAF8F5]"
         }`}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          {activeOption?.badgeText && (
-            <span
-              className={`shrink-0 rounded-md border border-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#18181B] ${activeOption.badgeClass || "bg-white"}`}
-            >
-              {activeOption.badgeText}
-            </span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          {selectedOptions.length === 0 ? (
+            <span className="truncate">{allLabel}</span>
+          ) : selectedOptions.length === 1 ? (
+            <>
+              {selectedOptions[0].badgeText && (
+                <span
+                  className={`shrink-0 rounded-md border border-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#18181B] ${selectedOptions[0].badgeClass || "bg-white"}`}
+                >
+                  {selectedOptions[0].badgeText}
+                </span>
+              )}
+              {!selectedOptions[0].badgeText && selectedOptions[0].dotClass && (
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full border border-[#18181B] ${selectedOptions[0].dotClass}`}
+                />
+              )}
+              <span className="truncate">{selectedOptions[0].label}</span>
+            </>
+          ) : hasBadges ? (
+            <>
+              {selectedOptions.slice(0, 2).map((opt) => (
+                <span
+                  key={opt.value}
+                  className={`shrink-0 rounded-md border border-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#18181B] shadow-[1px_1px_0px_#18181B] ${opt.badgeClass || "bg-white"}`}
+                >
+                  {opt.badgeText || opt.label}
+                </span>
+              ))}
+              {selectedOptions.length > 2 && (
+                <span className="shrink-0 rounded-md bg-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#FFD43B]">
+                  +{selectedOptions.length - 2}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              {selectedOptions[0].dotClass && (
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full border border-[#18181B] ${selectedOptions[0].dotClass}`}
+                />
+              )}
+              <span className="truncate">{selectedOptions[0].label}</span>
+              <span className="shrink-0 rounded-md bg-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#FFD43B]">
+                +{selectedOptions.length - 1}
+              </span>
+            </>
           )}
-          {!activeOption?.badgeText && activeOption?.dotClass && (
-            <span
-              className={`h-2.5 w-2.5 shrink-0 rounded-full border border-[#18181B] ${activeOption.dotClass}`}
-            />
-          )}
-          <span className="truncate">{activeOption?.label}</span>
         </span>
         <ChevronDown
           size={15}
@@ -344,6 +433,9 @@ function TactileSelect({
           {open && menuPos && (
             <motion.div
               ref={menuRef}
+              role="listbox"
+              aria-multiselectable={true}
+              aria-label={label}
               data-landing-overlay="true"
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -356,45 +448,122 @@ function TactileSelect({
                 left: menuPos.left,
                 width: menuPos.width,
               }}
-              className="font-body-thai z-[95] max-h-64 overflow-y-auto rounded-2xl border-2 border-[#18181B] bg-white p-1.5 shadow-[5px_5px_0px_#18181B]"
+              className="font-body-thai z-[95] flex flex-col overflow-hidden rounded-2xl border-2 border-[#18181B] bg-white shadow-[5px_5px_0px_#18181B]"
             >
-              {options.map((opt) => {
-                const selected = opt.value === value;
-                return (
+              {/* Popover Header */}
+              <div className="flex items-center justify-between gap-2 border-b-2 border-dashed border-[#E4E4E7] bg-[#FAF8F5] px-3 py-2">
+                <span className="font-mono text-[11px] font-bold text-[#18181B]">
+                  {isFiltered
+                    ? `เลือกแล้ว ${selectedOptions.length} รายการ`
+                    : "เลือกได้หลายรายการ"}
+                </span>
+                {isFiltered && (
                   <button
-                    key={opt.value}
                     type="button"
-                    onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-semibold transition-colors ${
-                      selected
-                        ? "border border-[#18181B] bg-[#FFD43B] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]"
-                        : "border border-transparent text-[#18181B] hover:bg-[#FAF8F5]"
-                    }`}
+                    onClick={() => onChange([])}
+                    className="cursor-pointer font-display-prompt text-[11.5px] font-bold text-[#FF3B30] hover:underline"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {opt.badgeText && (
-                        <span
-                          className={`shrink-0 rounded-md border border-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#18181B] ${opt.badgeClass || "bg-white"}`}
-                        >
-                          {opt.badgeText}
-                        </span>
-                      )}
-                      {!opt.badgeText && opt.dotClass && (
-                        <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full border border-[#18181B] ${opt.dotClass}`}
-                        />
-                      )}
-                      <span className="truncate">{opt.label}</span>
-                    </span>
-                    {selected && (
-                      <Check size={14} strokeWidth={2.6} className="shrink-0" />
-                    )}
+                    ล้างที่เลือก
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              {/* Scrollable Multi-Select Options */}
+              <div className="max-h-60 space-y-1 overflow-y-auto p-1.5">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!isFiltered}
+                  onClick={() => onChange([])}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold transition-colors ${
+                    !isFiltered
+                      ? "border-2 border-[#18181B] bg-[#18181B] font-bold text-white shadow-[2px_2px_0px_#FFD43B]"
+                      : "border-2 border-transparent text-[#18181B] hover:bg-[#FAF8F5]"
+                  }`}
+                >
+                  <span className="truncate">{allLabel}</span>
+                  {!isFiltered && (
+                    <Check
+                      size={14}
+                      strokeWidth={2.8}
+                      className="shrink-0 text-[#FFD43B]"
+                    />
+                  )}
+                </button>
+
+                <div className="my-1 border-t border-dashed border-[#E4E4E7]" />
+
+                {options.map((opt) => {
+                  const selected = selectedSet.has(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => toggleOption(opt.value)}
+                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold transition-colors ${
+                        selected
+                          ? "border-2 border-[#18181B] bg-[#FEF08A] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]"
+                          : "border-2 border-transparent text-[#18181B] hover:bg-[#FAF8F5]"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border-2 border-[#18181B] transition-colors ${
+                          selected
+                            ? "bg-[#18181B] text-[#FFD43B] shadow-[1px_1px_0px_#18181B]"
+                            : "bg-white text-transparent"
+                        }`}
+                      >
+                        <Check size={11} strokeWidth={3.2} />
+                      </span>
+
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
+                        {opt.badgeText && (
+                          <span
+                            className={`shrink-0 rounded-md border border-[#18181B] px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-[#18181B] ${opt.badgeClass || "bg-white"}`}
+                          >
+                            {opt.badgeText}
+                          </span>
+                        )}
+                        {!opt.badgeText && opt.dotClass && (
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-full border border-[#18181B] ${opt.dotClass}`}
+                          />
+                        )}
+                        <span className="truncate">{opt.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Popover Footer */}
+              <div className="flex items-center justify-between gap-2 border-t-2 border-[#18181B]/10 bg-[#FAF8F5] px-2.5 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedOptions.length === options.length) {
+                      onChange([]);
+                    } else {
+                      onChange(options.map((o) => o.value));
+                    }
+                  }}
+                  className="cursor-pointer rounded-lg px-2 py-1 text-[11.5px] font-bold text-neutral-600 transition-colors hover:bg-white hover:text-[#18181B]"
+                >
+                  {selectedOptions.length === options.length
+                    ? "ยกเลิกทั้งหมด"
+                    : "เลือกทั้งหมด"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="tactile-btn-xs inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#18181B] px-3 py-1 font-display-prompt text-[11.5px] font-bold text-white hover:bg-[#FF3B30]"
+                >
+                  <span>เสร็จสิ้น</span>
+                </button>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -421,12 +590,12 @@ export default function PublicDocumentsSection({
   const prefersReducedMotion = useReducedMotion();
   const queryClient = useQueryClient();
 
-  // Filter states
+  // Filter states (multi-select for department, document type, and priority)
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
-  const [departmentCode, setDepartmentCode] = useState<string>("ALL");
-  const [docTypeId, setDocTypeId] = useState<string>("ALL");
-  const [priority, setPriority] = useState<string>("ALL");
+  const [departmentCodes, setDepartmentCodes] = useState<string[]>([]);
+  const [docTypeIds, setDocTypeIds] = useState<string[]>([]);
+  const [priorities, setPriorities] = useState<doc_priority[]>([]);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -507,14 +676,33 @@ export default function PublicDocumentsSection({
       : "asc"
     : "desc";
 
+  // Normalize multi-select arrays for deterministic TanStack Query cache keys
+  const normalizedDepartmentCodes = useMemo(
+    () =>
+      departmentCodes.length > 0 ? [...departmentCodes].sort() : undefined,
+    [departmentCodes],
+  );
+  const normalizedDocTypeIds = useMemo(() => {
+    if (docTypeIds.length === 0) return undefined;
+    const nums = docTypeIds
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0)
+      .sort((a, b) => a - b);
+    return nums.length > 0 ? nums : undefined;
+  }, [docTypeIds]);
+  const normalizedPriorities = useMemo(
+    () => (priorities.length > 0 ? [...priorities].sort() : undefined),
+    [priorities],
+  );
+
   // Build TanStack Query filter object
   const queryFilters: GetPublicDocumentsFilter = useMemo(
     () => ({
       keyword: debouncedKeyword || undefined,
       recipientScope: "ALL",
-      departmentCode: departmentCode !== "ALL" ? departmentCode : undefined,
-      docTypeId: docTypeId !== "ALL" ? Number(docTypeId) : undefined,
-      priority: priority !== "ALL" ? (priority as doc_priority) : undefined,
+      departmentCodes: normalizedDepartmentCodes,
+      docTypeIds: normalizedDocTypeIds,
+      priorities: normalizedPriorities,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       page: pagination.pageIndex + 1,
@@ -524,9 +712,9 @@ export default function PublicDocumentsSection({
     }),
     [
       debouncedKeyword,
-      departmentCode,
-      docTypeId,
-      priority,
+      normalizedDepartmentCodes,
+      normalizedDocTypeIds,
+      normalizedPriorities,
       startDate,
       endDate,
       pagination.pageIndex,
@@ -538,9 +726,9 @@ export default function PublicDocumentsSection({
 
   const isDefaultQuery =
     !debouncedKeyword &&
-    departmentCode === "ALL" &&
-    docTypeId === "ALL" &&
-    priority === "ALL" &&
+    departmentCodes.length === 0 &&
+    docTypeIds.length === 0 &&
+    priorities.length === 0 &&
     !startDate &&
     !endDate &&
     pagination.pageIndex === 0 &&
@@ -602,32 +790,44 @@ export default function PublicDocumentsSection({
     }
   }, []);
 
-  const advancedFilterCount =
-    (priority !== "ALL" ? 1 : 0) + (startDate ? 1 : 0) + (endDate ? 1 : 0);
+  const advancedFilterCount = (startDate ? 1 : 0) + (endDate ? 1 : 0);
 
   const totalActiveFilterCount =
     advancedFilterCount +
     (debouncedKeyword ? 1 : 0) +
-    (docTypeId !== "ALL" ? 1 : 0) +
-    (departmentCode !== "ALL" ? 1 : 0);
+    docTypeIds.length +
+    departmentCodes.length +
+    priorities.length;
+
+  const handleTogglePriority = useCallback((target: doc_priority) => {
+    setPriorities((prev) => {
+      const nextSet = new Set(prev);
+      if (nextSet.has(target)) {
+        nextSet.delete(target);
+      } else {
+        nextSet.add(target);
+      }
+      return PRIORITY_FILTER_OPTIONS.map((o) => o.value).filter((v) =>
+        nextSet.has(v),
+      );
+    });
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
+  }, []);
 
   const handleResetFilters = () => {
     setKeyword("");
     setDebouncedKeyword("");
-    setDepartmentCode("ALL");
-    setDocTypeId("ALL");
-    setPriority("ALL");
+    setDepartmentCodes([]);
+    setDocTypeIds([]);
+    setPriorities([]);
     setStartDate("");
     setEndDate("");
     setSorting([]);
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
   };
 
-  const docTypeSelectOptions = useMemo<TactileSelectOption[]>(() => {
-    const base: TactileSelectOption[] = [
-      { value: "ALL", label: "ทุกประเภทเอกสาร" },
-    ];
-    for (const dt of filterOptions.docTypes) {
+  const docTypeSelectOptions = useMemo<TactileMultiSelectOption[]>(() => {
+    return filterOptions.docTypes.map((dt) => {
       const normalized = dt.name.trim();
       let dotClass = "bg-[#FAF8F5]";
       if (normalized.includes("บันทึก")) dotClass = "bg-[#38BDF8]";
@@ -635,86 +835,152 @@ export default function PublicDocumentsSection({
       else if (normalized.includes("ระเบียบ")) dotClass = "bg-[#34D399]";
       else if (normalized.includes("เวียน") || normalized.includes("ประกาศ"))
         dotClass = "bg-[#FFD43B]";
-      base.push({
+      return {
         value: String(dt.id),
         label: dt.name,
         dotClass,
-      });
-    }
-    return base;
+      };
+    });
   }, [filterOptions.docTypes]);
 
-  const departmentSelectOptions = useMemo<TactileSelectOption[]>(() => {
-    const base: TactileSelectOption[] = [{ value: "ALL", label: "ทุกส่วนงาน" }];
-    for (const dept of filterOptions.departments) {
+  const departmentSelectOptions = useMemo<TactileMultiSelectOption[]>(() => {
+    return filterOptions.departments.map((dept) => {
       const style = getTactileDeptStyle(dept.code);
-      base.push({
+      return {
         value: dept.code,
         label: dept.name,
         badgeText: dept.code,
         badgeClass: style.bg,
-      });
-    }
-    return base;
+      };
+    });
   }, [filterOptions.departments]);
 
-  const activeFilterChips = useMemo(() => {
-    const chips: Array<{ key: string; label: string; onRemove: () => void }> =
-      [];
+  const activeFilterGroups = useMemo(() => {
+    type ActiveChip = {
+      key: string;
+      label: string;
+      chipClass?: string;
+      badgeText?: string;
+      badgeClass?: string;
+      iconName?: "urgent-bolt" | "very-urgent-flame" | "urgent-clock";
+      onRemove: () => void;
+    };
 
-    if (departmentCode !== "ALL") {
-      const dept = filterOptions.departments.find(
-        (d) => d.code === departmentCode,
-      );
-      chips.push({
-        key: "dept",
-        label: `ส่วนงาน: ${dept ? `${dept.code} ${dept.name}` : departmentCode}`,
-        onRemove: () => {
-          setDepartmentCode("ALL");
-          setPagination((p) => ({ ...p, pageIndex: 0 }));
-        },
+    const groups: Array<{
+      id: string;
+      label: string;
+      chips: ActiveChip[];
+    }> = [];
+
+    if (debouncedKeyword) {
+      groups.push({
+        id: "keyword",
+        label: "คำค้นหา",
+        chips: [
+          {
+            key: "keyword",
+            label: `"${debouncedKeyword}"`,
+            chipClass: "bg-white text-[#18181B]",
+            onRemove: () => {
+              setKeyword("");
+              setDebouncedKeyword("");
+              setPagination((p) => ({ ...p, pageIndex: 0 }));
+            },
+          },
+        ],
       });
     }
-    if (docTypeId !== "ALL") {
-      const dt = filterOptions.docTypes.find((t) => String(t.id) === docTypeId);
-      chips.push({
-        key: "docType",
-        label: `ประเภท: ${dt?.name || docTypeId}`,
-        onRemove: () => {
-          setDocTypeId("ALL");
-          setPagination((p) => ({ ...p, pageIndex: 0 }));
-        },
+
+    if (departmentCodes.length > 0) {
+      groups.push({
+        id: "departments",
+        label: "ส่วนงาน",
+        chips: departmentCodes.map((code) => {
+          const dept = filterOptions.departments.find((d) => d.code === code);
+          const deptStyle = getTactileDeptStyle(code);
+          return {
+            key: `dept-${code}`,
+            label: dept ? dept.name : code,
+            badgeText: code,
+            badgeClass: deptStyle.bg,
+            chipClass: "bg-white text-[#18181B]",
+            onRemove: () => {
+              setDepartmentCodes((prev) => prev.filter((c) => c !== code));
+              setPagination((p) => ({ ...p, pageIndex: 0 }));
+            },
+          };
+        }),
       });
     }
-    if (priority !== "ALL") {
-      chips.push({
-        key: "priority",
-        label: `ชั้นความเร็ว: ${PRIORITY_LABEL_MAP[priority] || priority}`,
-        onRemove: () => {
-          setPriority("ALL");
-          setPagination((p) => ({ ...p, pageIndex: 0 }));
-        },
+
+    if (docTypeIds.length > 0) {
+      groups.push({
+        id: "docTypes",
+        label: "ประเภท",
+        chips: docTypeIds.map((idStr) => {
+          const dt = filterOptions.docTypes.find((t) => String(t.id) === idStr);
+          const dtName = dt?.name || idStr;
+          return {
+            key: `docType-${idStr}`,
+            label: dtName,
+            chipClass: getTactileDocTypeClass(dtName),
+            onRemove: () => {
+              setDocTypeIds((prev) => prev.filter((id) => id !== idStr));
+              setPagination((p) => ({ ...p, pageIndex: 0 }));
+            },
+          };
+        }),
       });
     }
+
+    if (priorities.length > 0) {
+      groups.push({
+        id: "priorities",
+        label: "ชั้นความเร็ว",
+        chips: priorities.map((pVal) => {
+          const meta = PRIORITY_META_MAP[pVal];
+          return {
+            key: `priority-${pVal}`,
+            label: meta?.label || pVal,
+            chipClass: meta?.chipClass || "bg-[#FEF08A] text-[#18181B]",
+            iconName: meta?.iconName,
+            onRemove: () => {
+              setPriorities((prev) => prev.filter((p) => p !== pVal));
+              setPagination((p) => ({ ...p, pageIndex: 0 }));
+            },
+          };
+        }),
+      });
+    }
+
     if (startDate || endDate) {
-      chips.push({
-        key: "date",
-        label: `วันที่: ${startDate ? formatThaiDate(startDate) : "เริ่มต้น"} – ${endDate ? formatThaiDate(endDate) : "ปัจจุบัน"}`,
-        onRemove: () => {
-          setStartDate("");
-          setEndDate("");
-          setPagination((p) => ({ ...p, pageIndex: 0 }));
-        },
+      groups.push({
+        id: "date",
+        label: "ช่วงวันที่",
+        chips: [
+          {
+            key: "date",
+            label: `${startDate ? formatThaiDate(startDate) : "เริ่มต้น"} – ${endDate ? formatThaiDate(endDate) : "ปัจจุบัน"}`,
+            chipClass: "bg-[#FEF08A] text-[#18181B]",
+            onRemove: () => {
+              setStartDate("");
+              setEndDate("");
+              setPagination((p) => ({ ...p, pageIndex: 0 }));
+            },
+          },
+        ],
       });
     }
-    return chips;
+
+    return groups;
   }, [
-    departmentCode,
-    docTypeId,
+    debouncedKeyword,
+    departmentCodes,
+    docTypeIds,
     endDate,
     filterOptions.departments,
     filterOptions.docTypes,
-    priority,
+    priorities,
     startDate,
   ]);
 
@@ -1034,658 +1300,808 @@ export default function PublicDocumentsSection({
                 }}
                 className="-mx-2 -mb-2 overflow-hidden px-2 pb-2"
               >
-          {/* Distinct Filter & Search Control Console (Dark Header + Warm Tinted Body) */}
-          <div className="overflow-hidden rounded-[22px] border-2 border-[#18181B] bg-[#F3EFE6] shadow-[3px_3px_0px_#18181B] sm:rounded-[24px]">
-            {/* Console Header Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b-2 border-[#18181B] bg-[#18181B] px-4 py-3 text-white sm:px-5">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/95">
-                  <TactileIcon name="filter-deck" size={16} />
-                </span>
-                <span className="font-display-prompt text-[13.5px] font-bold tracking-wide">
-                  ตัวกรองและค้นหาเอกสาร
-                </span>
-                {totalActiveFilterCount > 0 && (
-                  <span className="rounded-full bg-[#FFD43B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B]">
-                    ใช้งาน {totalActiveFilterCount} ตัวกรอง
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-[12px] font-bold transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50 ${
-                    showAdvancedFilters || advancedFilterCount > 0
-                      ? "border-[#FFD43B] bg-[#FFD43B] text-[#18181B]"
-                      : "border-white/25 bg-white/10 text-white hover:border-[#FFD43B] hover:bg-[#FFD43B] hover:text-[#18181B]"
-                  }`}
-                >
-                  <SlidersHorizontal size={13} strokeWidth={2.5} />
-                  <span>ตัวกรองเพิ่มเติม</span>
-                  {advancedFilterCount > 0 && (
-                    <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#FF3B30] px-1 font-mono text-[10px] font-bold text-white">
-                      {advancedFilterCount}
-                    </span>
-                  )}
-                </button>
-
-                {totalActiveFilterCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#FF3B30] bg-[#FF3B30] px-3 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-white hover:text-[#18181B]"
-                  >
-                    <RotateCcw size={12.5} strokeWidth={2.5} />
-                    <span>ล้างทั้งหมด</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Console Controls Body */}
-            <div className="space-y-3.5 p-4 sm:p-5">
-              {/* Row 1: Unified Tactile Search + Document Type Dropdown + Department Dropdown */}
-              <div
-                className={
-                  bentoCompact
-                    ? "grid grid-cols-1 gap-3 sm:grid-cols-2"
-                    : "grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12"
-                }
-              >
-                <div className={bentoCompact ? "sm:col-span-2" : "sm:col-span-2 lg:col-span-6"}>
-                  <label
-                    htmlFor="public-docs-search"
-                    className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
-                  >
-                    ค้นหาเอกสาร
-                  </label>
-                  <div className="relative">
-                    <Search
-                      size={16}
-                      strokeWidth={2.4}
-                      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#18181B]"
-                    />
-                    <input
-                      id="public-docs-search"
-                      type="text"
-                      value={keyword}
-                      onChange={(e) => setKeyword(e.target.value)}
-                      placeholder="ค้นหาเลขที่หนังสือ, ชื่อเรื่อง, หรือคำสำคัญ..."
-                      aria-label="ค้นหาเอกสารและหนังสือเวียน"
-                      className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-white pr-9 pl-10 text-[13.5px] font-medium text-[#18181B] shadow-[3px_3px_0px_#18181B] placeholder:text-neutral-500 transition-colors focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
-                    />
-                    {keyword && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setKeyword("");
-                          setDebouncedKeyword("");
-                          setPagination((p) => ({ ...p, pageIndex: 0 }));
-                        }}
-                        aria-label="ล้างคำค้นหา"
-                        className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-neutral-500 hover:bg-[#18181B]/10 hover:text-[#18181B]"
-                      >
-                        <X size={14} strokeWidth={2.4} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {filterOptions.docTypes.length > 0 && (
-                  <div className={bentoCompact ? "" : "lg:col-span-3"}>
-                    <TactileSelect
-                      label="ประเภทเอกสาร"
-                      value={docTypeId}
-                      options={docTypeSelectOptions}
-                      onChange={(val) => {
-                        setDocTypeId(val);
-                        setPagination((p) => ({ ...p, pageIndex: 0 }));
-                      }}
-                    />
-                  </div>
-                )}
-
-                {filterOptions.departments.length > 0 && (
-                  <div className={bentoCompact ? "" : "lg:col-span-3"}>
-                    <TactileSelect
-                      label="ส่วนงาน"
-                      value={departmentCode}
-                      options={departmentSelectOptions}
-                      onChange={(val) => {
-                        setDepartmentCode(val);
-                        setPagination((p) => ({ ...p, pageIndex: 0 }));
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Row 3: Collapsible Advanced Filters Drawer */}
-              <AnimatePresence initial={false}>
-                {showAdvancedFilters && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22, ease: [0.34, 1.56, 0.64, 1] }}
-                    className="overflow-hidden"
-                  >
-                    <div className="mt-1 grid grid-cols-1 gap-3.5 rounded-2xl border-2 border-[#18181B] bg-white p-4 sm:grid-cols-3">
-                      <TactileSelect
-                        label="ชั้นความเร็ว"
-                        value={priority}
-                        options={PRIORITY_OPTIONS}
-                        onChange={(val) => {
-                          setPriority(val);
-                          setPagination((p) => ({ ...p, pageIndex: 0 }));
-                        }}
-                      />
-
-                      <div>
-                        <label
-                          htmlFor="doc-start-date"
-                          className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
-                        >
-                          ตั้งแต่วันที่
-                        </label>
-                        <input
-                          id="doc-start-date"
-                          type="date"
-                          value={startDate}
-                          onChange={(e) => {
-                            setStartDate(e.target.value);
-                            setPagination((p) => ({ ...p, pageIndex: 0 }));
-                          }}
-                          className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] px-3 text-[13px] font-semibold text-[#18181B] shadow-[3px_3px_0px_#18181B] focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="doc-end-date"
-                          className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
-                        >
-                          ถึงวันที่
-                        </label>
-                        <input
-                          id="doc-end-date"
-                          type="date"
-                          value={endDate}
-                          onChange={(e) => {
-                            setEndDate(e.target.value);
-                            setPagination((p) => ({ ...p, pageIndex: 0 }));
-                          }}
-                          className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] px-3 text-[13px] font-semibold text-[#18181B] shadow-[3px_3px_0px_#18181B] focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
-                        />
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Active Filter Chips */}
-              {activeFilterChips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-[#18181B]/10 pt-3">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                    กำลังกรอง:
-                  </span>
-                  {activeFilterChips.map((chip) => (
-                    <span
-                      key={chip.key}
-                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FEF08A] px-2.5 py-1 text-[12px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]"
-                    >
-                      <span>{chip.label}</span>
-                      <button
-                        type="button"
-                        onClick={chip.onRemove}
-                        aria-label={`ลบตัวกรอง ${chip.label}`}
-                        className="cursor-pointer rounded-md p-0.5 hover:bg-[#FF3B30] hover:text-white"
-                      >
-                        <X size={11} strokeWidth={2.6} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Clear Visual Divider & Document Feed Header */}
-          <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] shadow-[2px_2px_0px_#18181B]">
-                <TactileIcon name="airmail" size={19} />
-              </span>
-              <h3 className="font-display-prompt text-[16px] font-extrabold text-[#18181B] sm:text-[17px]">
-                รายการเอกสาร
-              </h3>
-              <span className="rounded-lg border border-[#18181B]/25 bg-white px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-neutral-600">
-                แสดง {startRowNumber.toLocaleString("th-TH")}–
-                {endRowNumber.toLocaleString("th-TH")} จาก{" "}
-                {totalCount.toLocaleString("th-TH")} ฉบับ
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                const isAsc =
-                  sorting[0]?.id === "doc_date" && sorting[0]?.desc === false;
-                handleSortingChange([{ id: "doc_date", desc: isAsc }]);
-              }}
-              className="tactile-btn-xs inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#18181B] hover:bg-[#FEF08A]"
-            >
-              <ArrowUpDown size={13} strokeWidth={2.4} />
-              <span>
-                {sorting[0]?.id === "doc_date" && !sorting[0]?.desc
-                  ? "เรียง: เก่าสุดก่อน"
-                  : "เรียง: ล่าสุดก่อน"}
-              </span>
-            </button>
-          </div>
-
-          {/* Tactile Postal Data Table Surface (TanStack Table v9) */}
-          <div className="relative overflow-hidden rounded-[24px] border-2 border-[#18181B] bg-white shadow-[4px_4px_0px_#18181B]">
-            {isFetching && !isPending && (
-              <div className="pointer-events-none absolute top-3 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFD43B] px-3 py-1 text-[11.5px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-                <Loader2 size={12.5} className="animate-spin" />
-                <span>กำลังอัปเดต...</span>
-              </div>
-            )}
-
-            {/* Desktop Tactile Data Table (>= 1024px, switches to Tactile Cards in Bento Compact tiles) */}
-            <div
-              className={
-                bentoCompact ? "hidden" : "hidden overflow-x-auto lg:block"
-              }
-            >
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <tr
-                      key={headerGroup.id}
-                      className="border-b-2 border-[#18181B] bg-[#D1FAE5] font-mono text-[11.5px] font-bold uppercase tracking-wider text-[#18181B]"
-                    >
-                      {headerGroup.headers.map((header) => {
-                        const meta = header.column.columnDef.meta as
-                          | PublicDocumentColumnMeta
-                          | undefined;
-                        const canSort = header.column.getCanSort();
-                        const sortDir = header.column.getIsSorted();
-
-                        return (
-                          <th
-                            key={header.id}
-                            className={meta?.headerClassName || "py-3.5 px-3"}
-                          >
-                            {header.isPlaceholder ? null : canSort ? (
-                              <button
-                                type="button"
-                                onClick={header.column.getToggleSortingHandler()}
-                                className="inline-flex cursor-pointer items-center gap-1.5 text-left transition-colors hover:text-[#FF3B30]"
-                              >
-                                <table.FlexRender header={header} />
-                                <span>
-                                  {sortDir === "asc" ? (
-                                    <ArrowUp
-                                      size={13}
-                                      strokeWidth={2.6}
-                                      className="text-[#FF3B30]"
-                                    />
-                                  ) : sortDir === "desc" ? (
-                                    <ArrowDown
-                                      size={13}
-                                      strokeWidth={2.6}
-                                      className="text-[#FF3B30]"
-                                    />
-                                  ) : (
-                                    <ArrowUpDown
-                                      size={13}
-                                      className="opacity-55"
-                                    />
-                                  )}
-                                </span>
-                              </button>
-                            ) : (
-                              <table.FlexRender header={header} />
-                            )}
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </thead>
-
-                <tbody
-                  className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 ${
-                    isPlaceholderData && isFetching
-                      ? "opacity-55"
-                      : "opacity-100"
-                  }`}
-                >
-                  {isPending ? (
-                    Array.from({ length: 5 }).map((_, idx) => (
-                      <tr key={`skeleton-${idx}`} className="animate-pulse">
-                        <td className="py-4 pr-3 pl-5">
-                          <div className="h-6 w-24 rounded-lg bg-[#FAF8F5]" />
-                          <div className="mt-2 h-3.5 w-20 rounded bg-neutral-100" />
-                        </td>
-                        <td className="px-3 py-4">
-                          <div className="flex gap-1.5">
-                            <div className="h-5 w-16 rounded-lg bg-neutral-200" />
-                            <div className="h-5 w-14 rounded-lg bg-neutral-100" />
-                          </div>
-                          <div className="mt-2 h-4 w-3/4 rounded bg-neutral-200" />
-                        </td>
-                        <td className="px-3 py-4">
-                          <div className="h-6 w-12 rounded-lg bg-neutral-200" />
-                        </td>
-                        <td className="py-4 pr-5 pl-3 text-right">
-                          <div className="ml-auto h-9 w-20 rounded-xl bg-neutral-200" />
-                        </td>
-                      </tr>
-                    ))
-                  ) : rows.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={columns.length}
-                        className="px-6 py-16 text-center"
-                      >
-                        <div className="mx-auto max-w-sm space-y-3">
-                          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-                            <Inbox size={26} strokeWidth={2.1} />
-                          </div>
-                          <div className="space-y-1">
-                            <p className="font-display-prompt text-[16.5px] font-bold text-[#18181B]">
-                              {debouncedKeyword
-                                ? `ไม่พบเอกสารที่ตรงกับ "${debouncedKeyword}"`
-                                : "ไม่พบหนังสือเวียนหรือเอกสารตามเงื่อนไขที่เลือก"}
-                            </p>
-                            <p className="text-[13.5px] text-neutral-600">
-                              ลองปรับคำค้นหา หรือล้างตัวกรองเพื่อดูเอกสารทั้งหมด
-                            </p>
-                          </div>
-                          {totalActiveFilterCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={handleResetFilters}
-                              className="tactile-btn inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#FF3B30] px-5 py-2.5 text-[13px] font-bold text-white"
-                            >
-                              <RotateCcw size={14} strokeWidth={2.4} />
-                              <span>ล้างตัวกรองทั้งหมด</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    rows.map((row) => {
-                      const isPinned = Boolean(row.original.is_pinned);
-                      return (
-                        <tr
-                          key={row.id}
-                          onClick={() => setSelectedDoc(row.original)}
-                          className={`group cursor-pointer transition-colors duration-150 ${
-                            isPinned
-                              ? "bg-[#FEFCE8]/75 shadow-[inset_4px_0_0_#FF3B30] hover:bg-[#FEF08A]/40"
-                              : "hover:bg-[#FAF8F5]"
-                          }`}
-                        >
-                          {row.getAllCells().map((cell) => {
-                            const meta = cell.column.columnDef.meta as
-                              | PublicDocumentColumnMeta
-                              | undefined;
-                            return (
-                              <td
-                                key={cell.id}
-                                className={meta?.cellClassName || "py-4 px-3"}
-                              >
-                                <table.FlexRender cell={cell} />
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile, Tablet & Bento Compact Tactile Rows — driven directly by TanStack Table v9 */}
-            <div
-              className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 ${
-                bentoCompact ? "block" : "lg:hidden"
-              } ${
-                isPlaceholderData && isFetching ? "opacity-55" : "opacity-100"
-              }`}
-            >
-              {isPending ? (
-                Array.from({ length: 4 }).map((_, idx) => (
-                  <div
-                    key={`m-skeleton-${idx}`}
-                    className="animate-pulse space-y-2.5 p-4"
-                  >
-                    <div className="h-5 w-32 rounded-lg bg-[#FAF8F5]" />
-                    <div className="h-4 w-full rounded bg-neutral-200" />
-                    <div className="h-3.5 w-2/3 rounded bg-neutral-100" />
-                  </div>
-                ))
-              ) : rows.length === 0 ? (
-                <div className="px-5 py-14 text-center">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] text-[#18181B]">
-                    <Inbox size={22} strokeWidth={2.2} />
-                  </div>
-                  <p className="font-display-prompt text-[15px] font-bold text-[#18181B]">
-                    ไม่พบเอกสารตามเงื่อนไขที่เลือก
-                  </p>
-                  {totalActiveFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="tactile-btn-xs mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF3B30] px-4 py-2 text-[12.5px] font-bold text-white"
-                    >
-                      <RotateCcw size={13} strokeWidth={2.4} />
-                      <span>ล้างตัวกรองทั้งหมด</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                rows.map((row) => {
-                  const doc = row.original;
-                  const excerpt = stripHtml(doc.content);
-                  const fileCount = doc.document_files?.length || 0;
-                  const linkCount = doc.document_links?.length || 0;
-                  const pdfFiles = doc.document_files.filter(isPdfFile);
-                  const deptStyle = getTactileDeptStyle(doc.departments?.code);
-
-                  return (
-                    <div
-                      key={row.id}
-                      onClick={() => setSelectedDoc(doc)}
-                      className={`cursor-pointer p-4 transition-colors active:bg-[#FAF8F5] ${
-                        doc.is_pinned
-                          ? "bg-[#FEFCE8]/75 shadow-[inset_4px_0_0_#FF3B30]"
-                          : "bg-white"
-                      }`}
-                    >
-                      {/* Top Bar: Doc No + Date + Scope */}
-                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#18181B]/20 bg-[#FAF8F5] px-3 py-1.5">
-                        <div className="flex items-center gap-1.5 font-mono text-[11.5px] font-bold text-[#18181B]">
-                          {doc.is_pinned && (
-                            <Pin size={11.5} className="text-[#FF3B30]" />
-                          )}
-                          <span>{doc.doc_no || "ไม่ระบุเลขที่"}</span>
-                        </div>
-                        <span className="font-mono text-[11px] font-semibold text-neutral-500">
-                          {formatThaiDate(doc.doc_date)}
+                {/* Distinct Filter & Search Control Console (Dark Header + Warm Tinted Body) */}
+                <div className="overflow-hidden rounded-[22px] border-2 border-[#18181B] bg-[#F3EFE6] shadow-[3px_3px_0px_#18181B] sm:rounded-[24px]">
+                  {/* Console Header Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-b-2 border-[#18181B] bg-[#18181B] px-4 py-3 text-white sm:px-5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/95">
+                        <TactileIcon name="filter-deck" size={16} />
+                      </span>
+                      <span className="font-display-prompt text-[13.5px] font-bold tracking-wide">
+                        ตัวกรองและค้นหาเอกสาร
+                      </span>
+                      {totalActiveFilterCount > 0 && (
+                        <span className="rounded-full bg-[#FFD43B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B]">
+                          ใช้งาน {totalActiveFilterCount} ตัวกรอง
                         </span>
-                      </div>
-
-                      {/* Badges */}
-                      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                        <TactilePriorityBadge priority={doc.priority} />
-                        {doc.document_types?.name && (
-                          <span
-                            className={`inline-flex items-center rounded-lg border-2 border-[#18181B] px-2 py-0.5 text-[11px] font-bold ${getTactileDocTypeClass(doc.document_types.name)}`}
-                          >
-                            {doc.document_types.name}
-                          </span>
-                        )}
-                        {doc.departments && (
-                          <span
-                            className={`inline-flex items-center rounded-lg border-2 border-[#18181B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B] ${deptStyle.bg}`}
-                          >
-                            {doc.departments.code}
-                          </span>
-                        )}
-                        {doc.recipient_scope === "ALL_LOCAL_POS" && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#18181B] bg-[#34D399]/30 px-2 py-0.5 text-[10.5px] font-bold text-[#18181B]">
-                            ทุกที่ทำการ
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Title & Excerpt */}
-                      <h4 className="font-display-prompt line-clamp-2 text-[15px] font-bold leading-[1.4] text-[#18181B]">
-                        {doc.title}
-                      </h4>
-                      {excerpt && (
-                        <p className="mt-1 line-clamp-2 text-[12.5px] text-neutral-600">
-                          {excerpt}
-                        </p>
                       )}
-
-                      {/* Footer Actions */}
-                      <div
-                        className="mt-3 flex items-center justify-between gap-2 pt-1"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-center gap-2.5 text-[11.5px] font-semibold text-neutral-600">
-                          {fileCount > 0 && (
-                            <span className="inline-flex items-center gap-1">
-                              <Paperclip size={11.5} strokeWidth={2.3} />
-                              <span>{fileCount} ไฟล์</span>
-                            </span>
-                          )}
-                          {linkCount > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[#18181B]">
-                              <LinkIcon size={11.5} strokeWidth={2.3} />
-                              <span>{linkCount} ลิงก์</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {pdfFiles.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenFirstPdf(doc)}
-                              className="tactile-btn-xs inline-flex h-8.5 items-center gap-1 rounded-xl bg-[#34D399] px-2.5 text-[11.5px] font-bold text-[#18181B]"
-                            >
-                              <FileText size={12.5} strokeWidth={2.4} />
-                              <span>PDF</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedDoc(doc)}
-                            className="tactile-btn-xs inline-flex h-8.5 items-center gap-1 rounded-xl bg-[#18181B] px-3 text-[12px] font-bold text-white"
-                          >
-                            <span>เปิดดู</span>
-                            <ArrowUpRight size={13} strokeWidth={2.5} />
-                          </button>
-                        </div>
-                      </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
 
-            {/* Integrated Tactile Pagination Footer (TanStack Table v9) */}
-            {totalCount > 0 && (
-              <div className="flex flex-col gap-3 border-t-2 border-[#18181B] bg-[#FAF8F5] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-neutral-600 sm:gap-2.5 sm:text-[12.5px]">
-                  <span>แสดง</span>
-                  <span className="font-mono font-bold text-[#18181B]">
-                    {startRowNumber.toLocaleString("th-TH")}–
-                    {endRowNumber.toLocaleString("th-TH")}
-                  </span>
-                  <span>จากทั้งหมด</span>
-                  <span className="font-mono font-bold text-[#18181B]">
-                    {totalCount.toLocaleString("th-TH")}
-                  </span>
-                  <span>ฉบับ</span>
-
-                  <div className="inline-flex items-center gap-1 rounded-xl border-2 border-[#18181B] bg-white p-0.5">
-                    {PAGE_SIZE_OPTIONS.map((size) => {
-                      const active = pagination.pageSize === size;
-                      return (
-                        <button
-                          key={size}
-                          type="button"
-                          onClick={() => {
-                            table.setPageSize(size);
-                            table.setPageIndex(0);
-                          }}
-                          className={`cursor-pointer rounded-lg px-2 py-0.5 font-mono text-[11.5px] font-bold transition-colors ${
-                            active
-                              ? "bg-[#18181B] text-white"
-                              : "text-[#18181B] hover:bg-[#FFD43B]/60"
-                          }`}
-                        >
-                          {size}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => table.previousPage()}
-                    disabled={!table.getCanPreviousPage()}
-                    aria-label="หน้าก่อนหน้า"
-                    className="tactile-btn-xs inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FFD43B] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ChevronLeft size={16} strokeWidth={2.5} />
-                  </button>
-
-                  {pageNumbers.map((pageNum) => {
-                    const isCurrent = pageNum === currentPage;
-                    return (
+                    <div className="flex items-center gap-2">
                       <button
-                        key={pageNum}
                         type="button"
-                        onClick={() => table.setPageIndex(pageNum - 1)}
-                        className={`tactile-btn-xs inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl px-2.5 font-mono text-[12.5px] font-bold ${
-                          isCurrent
-                            ? "bg-[#FF3B30] text-white"
-                            : "bg-white text-[#18181B] hover:bg-[#FFD43B]"
+                        onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-[12px] font-bold transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50 ${
+                          showAdvancedFilters || advancedFilterCount > 0
+                            ? "border-[#FFD43B] bg-[#FFD43B] text-[#18181B]"
+                            : "border-white/25 bg-white/10 text-white hover:border-[#FFD43B] hover:bg-[#FFD43B] hover:text-[#18181B]"
                         }`}
                       >
-                        {pageNum}
+                        <Calendar size={13} strokeWidth={2.5} />
+                        <span>กรองช่วงวันที่</span>
+                        {advancedFilterCount > 0 && (
+                          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#FF3B30] px-1 font-mono text-[10px] font-bold text-white">
+                            {advancedFilterCount}
+                          </span>
+                        )}
                       </button>
-                    );
-                  })}
+
+                      {totalActiveFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#FF3B30] bg-[#FF3B30] px-3 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-white hover:text-[#18181B]"
+                        >
+                          <RotateCcw size={12.5} strokeWidth={2.5} />
+                          <span>ล้างทั้งหมด</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Console Controls Body */}
+                  <div className="space-y-3.5 p-4 sm:p-5">
+                    {/* Row 1: Unified Tactile Search + Document Type Dropdown + Department Dropdown */}
+                    <div
+                      className={
+                        bentoCompact
+                          ? "grid grid-cols-1 gap-3 sm:grid-cols-2"
+                          : "grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12"
+                      }
+                    >
+                      <div
+                        className={
+                          bentoCompact
+                            ? "sm:col-span-2"
+                            : "sm:col-span-2 lg:col-span-6"
+                        }
+                      >
+                        <label
+                          htmlFor="public-docs-search"
+                          className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
+                        >
+                          ค้นหาเอกสาร
+                        </label>
+                        <div className="relative">
+                          <Search
+                            size={16}
+                            strokeWidth={2.4}
+                            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#18181B]"
+                          />
+                          <input
+                            id="public-docs-search"
+                            type="text"
+                            value={keyword}
+                            onChange={(e) => setKeyword(e.target.value)}
+                            placeholder="ค้นหาเลขที่หนังสือ, ชื่อเรื่อง, หรือคำสำคัญ..."
+                            aria-label="ค้นหาเอกสารและหนังสือเวียน"
+                            className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-white pr-9 pl-10 text-[13.5px] font-medium text-[#18181B] shadow-[3px_3px_0px_#18181B] placeholder:text-neutral-500 transition-colors focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
+                          />
+                          {keyword && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeyword("");
+                                setDebouncedKeyword("");
+                                setPagination((p) => ({ ...p, pageIndex: 0 }));
+                              }}
+                              aria-label="ล้างคำค้นหา"
+                              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-neutral-500 hover:bg-[#18181B]/10 hover:text-[#18181B]"
+                            >
+                              <X size={14} strokeWidth={2.4} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {filterOptions.docTypes.length > 0 && (
+                        <div className={bentoCompact ? "" : "lg:col-span-3"}>
+                          <TactileMultiSelect
+                            label="ประเภทเอกสาร"
+                            allLabel="ทุกประเภทเอกสาร"
+                            values={docTypeIds}
+                            options={docTypeSelectOptions}
+                            onChange={(vals) => {
+                              setDocTypeIds(vals);
+                              setPagination((p) => ({ ...p, pageIndex: 0 }));
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      {filterOptions.departments.length > 0 && (
+                        <div className={bentoCompact ? "" : "lg:col-span-3"}>
+                          <TactileMultiSelect
+                            label="ส่วนงาน"
+                            allLabel="ทุกส่วนงาน"
+                            values={departmentCodes}
+                            options={departmentSelectOptions}
+                            onChange={(vals) => {
+                              setDepartmentCodes(vals);
+                              setPagination((p) => ({ ...p, pageIndex: 0 }));
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Row 2: Tactile Multi-Select Urgency Sticker Pills (landing.md §4.1 & §4.3) */}
+                    <div className="flex flex-wrap items-center gap-2 border-t-2 border-dashed border-[#18181B]/12 pt-3">
+                      <span className="mr-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+                        <span>ชั้นความเร็ว:</span>
+                        {priorities.length > 0 && (
+                          <span className="rounded-md bg-[#18181B] px-1.5 py-0.2 text-[10px] font-bold text-[#FFD43B]">
+                            {priorities.length}
+                          </span>
+                        )}
+                      </span>
+
+                      <button
+                        type="button"
+                        aria-pressed={priorities.length === 0}
+                        onClick={() => {
+                          if (priorities.length > 0) {
+                            setPriorities([]);
+                            setPagination((p) => ({ ...p, pageIndex: 0 }));
+                          }
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-[#18181B] px-3 py-1.5 font-display-prompt text-[12px] font-bold shadow-[2px_2px_0px_#18181B] transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_#18181B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                          priorities.length === 0
+                            ? "bg-[#18181B] text-white"
+                            : "bg-white text-[#18181B] hover:bg-[#FAF8F5]"
+                        }`}
+                      >
+                        <span>ทั้งหมด</span>
+                      </button>
+
+                      {PRIORITY_FILTER_OPTIONS.map((opt) => {
+                        const isActive = priorities.includes(opt.value);
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => handleTogglePriority(opt.value)}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-[#18181B] px-3 py-1.5 font-display-prompt text-[12px] font-bold shadow-[2px_2px_0px_#18181B] transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:rotate-0 hover:shadow-[3px_3px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0px_#18181B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                              isActive ? opt.activeClass : opt.inactiveClass
+                            }`}
+                          >
+                            {opt.iconName ? (
+                              <TactileIcon name={opt.iconName} size={13.5} />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className={`h-2 w-2 rounded-full border border-[#18181B] ${
+                                  isActive ? "bg-[#34D399]" : "bg-neutral-400"
+                                }`}
+                              />
+                            )}
+                            <span>{opt.label}</span>
+                            {isActive && (
+                              <Check
+                                size={12.5}
+                                strokeWidth={3}
+                                className="shrink-0"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Row 3: Collapsible Date Range Filter Drawer */}
+                    <AnimatePresence initial={false}>
+                      {showAdvancedFilters && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{
+                            duration: 0.22,
+                            ease: [0.34, 1.56, 0.64, 1],
+                          }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-1 grid grid-cols-1 gap-3.5 rounded-2xl border-2 border-[#18181B] bg-white p-4 sm:grid-cols-2">
+                            <div>
+                              <label
+                                htmlFor="doc-start-date"
+                                className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
+                              >
+                                ตั้งแต่วันที่
+                              </label>
+                              <input
+                                id="doc-start-date"
+                                type="date"
+                                value={startDate}
+                                onChange={(e) => {
+                                  setStartDate(e.target.value);
+                                  setPagination((p) => ({
+                                    ...p,
+                                    pageIndex: 0,
+                                  }));
+                                }}
+                                className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] px-3 text-[13px] font-semibold text-[#18181B] shadow-[3px_3px_0px_#18181B] focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="doc-end-date"
+                                className="mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-neutral-600"
+                              >
+                                ถึงวันที่
+                              </label>
+                              <input
+                                id="doc-end-date"
+                                type="date"
+                                value={endDate}
+                                onChange={(e) => {
+                                  setEndDate(e.target.value);
+                                  setPagination((p) => ({
+                                    ...p,
+                                    pageIndex: 0,
+                                  }));
+                                }}
+                                className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] px-3 text-[13px] font-semibold text-[#18181B] shadow-[3px_3px_0px_#18181B] focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
+                              />
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                {/* Dedicated Active Filters Summary Bar (Separated from Filter Console per landing.md) */}
+                <AnimatePresence initial={false}>
+                  {activeFilterGroups.length > 0 && (
+                    <motion.div
+                      key="active-filters-bar"
+                      initial={
+                        prefersReducedMotion
+                          ? false
+                          : { opacity: 0, y: -6, height: 0 }
+                      }
+                      animate={{ opacity: 1, y: 0, height: "auto" }}
+                      exit={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: -6, height: 0 }
+                      }
+                      transition={{
+                        duration: prefersReducedMotion ? 0 : 0.2,
+                        ease: [0.34, 1.56, 0.64, 1],
+                      }}
+                      className="-mx-1 overflow-hidden px-1 pb-1"
+                    >
+                      <div className="mt-3.5 overflow-hidden rounded-2xl border-2 border-[#18181B] bg-white shadow-[3px_3px_0px_#18181B]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-[#18181B]/15 bg-[#FEFCE8] px-3.5 py-2 sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#18181B] bg-[#FFD43B] px-2 py-0.5 font-display-prompt text-[11.5px] font-extrabold text-[#18181B] shadow-[1.5px_1.5px_0px_#18181B]">
+                              <span>กำลังกรอง</span>
+                            </span>
+                            <span className="font-mono text-[11.5px] font-bold text-neutral-600">
+                              {totalActiveFilterCount} เงื่อนไข
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#18181B] bg-white px-2.5 py-0.5 font-display-prompt text-[11.5px] font-bold text-[#FF3B30] shadow-[1.5px_1.5px_0px_#18181B] transition-colors hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                          >
+                            <RotateCcw size={11.5} strokeWidth={2.5} />
+                            <span>ล้างตัวกรองทั้งหมด</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-3 sm:px-4">
+                          {activeFilterGroups.map((group) => (
+                            <div
+                              key={group.id}
+                              className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-[#18181B]/15 bg-[#FAF8F5] px-2.5 py-1.5"
+                            >
+                              <span className="border-r border-[#18181B]/15 pr-2 font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
+                                {group.label}
+                              </span>
+                              {group.chips.map((chip) => (
+                                <span
+                                  key={chip.key}
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border-[1.5px] border-[#18181B] px-2 py-0.5 text-[12px] font-bold shadow-[1.5px_1.5px_0px_#18181B] ${chip.chipClass || "bg-[#FEF08A] text-[#18181B]"}`}
+                                >
+                                  {chip.badgeText && (
+                                    <span
+                                      className={`rounded border border-[#18181B] px-1 py-0.2 font-mono text-[10px] font-bold text-[#18181B] ${chip.badgeClass || "bg-white"}`}
+                                    >
+                                      {chip.badgeText}
+                                    </span>
+                                  )}
+                                  {chip.iconName && (
+                                    <TactileIcon
+                                      name={chip.iconName}
+                                      size={12.5}
+                                    />
+                                  )}
+                                  <span>{chip.label}</span>
+                                  <button
+                                    type="button"
+                                    onClick={chip.onRemove}
+                                    aria-label={`ลบตัวกรอง ${chip.label}`}
+                                    className="cursor-pointer rounded p-0.5 transition-colors hover:bg-[#18181B] hover:text-white"
+                                  >
+                                    <X size={11} strokeWidth={2.6} />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Clear Visual Divider & Document Feed Header */}
+                <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] shadow-[2px_2px_0px_#18181B]">
+                      <TactileIcon name="airmail" size={19} />
+                    </span>
+                    <h3 className="font-display-prompt text-[16px] font-extrabold text-[#18181B] sm:text-[17px]">
+                      รายการเอกสาร
+                    </h3>
+                    <span className="rounded-lg border border-[#18181B]/25 bg-white px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-neutral-600">
+                      แสดง {startRowNumber.toLocaleString("th-TH")}–
+                      {endRowNumber.toLocaleString("th-TH")} จาก{" "}
+                      {totalCount.toLocaleString("th-TH")} ฉบับ
+                    </span>
+                  </div>
 
                   <button
                     type="button"
-                    onClick={() => table.nextPage()}
-                    disabled={!table.getCanNextPage()}
-                    aria-label="หน้าถัดไป"
-                    className="tactile-btn-xs inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FFD43B] disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => {
+                      const isAsc =
+                        sorting[0]?.id === "doc_date" &&
+                        sorting[0]?.desc === false;
+                      handleSortingChange([{ id: "doc_date", desc: isAsc }]);
+                    }}
+                    className="tactile-btn-xs inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-[#18181B] hover:bg-[#FEF08A]"
                   >
-                    <ChevronRight size={16} strokeWidth={2.5} />
+                    <ArrowUpDown size={13} strokeWidth={2.4} />
+                    <span>
+                      {sorting[0]?.id === "doc_date" && !sorting[0]?.desc
+                        ? "เรียง: เก่าสุดก่อน"
+                        : "เรียง: ล่าสุดก่อน"}
+                    </span>
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
+
+                {/* Tactile Postal Data Table Surface (TanStack Table v9) */}
+                <div className="relative overflow-hidden rounded-[24px] border-2 border-[#18181B] bg-white shadow-[4px_4px_0px_#18181B]">
+                  {isFetching && !isPending && (
+                    <div className="pointer-events-none absolute top-3 right-5 z-20 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFD43B] px-3 py-1 text-[11.5px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+                      <Loader2 size={12.5} className="animate-spin" />
+                      <span>กำลังอัปเดต...</span>
+                    </div>
+                  )}
+
+                  {/* Desktop Tactile Data Table (>= 1024px, switches to Tactile Cards in Bento Compact tiles) */}
+                  <div
+                    className={
+                      bentoCompact
+                        ? "hidden"
+                        : "hidden overflow-x-auto lg:block"
+                    }
+                  >
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        {table.getHeaderGroups().map((headerGroup) => (
+                          <tr
+                            key={headerGroup.id}
+                            className="border-b-2 border-[#18181B] bg-[#D1FAE5] font-mono text-[11.5px] font-bold uppercase tracking-wider text-[#18181B]"
+                          >
+                            {headerGroup.headers.map((header) => {
+                              const meta = header.column.columnDef.meta as
+                                | PublicDocumentColumnMeta
+                                | undefined;
+                              const canSort = header.column.getCanSort();
+                              const sortDir = header.column.getIsSorted();
+
+                              return (
+                                <th
+                                  key={header.id}
+                                  className={
+                                    meta?.headerClassName || "py-3.5 px-3"
+                                  }
+                                >
+                                  {header.isPlaceholder ? null : canSort ? (
+                                    <button
+                                      type="button"
+                                      onClick={header.column.getToggleSortingHandler()}
+                                      className="inline-flex cursor-pointer items-center gap-1.5 text-left transition-colors hover:text-[#FF3B30]"
+                                    >
+                                      <table.FlexRender header={header} />
+                                      <span>
+                                        {sortDir === "asc" ? (
+                                          <ArrowUp
+                                            size={13}
+                                            strokeWidth={2.6}
+                                            className="text-[#FF3B30]"
+                                          />
+                                        ) : sortDir === "desc" ? (
+                                          <ArrowDown
+                                            size={13}
+                                            strokeWidth={2.6}
+                                            className="text-[#FF3B30]"
+                                          />
+                                        ) : (
+                                          <ArrowUpDown
+                                            size={13}
+                                            className="opacity-55"
+                                          />
+                                        )}
+                                      </span>
+                                    </button>
+                                  ) : (
+                                    <table.FlexRender header={header} />
+                                  )}
+                                </th>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </thead>
+
+                      <tbody
+                        className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 ${
+                          isPlaceholderData && isFetching
+                            ? "opacity-55"
+                            : "opacity-100"
+                        }`}
+                      >
+                        {isPending ? (
+                          Array.from({ length: 5 }).map((_, idx) => (
+                            <tr
+                              key={`skeleton-${idx}`}
+                              className="animate-pulse"
+                            >
+                              <td className="py-4 pr-3 pl-5">
+                                <div className="h-6 w-24 rounded-lg bg-[#FAF8F5]" />
+                                <div className="mt-2 h-3.5 w-20 rounded bg-neutral-100" />
+                              </td>
+                              <td className="px-3 py-4">
+                                <div className="flex gap-1.5">
+                                  <div className="h-5 w-16 rounded-lg bg-neutral-200" />
+                                  <div className="h-5 w-14 rounded-lg bg-neutral-100" />
+                                </div>
+                                <div className="mt-2 h-4 w-3/4 rounded bg-neutral-200" />
+                              </td>
+                              <td className="px-3 py-4">
+                                <div className="h-6 w-12 rounded-lg bg-neutral-200" />
+                              </td>
+                              <td className="py-4 pr-5 pl-3 text-right">
+                                <div className="ml-auto h-9 w-20 rounded-xl bg-neutral-200" />
+                              </td>
+                            </tr>
+                          ))
+                        ) : rows.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={columns.length}
+                              className="px-6 py-16 text-center"
+                            >
+                              <div className="mx-auto max-w-sm space-y-3">
+                                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+                                  <Inbox size={26} strokeWidth={2.1} />
+                                </div>
+                                <div className="space-y-1">
+                                  <p className="font-display-prompt text-[16.5px] font-bold text-[#18181B]">
+                                    {debouncedKeyword
+                                      ? `ไม่พบเอกสารที่ตรงกับ "${debouncedKeyword}"`
+                                      : "ไม่พบหนังสือเวียนหรือเอกสารตามเงื่อนไขที่เลือก"}
+                                  </p>
+                                  <p className="text-[13.5px] text-neutral-600">
+                                    ลองปรับคำค้นหา
+                                    หรือล้างตัวกรองเพื่อดูเอกสารทั้งหมด
+                                  </p>
+                                </div>
+                                {totalActiveFilterCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={handleResetFilters}
+                                    className="tactile-btn inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#FF3B30] px-5 py-2.5 text-[13px] font-bold text-white"
+                                  >
+                                    <RotateCcw size={14} strokeWidth={2.4} />
+                                    <span>ล้างตัวกรองทั้งหมด</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          rows.map((row) => {
+                            const isPinned = Boolean(row.original.is_pinned);
+                            return (
+                              <tr
+                                key={row.id}
+                                onClick={() => setSelectedDoc(row.original)}
+                                className={`group cursor-pointer transition-colors duration-150 ${
+                                  isPinned
+                                    ? "bg-[#FEFCE8]/75 shadow-[inset_4px_0_0_#FF3B30] hover:bg-[#FEF08A]/40"
+                                    : "hover:bg-[#FAF8F5]"
+                                }`}
+                              >
+                                {row.getAllCells().map((cell) => {
+                                  const meta = cell.column.columnDef.meta as
+                                    | PublicDocumentColumnMeta
+                                    | undefined;
+                                  return (
+                                    <td
+                                      key={cell.id}
+                                      className={
+                                        meta?.cellClassName || "py-4 px-3"
+                                      }
+                                    >
+                                      <table.FlexRender cell={cell} />
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile, Tablet & Bento Compact Tactile Rows — driven directly by TanStack Table v9 */}
+                  <div
+                    className={`divide-y divide-[#E4E4E7] transition-opacity duration-200 ${
+                      bentoCompact ? "block" : "lg:hidden"
+                    } ${
+                      isPlaceholderData && isFetching
+                        ? "opacity-55"
+                        : "opacity-100"
+                    }`}
+                  >
+                    {isPending ? (
+                      Array.from({ length: 4 }).map((_, idx) => (
+                        <div
+                          key={`m-skeleton-${idx}`}
+                          className="animate-pulse space-y-2.5 p-4"
+                        >
+                          <div className="h-5 w-32 rounded-lg bg-[#FAF8F5]" />
+                          <div className="h-4 w-full rounded bg-neutral-200" />
+                          <div className="h-3.5 w-2/3 rounded bg-neutral-100" />
+                        </div>
+                      ))
+                    ) : rows.length === 0 ? (
+                      <div className="px-5 py-14 text-center">
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] text-[#18181B]">
+                          <Inbox size={22} strokeWidth={2.2} />
+                        </div>
+                        <p className="font-display-prompt text-[15px] font-bold text-[#18181B]">
+                          ไม่พบเอกสารตามเงื่อนไขที่เลือก
+                        </p>
+                        {totalActiveFilterCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="tactile-btn-xs mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF3B30] px-4 py-2 text-[12.5px] font-bold text-white"
+                          >
+                            <RotateCcw size={13} strokeWidth={2.4} />
+                            <span>ล้างตัวกรองทั้งหมด</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      rows.map((row) => {
+                        const doc = row.original;
+                        const excerpt = stripHtml(doc.content);
+                        const fileCount = doc.document_files?.length || 0;
+                        const linkCount = doc.document_links?.length || 0;
+                        const pdfFiles = doc.document_files.filter(isPdfFile);
+                        const deptStyle = getTactileDeptStyle(
+                          doc.departments?.code,
+                        );
+
+                        return (
+                          <div
+                            key={row.id}
+                            onClick={() => setSelectedDoc(doc)}
+                            className={`cursor-pointer p-4 transition-colors active:bg-[#FAF8F5] ${
+                              doc.is_pinned
+                                ? "bg-[#FEFCE8]/75 shadow-[inset_4px_0_0_#FF3B30]"
+                                : "bg-white"
+                            }`}
+                          >
+                            {/* Top Bar: Doc No + Date + Scope */}
+                            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#18181B]/20 bg-[#FAF8F5] px-3 py-1.5">
+                              <div className="flex items-center gap-1.5 font-mono text-[11.5px] font-bold text-[#18181B]">
+                                {doc.is_pinned && (
+                                  <Pin size={11.5} className="text-[#FF3B30]" />
+                                )}
+                                <span>{doc.doc_no || "ไม่ระบุเลขที่"}</span>
+                              </div>
+                              <span className="font-mono text-[11px] font-semibold text-neutral-500">
+                                {formatThaiDate(doc.doc_date)}
+                              </span>
+                            </div>
+
+                            {/* Badges */}
+                            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                              <TactilePriorityBadge priority={doc.priority} />
+                              {doc.document_types?.name && (
+                                <span
+                                  className={`inline-flex items-center rounded-lg border-2 border-[#18181B] px-2 py-0.5 text-[11px] font-bold ${getTactileDocTypeClass(doc.document_types.name)}`}
+                                >
+                                  {doc.document_types.name}
+                                </span>
+                              )}
+                              {doc.departments && (
+                                <span
+                                  className={`inline-flex items-center rounded-lg border-2 border-[#18181B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B] ${deptStyle.bg}`}
+                                >
+                                  {doc.departments.code}
+                                </span>
+                              )}
+                              {doc.recipient_scope === "ALL_LOCAL_POS" && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#18181B] bg-[#34D399]/30 px-2 py-0.5 text-[10.5px] font-bold text-[#18181B]">
+                                  ทุกที่ทำการ
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Title & Excerpt */}
+                            <h4 className="font-display-prompt line-clamp-2 text-[15px] font-bold leading-[1.4] text-[#18181B]">
+                              {doc.title}
+                            </h4>
+                            {excerpt && (
+                              <p className="mt-1 line-clamp-2 text-[12.5px] text-neutral-600">
+                                {excerpt}
+                              </p>
+                            )}
+
+                            {/* Footer Actions */}
+                            <div
+                              className="mt-3 flex items-center justify-between gap-2 pt-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex items-center gap-2.5 text-[11.5px] font-semibold text-neutral-600">
+                                {fileCount > 0 && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Paperclip size={11.5} strokeWidth={2.3} />
+                                    <span>{fileCount} ไฟล์</span>
+                                  </span>
+                                )}
+                                {linkCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-[#18181B]">
+                                    <LinkIcon size={11.5} strokeWidth={2.3} />
+                                    <span>{linkCount} ลิงก์</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {pdfFiles.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenFirstPdf(doc)}
+                                    className="tactile-btn-xs inline-flex h-8.5 items-center gap-1 rounded-xl bg-[#34D399] px-2.5 text-[11.5px] font-bold text-[#18181B]"
+                                  >
+                                    <FileText size={12.5} strokeWidth={2.4} />
+                                    <span>PDF</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDoc(doc)}
+                                  className="tactile-btn-xs inline-flex h-8.5 items-center gap-1 rounded-xl bg-[#18181B] px-3 text-[12px] font-bold text-white"
+                                >
+                                  <span>เปิดดู</span>
+                                  <ArrowUpRight size={13} strokeWidth={2.5} />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Integrated Tactile Pagination Footer (TanStack Table v9) */}
+                  {totalCount > 0 && (
+                    <div className="flex flex-col gap-3 border-t-2 border-[#18181B] bg-[#FAF8F5] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                      <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-neutral-600 sm:gap-2.5 sm:text-[12.5px]">
+                        <span>แสดง</span>
+                        <span className="font-mono font-bold text-[#18181B]">
+                          {startRowNumber.toLocaleString("th-TH")}–
+                          {endRowNumber.toLocaleString("th-TH")}
+                        </span>
+                        <span>จากทั้งหมด</span>
+                        <span className="font-mono font-bold text-[#18181B]">
+                          {totalCount.toLocaleString("th-TH")}
+                        </span>
+                        <span>ฉบับ</span>
+
+                        <div className="inline-flex items-center gap-1 rounded-xl border-2 border-[#18181B] bg-white p-0.5">
+                          {PAGE_SIZE_OPTIONS.map((size) => {
+                            const active = pagination.pageSize === size;
+                            return (
+                              <button
+                                key={size}
+                                type="button"
+                                onClick={() => {
+                                  table.setPageSize(size);
+                                  table.setPageIndex(0);
+                                }}
+                                className={`cursor-pointer rounded-lg px-2 py-0.5 font-mono text-[11.5px] font-bold transition-colors ${
+                                  active
+                                    ? "bg-[#18181B] text-white"
+                                    : "text-[#18181B] hover:bg-[#FFD43B]/60"
+                                }`}
+                              >
+                                {size}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => table.previousPage()}
+                          disabled={!table.getCanPreviousPage()}
+                          aria-label="หน้าก่อนหน้า"
+                          className="tactile-btn-xs inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FFD43B] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronLeft size={16} strokeWidth={2.5} />
+                        </button>
+
+                        {pageNumbers.map((pageNum) => {
+                          const isCurrent = pageNum === currentPage;
+                          return (
+                            <button
+                              key={pageNum}
+                              type="button"
+                              onClick={() => table.setPageIndex(pageNum - 1)}
+                              className={`tactile-btn-xs inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl px-2.5 font-mono text-[12.5px] font-bold ${
+                                isCurrent
+                                  ? "bg-[#FF3B30] text-white"
+                                  : "bg-white text-[#18181B] hover:bg-[#FFD43B]"
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => table.nextPage()}
+                          disabled={!table.getCanNextPage()}
+                          aria-label="หน้าถัดไป"
+                          className="tactile-btn-xs inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FFD43B] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronRight size={16} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

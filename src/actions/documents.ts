@@ -1075,9 +1075,13 @@ export type PublicDocumentRecipientScope = 'ALL' | 'NONE' | 'ALL_LOCAL_POS';
 export interface GetPublicDocumentsFilter {
   keyword?: string;
   departmentId?: number;
+  departmentIds?: number[];
   departmentCode?: string;
+  departmentCodes?: string[];
   docTypeId?: number;
+  docTypeIds?: number[];
   priority?: doc_priority;
+  priorities?: doc_priority[];
   recipientScope?: PublicDocumentRecipientScope;
   startDate?: string;
   endDate?: string;
@@ -1154,9 +1158,13 @@ export async function getPublicDocuments(
   const {
     keyword,
     departmentId,
+    departmentIds,
     departmentCode,
+    departmentCodes,
     docTypeId,
+    docTypeIds,
     priority,
+    priorities,
     recipientScope = 'ALL',
     startDate,
     endDate,
@@ -1238,17 +1246,40 @@ export async function getPublicDocuments(
       andConditions.push({ OR: scopeOr });
     }
 
-    if (departmentId && departmentId > 0) {
+    const validDeptIds = (departmentIds || []).filter(
+      (id) => Number.isInteger(id) && id > 0
+    );
+    const validDeptCodes = (departmentCodes || [])
+      .map((code) => code.trim())
+      .filter((code) => code !== '' && code !== 'ALL');
+
+    if (validDeptIds.length > 0) {
+      andConditions.push({ department_id: { in: validDeptIds } });
+    } else if (departmentId && departmentId > 0) {
       andConditions.push({ department_id: departmentId });
+    } else if (validDeptCodes.length > 0) {
+      andConditions.push({ departments: { code: { in: validDeptCodes } } });
     } else if (departmentCode && departmentCode !== 'ALL') {
       andConditions.push({ departments: { code: departmentCode } });
     }
 
-    if (docTypeId && docTypeId > 0) {
+    const validDocTypeIds = (docTypeIds || []).filter(
+      (id) => Number.isInteger(id) && id > 0
+    );
+
+    if (validDocTypeIds.length > 0) {
+      andConditions.push({ doc_type_id: { in: validDocTypeIds } });
+    } else if (docTypeId && docTypeId > 0) {
       andConditions.push({ doc_type_id: docTypeId });
     }
 
-    if (priority && String(priority) !== 'ALL') {
+    const validPriorities = (priorities || []).filter((p): p is doc_priority =>
+      ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(String(p))
+    );
+
+    if (validPriorities.length > 0) {
+      andConditions.push({ priority: { in: validPriorities } });
+    } else if (priority && String(priority) !== 'ALL') {
       andConditions.push({ priority });
     }
 

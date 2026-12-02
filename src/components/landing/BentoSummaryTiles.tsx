@@ -14,7 +14,7 @@ import {
   Pin,
 } from "lucide-react";
 import type { PublicDocumentsQueryResult } from "@/actions/documents";
-import { stripHtml } from "@/lib/html-utils";
+import RichTextPreview from "./RichTextPreview";
 import type {
   LandingDepartmentOption,
   LandingSystemCategory,
@@ -499,16 +499,26 @@ export function NewsBentoTile({
           {previewNews.map((item, idx) => {
             const cover =
               item.cover_image_url || item.news_images?.[0]?.image_url;
-            const excerpt = stripHtml(item.content);
             const deptCode = item.departments?.code || "ปณภ.6";
             const deptStyle = getTactileDeptStyle(deptCode);
             const cardBg = idx === 2 ? "bg-[#F3E8FF]" : "bg-white";
+            const fadeFromClass =
+              idx === 2
+                ? "from-[#F3E8FF] via-[#F3E8FF]/85"
+                : "from-white via-white/85";
 
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={onExpandFullscreen}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onExpandFullscreen();
+                  }
+                }}
                 className={`tactile-card group/news flex cursor-pointer items-start gap-3 rounded-2xl p-3 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${cardBg}`}
               >
                 <div className="relative h-[88px] w-[62px] shrink-0 overflow-hidden rounded-xl border-2 border-[#18181B] bg-[#FAF8F5] shadow-[2px_2px_0px_#18181B]">
@@ -544,13 +554,16 @@ export function NewsBentoTile({
                   <h3 className="font-display-prompt line-clamp-2 text-[14px] font-bold leading-snug text-[#18181B] group-hover/news:text-[#FF3B30]">
                     {item.title}
                   </h3>
-                  {excerpt && (
-                    <p className="mt-1 line-clamp-1 text-[12px] text-neutral-600">
-                      {excerpt}
-                    </p>
-                  )}
+                  <RichTextPreview
+                    html={item.content}
+                    compact
+                    className="mt-1"
+                    maxHeightClass="max-h-[38px]"
+                    contentClassName="text-[12px] leading-[1.5] text-[#18181B]/85"
+                    fadeFromClass={fadeFromClass}
+                  />
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -562,14 +575,20 @@ export function NewsBentoTile({
             const rest = previewNews.slice(1);
             const cover =
               lead.cover_image_url || lead.news_images?.[0]?.image_url;
-            const excerpt = stripHtml(lead.content);
             const deptCode = lead.departments?.code || "ปณภ.6";
 
             return (
               <>
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={onExpandFullscreen}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onExpandFullscreen();
+                    }
+                  }}
                   className="tactile-card group/lead flex w-full cursor-pointer items-start gap-3.5 rounded-2xl bg-white p-3 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
                 >
                   <div
@@ -609,13 +628,16 @@ export function NewsBentoTile({
                     <h3 className="font-display-prompt line-clamp-2 text-[14.5px] font-bold leading-snug text-[#18181B] group-hover/lead:text-[#FF3B30]">
                       {lead.title}
                     </h3>
-                    {excerpt && (
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-neutral-600">
-                        {excerpt}
-                      </p>
-                    )}
+                    <RichTextPreview
+                      html={lead.content}
+                      compact
+                      className="mt-1"
+                      maxHeightClass="max-h-[42px]"
+                      contentClassName="text-[12px] leading-[1.55] text-[#18181B]/85"
+                      fadeFromClass="from-white via-white/85"
+                    />
                   </div>
-                </button>
+                </div>
 
                 {rest.length > 0 && (
                   <div className="space-y-2">

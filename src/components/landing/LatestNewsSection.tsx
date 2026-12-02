@@ -12,7 +12,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { stripHtml } from "@/lib/html-utils";
+import RichTextPreview from "./RichTextPreview";
 import { getTactileDeptStyle } from "./tactileTheme";
 import LandingModalPortal from "./LandingModalPortal";
 import { TactileIcon } from "./TactileIcon";
@@ -276,7 +276,6 @@ export default function LatestNewsSection({
           {(() => {
             const images = getOrderedImages(featuredNews);
             const coverUrl = images[0]?.image_url || null;
-            const excerpt = stripHtml(featuredNews.content);
             const deptCode = featuredNews.departments?.code || "ปณภ.6";
 
             return (
@@ -364,9 +363,14 @@ export default function LatestNewsSection({
                     {featuredNews.title}
                   </h3>
 
-                  <p className="mb-6 line-clamp-5 flex-1 text-[14px] leading-[1.65] text-neutral-600 sm:text-[14.5px]">
-                    {excerpt || "คลิกเพื่อเปิดอ่านรายละเอียดข่าวสารและชมภาพประชาสัมพันธ์ขนาดเต็ม"}
-                  </p>
+                  <RichTextPreview
+                    html={featuredNews.content}
+                    fallback="คลิกเพื่อเปิดอ่านรายละเอียดข่าวสารและชมภาพประชาสัมพันธ์ขนาดเต็ม"
+                    className="mb-5 flex-1"
+                    maxHeightClass="max-h-[260px]"
+                    contentClassName="text-[14px] leading-[1.75] text-[#18181B] sm:text-[14.5px]"
+                    fadeFromClass="from-white via-white/85"
+                  />
 
                   {/* Card Footer */}
                   <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#E4E4E7] pt-4">
@@ -401,11 +405,14 @@ export default function LatestNewsSection({
               {secondaryNews.map((item, idx) => {
                 const images = getOrderedImages(item);
                 const coverUrl = images[0]?.image_url || null;
-                const excerpt = stripHtml(item.content);
                 const deptCode = item.departments?.code || "ปณภ.6";
                 const deptStyle = getTactileDeptStyle(deptCode);
                 // Visual Variety per landing.md 4.2: Card 1 white, Card 2 soft lilac (#F3E8FF)
                 const cardSurface = idx === 1 ? "bg-[#F3E8FF]" : "bg-white";
+                const fadeFromClass =
+                  idx === 1
+                    ? "from-[#F3E8FF] via-[#F3E8FF]/85"
+                    : "from-white via-white/85";
 
                 return (
                   <article
@@ -475,9 +482,14 @@ export default function LatestNewsSection({
                           {item.title}
                         </h3>
 
-                        <p className="line-clamp-2 text-[13.5px] leading-[1.55] text-neutral-600">
-                          {excerpt || "คลิกเพื่ออ่านรายละเอียดข่าวสารฉบับเต็ม"}
-                        </p>
+                        <RichTextPreview
+                          html={item.content}
+                          fallback="คลิกเพื่ออ่านรายละเอียดข่าวสารฉบับเต็ม"
+                          compact
+                          maxHeightClass="max-h-[68px]"
+                          contentClassName="text-[13.5px] leading-[1.6] text-[#18181B]/90"
+                          fadeFromClass={fadeFromClass}
+                        />
                       </div>
                     </div>
 
@@ -555,16 +567,22 @@ export default function LatestNewsSection({
                 {news.map((item) => {
                   const images = getOrderedImages(item);
                   const coverUrl = images[0]?.image_url || null;
-                  const excerpt = stripHtml(item.content);
                   const deptCode = item.departments?.code || "ปณภ.6";
                   const deptStyle = getTactileDeptStyle(deptCode);
 
                   return (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handleOpenNews(item)}
-                      className="tactile-card group flex cursor-pointer items-start gap-3.5 overflow-hidden rounded-2xl bg-white p-3.5 text-left"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleOpenNews(item);
+                        }
+                      }}
+                      className="tactile-card group flex cursor-pointer items-start gap-3.5 overflow-hidden rounded-2xl bg-white p-3.5 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
                     >
                       <div className="relative aspect-[210/297] w-[76px] shrink-0 overflow-hidden rounded-xl border-2 border-[#18181B] bg-[#FAF8F5] shadow-[2px_2px_0px_#18181B]">
                         {coverUrl ? (
@@ -595,13 +613,16 @@ export default function LatestNewsSection({
                         <h4 className="font-display-prompt line-clamp-2 text-[15px] font-bold text-[#18181B] group-hover:text-[#FF3B30]">
                           {item.title}
                         </h4>
-                        {excerpt && (
-                          <p className="mt-1 line-clamp-2 text-[12.5px] text-neutral-600">
-                            {excerpt}
-                          </p>
-                        )}
+                        <RichTextPreview
+                          html={item.content}
+                          compact
+                          className="mt-1"
+                          maxHeightClass="max-h-[46px]"
+                          contentClassName="text-[12.5px] leading-[1.55] text-[#18181B]/85"
+                          fadeFromClass="from-white via-white/85"
+                        />
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

@@ -338,6 +338,72 @@ body {
   text-decoration: line-through !important;
 }
 
+/* Landing page & its modals always use the light tactile palette */
+.landing-tactile-canvas .rich-text-content h1,
+[data-landing-overlay="true"] .rich-text-content h1 {
+  color: #0f172a;
+}
+.landing-tactile-canvas .rich-text-content h2,
+[data-landing-overlay="true"] .rich-text-content h2 {
+  color: #1e293b;
+}
+.landing-tactile-canvas .rich-text-content h3,
+[data-landing-overlay="true"] .rich-text-content h3 {
+  color: #334155;
+}
+.landing-tactile-canvas .rich-text-content blockquote,
+[data-landing-overlay="true"] .rich-text-content blockquote {
+  border-left-color: #0284c7 !important;
+  color: #475569 !important;
+  background-color: #f8fafc;
+}
+
+/* Rich text preview inside landing news cards */
+.rich-text-preview > :first-child {
+  margin-top: 0 !important;
+}
+.rich-text-preview > :last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Compact preview variant for secondary / archive / bento news cards */
+.rich-text-preview-compact h1 {
+  font-size: 1.05em !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.2rem !important;
+  line-height: 1.35 !important;
+}
+.rich-text-preview-compact h2 {
+  font-size: 1em !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.2rem !important;
+  line-height: 1.35 !important;
+}
+.rich-text-preview-compact h3 {
+  font-size: 0.95em !important;
+  margin-top: 0.2rem !important;
+  margin-bottom: 0.15rem !important;
+  line-height: 1.4 !important;
+}
+.rich-text-preview-compact p {
+  margin-top: 0.1rem;
+  margin-bottom: 0.2rem;
+}
+.rich-text-preview-compact ul,
+.rich-text-preview-compact ol {
+  margin-top: 0.2rem !important;
+  margin-bottom: 0.2rem !important;
+  padding-left: 1.25rem !important;
+}
+.rich-text-preview-compact li {
+  margin-bottom: 0.1rem !important;
+}
+.rich-text-preview-compact blockquote {
+  margin: 0.25rem 0 !important;
+  padding: 0.25rem 0.625rem !important;
+  border-left-width: 3px !important;
+}
+
 /* Hero Section Typography & Magic UI Keyframes (hero_section.md v4.0.0-architectural-luxury) */
 .font-hero {
   font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Inter', -apple-system, system-ui, sans-serif;
