@@ -375,7 +375,7 @@ export default function DocumentEditModal({
         content: content.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
         priority,
-        is_pinned: isPinned,
+        ...(isAdmin ? { is_pinned: isPinned } : {}),
         is_published: isPublished,
         files: combinedFiles,
         links: finalLinks.map((l) => ({
@@ -609,7 +609,11 @@ export default function DocumentEditModal({
                 </div>
 
                 {/* 3. Publishing and Pinning Toggles */}
-                <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+                <div
+                  className={`p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 grid grid-cols-1 ${
+                    isAdmin ? "sm:grid-cols-2" : ""
+                  } gap-2.5 shrink-0`}
+                >
                   <label className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/40 cursor-pointer hover:border-sky-300 dark:hover:border-sky-600 transition-colors">
                     <input
                       type="checkbox"
@@ -629,31 +633,33 @@ export default function DocumentEditModal({
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/40 cursor-pointer hover:border-amber-300 dark:hover:border-amber-600 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={isPinned}
-                      onChange={(e) => setIsPinned(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                    />
-                    <div className="flex items-start gap-1.5">
-                      <Pin
-                        size={13}
-                        strokeWidth={1.75}
-                        className="text-amber-500 shrink-0 mt-0.5"
+                  {isAdmin && (
+                    <label className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/40 cursor-pointer hover:border-amber-300 dark:hover:border-amber-600 transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={isPinned}
+                        onChange={(e) => setIsPinned(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
                       />
-                      <div>
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                          ปักหมุดเอกสารนี้
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          {isPinned
-                            ? "ตรึงไว้ด้านบนสุดของรายการ"
-                            : "เรียงตามลำดับปกติ"}
-                        </span>
+                      <div className="flex items-start gap-1.5">
+                        <Pin
+                          size={13}
+                          strokeWidth={1.75}
+                          className="text-amber-500 shrink-0 mt-0.5"
+                        />
+                        <div>
+                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                            ปักหมุดเอกสารนี้
+                          </span>
+                          <span className="text-[10px] text-slate-400 block">
+                            {isPinned
+                              ? "ตรึงไว้ด้านบนสุดของรายการ"
+                              : "เรียงตามลำดับปกติ"}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </label>
+                    </label>
+                  )}
                 </div>
               </div>
 

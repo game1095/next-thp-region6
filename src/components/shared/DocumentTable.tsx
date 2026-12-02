@@ -24,6 +24,9 @@ import DepartmentBadge, {
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
+import CustomMultiSelect, {
+  type MultiSelectOption,
+} from "@/components/ui/CustomMultiSelect";
 import { type GetDocumentsFilter } from "@/actions/documents";
 import {
   useDocuments,
@@ -123,6 +126,7 @@ const columnHelper = createColumnHelper<
 >();
 
 const EMPTY_DOCUMENTS: DocumentItem[] = [];
+const EMPTY_STRING_ARRAY: string[] = [];
 
 const PAGE_SIZE_OPTIONS: SelectOption[] = [
   { value: 15, label: "15 / หน้า" },
@@ -139,14 +143,30 @@ interface DocumentTableProps {
   totalPages: number;
   currentPage: number;
   pageSize?: number;
+  currentUserRole?: string | null;
   currentQuery?: string;
   currentDept?: string;
+  currentDepts?: string[];
   currentDocType?: string;
+  currentDocTypes?: string[];
   currentPriority?: string;
+  currentPriorities?: doc_priority[];
   currentPublishStatus?: "all" | "published" | "draft";
+  currentPublishStatuses?: ("published" | "draft")[];
   onPublishStatusChange?: (status: "all" | "published" | "draft") => void;
   currentStartDate?: string;
   currentEndDate?: string;
+}
+
+const VALID_PRIORITY_LIST: doc_priority[] = [
+  "normal",
+  "urgent",
+  "very_urgent",
+  "most_urgent",
+];
+
+function serializeSorted(arr: string[]): string {
+  return [...arr].sort().join(",");
 }
 
 export default function DocumentTable({
@@ -158,11 +178,16 @@ export default function DocumentTable({
   totalPages,
   currentPage,
   pageSize: initialPageSize = 15,
+  currentUserRole,
   currentQuery = "",
   currentDept = "ALL",
+  currentDepts,
   currentDocType = "ALL",
+  currentDocTypes,
   currentPriority = "ALL",
+  currentPriorities,
   currentPublishStatus = "all",
+  currentPublishStatuses,
   onPublishStatusChange,
   currentStartDate = "",
   currentEndDate = "",
@@ -171,25 +196,68 @@ export default function DocumentTable({
   const queryClient = useQueryClient();
   const { data: session } = useSession();
 
-  const userRole = session?.user?.role;
+  const userRole = session?.user?.role ?? currentUserRole;
   const userDeptId = session?.user?.department_id;
   const userPoId = session?.user?.local_po_id;
   const canBulkManage = userRole === "admin" || userRole === "department_user";
+  const showDepartmentFilter = userRole !== "department_user";
 
-  // Filter states
+  const resolvedInitialDepts = useMemo(
+    () =>
+      currentDepts !== undefined
+        ? currentDepts
+        : currentDept && currentDept !== "ALL"
+          ? [currentDept]
+          : [],
+    [currentDepts, currentDept],
+  );
+
+  const resolvedInitialDocTypes = useMemo(
+    () =>
+      currentDocTypes !== undefined
+        ? currentDocTypes
+        : currentDocType && currentDocType !== "ALL"
+          ? [currentDocType]
+          : [],
+    [currentDocTypes, currentDocType],
+  );
+
+  const resolvedInitialPriorities = useMemo<doc_priority[]>(
+    () =>
+      currentPriorities !== undefined
+        ? currentPriorities
+        : currentPriority &&
+            currentPriority !== "ALL" &&
+            VALID_PRIORITY_LIST.includes(currentPriority as doc_priority)
+          ? [currentPriority as doc_priority]
+          : [],
+    [currentPriorities, currentPriority],
+  );
+
+  const resolvedInitialPublishStatuses = useMemo<("published" | "draft")[]>(
+    () =>
+      currentPublishStatuses !== undefined
+        ? currentPublishStatuses
+        : currentPublishStatus === "published" || currentPublishStatus === "draft"
+          ? [currentPublishStatus]
+          : [],
+    [currentPublishStatuses, currentPublishStatus],
+  );
+
+  // Filter states (multi-select per filter)
   const [keyword, setKeyword] = useState(currentQuery);
   const [debouncedKeyword, setDebouncedKeyword] = useState(currentQuery);
-  const [selectedDept, setSelectedDept] = useState<string>(currentDept);
-  const [selectedDocType, setSelectedDocType] =
-    useState<string>(currentDocType);
-  const [selectedPriority, setSelectedPriority] =
-    useState<string>(currentPriority);
-  const [localPublishStatus, setLocalPublishStatus] = useState<
-    "all" | "published" | "draft"
-  >(currentPublishStatus);
-  const selectedPublishStatus = onPublishStatusChange
-    ? currentPublishStatus
-    : localPublishStatus;
+  const [selectedDepts, setSelectedDepts] =
+    useState<string[]>(resolvedInitialDepts);
+  const [selectedDocTypes, setSelectedDocTypes] = useState<string[]>(
+    resolvedInitialDocTypes,
+  );
+  const [selectedPriorities, setSelectedPriorities] = useState<doc_priority[]>(
+    resolvedInitialPriorities,
+  );
+  const [selectedPublishStatuses, setSelectedPublishStatuses] = useState<
+    ("published" | "draft")[]
+  >(resolvedInitialPublishStatuses);
   const [startDate, setStartDate] = useState<string>(currentStartDate);
   const [endDate, setEndDate] = useState<string>(currentEndDate);
 
@@ -249,39 +317,38 @@ export default function DocumentTable({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [pdfModalDoc, handleClosePdf]);
 
-  // Dropdown Options
-  const departmentOptions: SelectOption[] = useMemo(
-    () => [
-      { value: "ALL", label: "ทุกส่วนงาน" },
-      ...departments.map((dept) => ({
-        value: dept.code,
-        label: dept.code,
-        subLabel: dept.name,
-        dotColor: departmentColors[dept.code]?.border || "#94a3b8",
-      })),
-    ],
+  // Multi-Select Dropdown Options (design.md v2.0)
+  const departmentOptions: MultiSelectOption[] = useMemo(
+    () =>
+      departments.map((dept) => {
+        const theme = departmentColors[dept.code?.trim() || ""];
+        return {
+          value: dept.code,
+          label: dept.code,
+          subLabel: dept.name,
+          chipStyle: theme
+            ? { bg: theme.bg, text: theme.color, border: theme.border }
+            : { bg: "#f1f5f9", text: "#334155", border: "#cbd5e1" },
+        };
+      }),
     [departments],
   );
 
-  const docTypeOptions: SelectOption[] = useMemo(() => {
+  const docTypeOptions: MultiSelectOption[] = useMemo(() => {
     const docTypeDotColors: Record<string, string> = {
       คำสั่ง: "#6366f1",
       บันทึกข้อความ: "#0284c7",
       หนังสือเวียน: "#10b981",
     };
-    return [
-      { value: "ALL", label: "ทุกประเภทเอกสาร" },
-      ...docTypes.map((dt) => ({
-        value: String(dt.id),
-        label: dt.name,
-        dotColor: docTypeDotColors[dt.name] || "#64748b",
-      })),
-    ];
+    return docTypes.map((dt) => ({
+      value: String(dt.id),
+      label: dt.name,
+      dotColor: docTypeDotColors[dt.name] || "#64748b",
+    }));
   }, [docTypes]);
 
-  const priorityOptions: SelectOption[] = useMemo(
+  const priorityOptions: MultiSelectOption[] = useMemo(
     () => [
-      { value: "ALL", label: "ทุกชั้นความเร็ว" },
       { value: "normal", label: "ปกติ", dotColor: "#64748b" },
       { value: "urgent", label: "ด่วน", dotColor: "#0284c7" },
       { value: "very_urgent", label: "ด่วนมาก", dotColor: "#ea580c" },
@@ -290,9 +357,8 @@ export default function DocumentTable({
     [],
   );
 
-  const publishStatusOptions: SelectOption[] = useMemo(
+  const publishStatusOptions: MultiSelectOption[] = useMemo(
     () => [
-      { value: "all", label: "ทุกสถานะเผยแพร่" },
       { value: "published", label: "เผยแพร่แล้ว", dotColor: "#10b981" },
       { value: "draft", label: "แบบร่าง / ยังไม่เผยแพร่", dotColor: "#f59e0b" },
     ],
@@ -313,11 +379,52 @@ export default function DocumentTable({
     return () => clearTimeout(handler);
   }, [keyword]);
 
-  // Department Object for ID lookup
-  const selectedDeptObj = useMemo(() => {
-    if (selectedDept === "ALL") return undefined;
-    return departments.find((d) => d.code === selectedDept);
-  }, [departments, selectedDept]);
+  // Deterministic sorted multi-select filter slices for TanStack Query keys
+  const effectiveSelectedDepts = showDepartmentFilter
+    ? selectedDepts
+    : EMPTY_STRING_ARRAY;
+
+  const normalizedDeptCodes = useMemo(
+    () =>
+      effectiveSelectedDepts.length > 0
+        ? [...effectiveSelectedDepts].sort()
+        : undefined,
+    [effectiveSelectedDepts],
+  );
+
+  const normalizedDeptIds = useMemo(() => {
+    if (!normalizedDeptCodes) return undefined;
+    const ids = normalizedDeptCodes
+      .map((code) => departments.find((d) => d.code === code)?.id)
+      .filter((id): id is number => typeof id === "number" && id > 0)
+      .sort((a, b) => a - b);
+    return ids.length > 0 ? ids : undefined;
+  }, [normalizedDeptCodes, departments]);
+
+  const normalizedDocTypeIds = useMemo(() => {
+    if (selectedDocTypes.length === 0) return undefined;
+    const ids = selectedDocTypes
+      .map((id) => parseInt(id, 10))
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .sort((a, b) => a - b);
+    return ids.length > 0 ? ids : undefined;
+  }, [selectedDocTypes]);
+
+  const normalizedPriorities = useMemo(
+    () =>
+      selectedPriorities.length > 0
+        ? ([...selectedPriorities].sort() as doc_priority[])
+        : undefined,
+    [selectedPriorities],
+  );
+
+  const normalizedPublishStatuses = useMemo(
+    () =>
+      selectedPublishStatuses.length > 0
+        ? ([...selectedPublishStatuses].sort() as ("published" | "draft")[])
+        : undefined,
+    [selectedPublishStatuses],
+  );
 
   // TanStack Query Filters (Every server-owned slice in the query key)
   const queryFilters: GetDocumentsFilter = useMemo(
@@ -325,16 +432,14 @@ export default function DocumentTable({
       page: pagination.pageIndex + 1,
       limit: pagination.pageSize,
       keyword: debouncedKeyword.trim() || undefined,
-      departmentCode: selectedDept !== "ALL" ? selectedDept : undefined,
-      departmentId: selectedDeptObj?.id,
-      docTypeId:
-        selectedDocType !== "ALL" ? parseInt(selectedDocType, 10) : undefined,
-      priority:
-        selectedPriority !== "ALL"
-          ? (selectedPriority as doc_priority)
+      departmentIds: normalizedDeptIds,
+      departmentCodes:
+        !normalizedDeptIds && normalizedDeptCodes
+          ? normalizedDeptCodes
           : undefined,
-      publishStatus:
-        selectedPublishStatus !== "all" ? selectedPublishStatus : undefined,
+      docTypeIds: normalizedDocTypeIds,
+      priorities: normalizedPriorities,
+      publishStatuses: normalizedPublishStatuses,
       startDate: startDate.trim() || undefined,
       endDate: endDate.trim() || undefined,
       status: "active",
@@ -343,11 +448,11 @@ export default function DocumentTable({
       pagination.pageIndex,
       pagination.pageSize,
       debouncedKeyword,
-      selectedDept,
-      selectedDeptObj,
-      selectedDocType,
-      selectedPriority,
-      selectedPublishStatus,
+      normalizedDeptIds,
+      normalizedDeptCodes,
+      normalizedDocTypeIds,
+      normalizedPriorities,
+      normalizedPublishStatuses,
       startDate,
       endDate,
     ],
@@ -355,10 +460,10 @@ export default function DocumentTable({
 
   // Capture SSR-seeded snapshot so client filter/page changes always query fresh data
   const [initialServerFilters] = useState(() => ({
-    dept: currentDept || "ALL",
-    docType: currentDocType || "ALL",
-    priority: currentPriority || "ALL",
-    publishStatus: currentPublishStatus,
+    deptsKey: serializeSorted(resolvedInitialDepts),
+    docTypesKey: serializeSorted(resolvedInitialDocTypes),
+    prioritiesKey: serializeSorted(resolvedInitialPriorities),
+    publishStatusesKey: serializeSorted(resolvedInitialPublishStatuses),
     query: (currentQuery || "").trim(),
     startDate: (currentStartDate || "").trim(),
     endDate: (currentEndDate || "").trim(),
@@ -368,20 +473,23 @@ export default function DocumentTable({
 
   const isInitialFilter = useMemo(
     () =>
-      selectedDept === initialServerFilters.dept &&
-      selectedDocType === initialServerFilters.docType &&
-      selectedPriority === initialServerFilters.priority &&
-      selectedPublishStatus === initialServerFilters.publishStatus &&
+      serializeSorted(effectiveSelectedDepts) ===
+        initialServerFilters.deptsKey &&
+      serializeSorted(selectedDocTypes) === initialServerFilters.docTypesKey &&
+      serializeSorted(selectedPriorities) ===
+        initialServerFilters.prioritiesKey &&
+      serializeSorted(selectedPublishStatuses) ===
+        initialServerFilters.publishStatusesKey &&
       (debouncedKeyword || "").trim() === initialServerFilters.query &&
       (startDate || "").trim() === initialServerFilters.startDate &&
       (endDate || "").trim() === initialServerFilters.endDate &&
       pagination.pageIndex === initialServerFilters.pageIndex &&
       pagination.pageSize === initialServerFilters.pageSize,
     [
-      selectedDept,
-      selectedDocType,
-      selectedPriority,
-      selectedPublishStatus,
+      effectiveSelectedDepts,
+      selectedDocTypes,
+      selectedPriorities,
+      selectedPublishStatuses,
       debouncedKeyword,
       startDate,
       endDate,
@@ -437,15 +545,18 @@ export default function DocumentTable({
     queryClient,
   ]);
 
-  // Update URL without full page reload
+  // Update URL without full page reload (comma-separated multi-select values)
   useEffect(() => {
     const params = new URLSearchParams();
     if (debouncedKeyword.trim()) params.set("q", debouncedKeyword.trim());
-    if (selectedDept !== "ALL") params.set("dept", selectedDept);
-    if (selectedDocType !== "ALL") params.set("docType", selectedDocType);
-    if (selectedPriority !== "ALL") params.set("priority", selectedPriority);
-    if (selectedPublishStatus !== "all")
-      params.set("publish", selectedPublishStatus);
+    if (effectiveSelectedDepts.length > 0)
+      params.set("dept", effectiveSelectedDepts.join(","));
+    if (selectedDocTypes.length > 0)
+      params.set("docType", selectedDocTypes.join(","));
+    if (selectedPriorities.length > 0)
+      params.set("priority", selectedPriorities.join(","));
+    if (selectedPublishStatuses.length > 0)
+      params.set("publish", selectedPublishStatuses.join(","));
     if (startDate) params.set("startDate", startDate);
     if (endDate) params.set("endDate", endDate);
     if (activePage > 1) params.set("page", String(activePage));
@@ -456,10 +567,10 @@ export default function DocumentTable({
     window.history.replaceState(null, "", newUrl);
   }, [
     debouncedKeyword,
-    selectedDept,
-    selectedDocType,
-    selectedPriority,
-    selectedPublishStatus,
+    effectiveSelectedDepts,
+    selectedDocTypes,
+    selectedPriorities,
+    selectedPublishStatuses,
     startDate,
     endDate,
     activePage,
@@ -492,28 +603,33 @@ export default function DocumentTable({
     [],
   );
 
-  // Filter handlers
-  const handleDeptChange = (val: string) => {
-    setSelectedDept(val);
+  // Multi-select filter handlers
+  const handleDeptsChange = (vals: string[]) => {
+    setSelectedDepts(vals);
     setRowSelection({});
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
-  const handleDocTypeChange = (val: string) => {
-    setSelectedDocType(val);
+  const handleDocTypesChange = (vals: string[]) => {
+    setSelectedDocTypes(vals);
     setRowSelection({});
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
-  const handlePriorityChange = (val: string) => {
-    setSelectedPriority(val);
+  const handlePrioritiesChange = (vals: string[]) => {
+    setSelectedPriorities(vals as doc_priority[]);
     setRowSelection({});
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
-  const handlePublishStatusChange = (val: "all" | "published" | "draft") => {
-    setLocalPublishStatus(val);
-    onPublishStatusChange?.(val);
+  const handlePublishStatusesChange = (vals: string[]) => {
+    const next = vals.filter(
+      (v): v is "published" | "draft" => v === "published" || v === "draft",
+    );
+    setSelectedPublishStatuses(next);
+    if (onPublishStatusChange) {
+      onPublishStatusChange(next.length === 1 ? next[0] : "all");
+    }
     setRowSelection({});
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
@@ -530,23 +646,22 @@ export default function DocumentTable({
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
 
-  const hasActiveFilters = Boolean(
-    keyword.trim() ||
-      selectedDept !== "ALL" ||
-      selectedDocType !== "ALL" ||
-      selectedPriority !== "ALL" ||
-      selectedPublishStatus !== "all" ||
-      startDate ||
-      endDate,
-  );
+  const activeFilterCount =
+    effectiveSelectedDepts.length +
+    selectedDocTypes.length +
+    selectedPriorities.length +
+    selectedPublishStatuses.length +
+    (startDate || endDate ? 1 : 0);
+
+  const hasActiveFilters = Boolean(keyword.trim() || activeFilterCount > 0);
 
   const handleResetFilters = () => {
     setKeyword("");
     setDebouncedKeyword("");
-    setSelectedDept("ALL");
-    setSelectedDocType("ALL");
-    setSelectedPriority("ALL");
-    setLocalPublishStatus("all");
+    setSelectedDepts([]);
+    setSelectedDocTypes([]);
+    setSelectedPriorities([]);
+    setSelectedPublishStatuses([]);
     onPublishStatusChange?.("all");
     setStartDate("");
     setEndDate("");
@@ -1203,6 +1318,11 @@ export default function DocumentTable({
               >
                 <RotateCcw size={13} strokeWidth={1.75} />
                 <span>ล้างตัวกรอง</span>
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0284c7] text-white font-mono text-[10px] font-semibold leading-none">
+                    {activeFilterCount}
+                  </span>
+                )}
               </motion.button>
             )}
           </div>
@@ -1287,54 +1407,250 @@ export default function DocumentTable({
               </div>
             </div>
 
-            {/* Dropdown Filters Row (Responsive Grid for all laptop & desktop widths) */}
+            {/* Multi-Select Dropdown Filters Row (design.md v2.0) */}
             <div
               className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${
-                canBulkManage ? "lg:grid-cols-4" : "lg:grid-cols-3"
+                canBulkManage && showDepartmentFilter
+                  ? "lg:grid-cols-4"
+                  : "lg:grid-cols-3"
               }`}
             >
-              <CustomSelect
-                value={selectedDept}
-                onChange={handleDeptChange}
-                options={departmentOptions}
-                size="md"
-                fullWidth
-                leadingIcon={<Building2 size={14} strokeWidth={1.75} />}
-              />
+              {showDepartmentFilter && (
+                <CustomMultiSelect
+                  values={effectiveSelectedDepts}
+                  onChange={handleDeptsChange}
+                  options={departmentOptions}
+                  allLabel="ทุกส่วนงาน"
+                  ariaLabel="กรองตามส่วนงาน"
+                  size="md"
+                  fullWidth
+                  searchable={departments.length > 6}
+                  searchPlaceholder="ค้นหาส่วนงาน..."
+                  leadingIcon={<Building2 size={14} strokeWidth={1.75} />}
+                />
+              )}
 
-              <CustomSelect
-                value={selectedDocType}
-                onChange={handleDocTypeChange}
+              <CustomMultiSelect
+                values={selectedDocTypes}
+                onChange={handleDocTypesChange}
                 options={docTypeOptions}
+                allLabel="ทุกประเภทเอกสาร"
+                ariaLabel="กรองตามประเภทเอกสาร"
                 size="md"
                 fullWidth
+                searchable={docTypes.length > 6}
+                searchPlaceholder="ค้นหาประเภทเอกสาร..."
                 leadingIcon={<SlidersHorizontal size={14} strokeWidth={1.75} />}
               />
 
-              <CustomSelect
-                value={selectedPriority}
-                onChange={handlePriorityChange}
+              <CustomMultiSelect
+                values={selectedPriorities}
+                onChange={handlePrioritiesChange}
                 options={priorityOptions}
+                allLabel="ทุกชั้นความเร็ว"
+                ariaLabel="กรองตามชั้นความเร็ว"
                 size="md"
                 fullWidth
+                searchable={false}
                 leadingIcon={<AlertCircle size={14} strokeWidth={1.75} />}
               />
 
               {canBulkManage && (
-                <CustomSelect
-                  value={selectedPublishStatus}
-                  onChange={(val) =>
-                    handlePublishStatusChange(
-                      val as "all" | "published" | "draft",
-                    )
-                  }
+                <CustomMultiSelect
+                  values={selectedPublishStatuses}
+                  onChange={handlePublishStatusesChange}
                   options={publishStatusOptions}
+                  allLabel="ทุกสถานะเผยแพร่"
+                  ariaLabel="กรองตามสถานะเผยแพร่"
                   size="md"
                   fullWidth
+                  searchable={false}
                   leadingIcon={<Globe size={14} strokeWidth={1.75} />}
                 />
               )}
             </div>
+
+            {/* Active Multi-Select Filter Chips Bar (Notion-style soft tags) */}
+            <AnimatePresence initial={false}>
+              {activeFilterCount > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
+                  className="flex flex-wrap items-center gap-1.5 pt-1"
+                >
+                  <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#64748b] dark:text-slate-400 mr-0.5">
+                    <SlidersHorizontal size={12} strokeWidth={1.75} />
+                    <span>ตัวกรองที่เลือก:</span>
+                  </span>
+
+                  {/* Department Chips (hidden for department_user) */}
+                  {effectiveSelectedDepts.map((code) => {
+                    const dept = departments.find((d) => d.code === code);
+                    const theme = departmentColors[code.trim()] || {
+                      bg: "#f1f5f9",
+                      color: "#334155",
+                      border: "#cbd5e1",
+                    };
+                    return (
+                      <span
+                        key={`dept-${code}`}
+                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-xs font-medium border transition-colors"
+                        style={{
+                          backgroundColor: theme.bg,
+                          borderColor: theme.border,
+                          color: theme.color,
+                        }}
+                        title={dept?.name || code}
+                      >
+                        <span className="font-semibold">{code}</span>
+                        {dept?.name && (
+                          <span className="hidden sm:inline opacity-80 text-[11px] font-normal max-w-[140px] truncate">
+                            {dept.name}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDeptsChange(
+                              selectedDepts.filter((c) => c !== code),
+                            )
+                          }
+                          aria-label={`นำตัวกรองส่วนงาน ${code} ออก`}
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center hover:bg-black/10 transition-colors cursor-pointer"
+                        >
+                          <X size={11} strokeWidth={2.2} />
+                        </button>
+                      </span>
+                    );
+                  })}
+
+                  {/* Doc Type Chips */}
+                  {selectedDocTypes.map((idStr) => {
+                    const opt = docTypeOptions.find((o) => o.value === idStr);
+                    if (!opt) return null;
+                    return (
+                      <span
+                        key={`docType-${idStr}`}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium bg-[#f8fafc] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border border-[#e2e8f0] dark:border-slate-700"
+                      >
+                        {opt.dotColor && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.dotColor }}
+                          />
+                        )}
+                        <span>{opt.label}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDocTypesChange(
+                              selectedDocTypes.filter((v) => v !== idStr),
+                            )
+                          }
+                          aria-label={`นำตัวกรองประเภทเอกสาร ${opt.label} ออก`}
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#94a3b8] hover:text-[#0f172a] hover:bg-slate-200/70 dark:hover:text-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        >
+                          <X size={11} strokeWidth={2.2} />
+                        </button>
+                      </span>
+                    );
+                  })}
+
+                  {/* Priority Chips */}
+                  {selectedPriorities.map((pVal) => {
+                    const opt = priorityOptions.find((o) => o.value === pVal);
+                    if (!opt) return null;
+                    return (
+                      <span
+                        key={`priority-${pVal}`}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium bg-[#f8fafc] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border border-[#e2e8f0] dark:border-slate-700"
+                      >
+                        {opt.dotColor && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: opt.dotColor }}
+                          />
+                        )}
+                        <span>{opt.label}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handlePrioritiesChange(
+                              selectedPriorities.filter((v) => v !== pVal),
+                            )
+                          }
+                          aria-label={`นำตัวกรองชั้นความเร็ว ${opt.label} ออก`}
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#94a3b8] hover:text-[#0f172a] hover:bg-slate-200/70 dark:hover:text-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        >
+                          <X size={11} strokeWidth={2.2} />
+                        </button>
+                      </span>
+                    );
+                  })}
+
+                  {/* Publish Status Chips */}
+                  {selectedPublishStatuses.map((sVal) => {
+                    const isPublishedChip = sVal === "published";
+                    return (
+                      <span
+                        key={`publish-${sVal}`}
+                        className={`inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium border ${
+                          isPublishedChip
+                            ? "bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/70"
+                            : "bg-[#fffbeb] dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isPublishedChip ? "bg-[#10b981]" : "bg-[#f59e0b]"
+                          }`}
+                        />
+                        <span>
+                          {isPublishedChip ? "เผยแพร่แล้ว" : "แบบร่าง"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handlePublishStatusesChange(
+                              selectedPublishStatuses.filter((v) => v !== sVal),
+                            )
+                          }
+                          aria-label={`นำตัวกรองสถานะ ${isPublishedChip ? "เผยแพร่แล้ว" : "แบบร่าง"} ออก`}
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <X size={11} strokeWidth={2.2} />
+                        </button>
+                      </span>
+                    );
+                  })}
+
+                  {/* Date Range Chip */}
+                  {(startDate || endDate) && (
+                    <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium bg-[#e0f2fe]/60 dark:bg-sky-950/40 text-[#0369a1] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70">
+                      <Calendar size={11} strokeWidth={1.75} />
+                      <span className="font-mono text-[11px]">
+                        {startDate || "..."} – {endDate || "..."}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStartDate("");
+                          setEndDate("");
+                          setRowSelection({});
+                          setPagination((p) => ({ ...p, pageIndex: 0 }));
+                        }}
+                        aria-label="ล้างตัวกรองวันที่"
+                        className="w-4 h-4 rounded-full inline-flex items-center justify-center hover:bg-sky-200/70 dark:hover:bg-sky-800/60 transition-colors cursor-pointer"
+                      >
+                        <X size={11} strokeWidth={2.2} />
+                      </button>
+                    </span>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
 

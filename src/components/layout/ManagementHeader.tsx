@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -13,6 +13,7 @@ import {
   Moon,
   Globe,
   LogOut,
+  KeyRound,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -23,18 +24,44 @@ interface ManagementHeaderProps {
   onOpenMobileSidebar: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  onOpenChangePassword?: () => void;
 }
 
 export default function ManagementHeader({
   onOpenMobileSidebar,
   collapsed = false,
   onToggleCollapse,
+  onOpenChangePassword,
 }: ManagementHeaderProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const { mode, toggleTheme } = useThemeMode();
   const [searchOpen, setSearchOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const profileDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        profileDropdownRef.current &&
+        !profileDropdownRef.current.contains(event.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [dropdownOpen]);
 
   const isAdminRoute = pathname.startsWith("/admin");
 
@@ -141,9 +168,12 @@ export default function ManagementHeader({
 
           {/* User profile dropdown */}
           {session?.user && (
-            <div className="relative">
+            <div ref={profileDropdownRef} className="relative">
               <button
-                onClick={() => setDropdownOpen(!dropdownOpen)}
+                type="button"
+                onClick={() => setDropdownOpen((prev) => !prev)}
+                aria-expanded={dropdownOpen}
+                aria-haspopup="menu"
                 className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs border border-sky-200 dark:border-sky-800">
@@ -159,36 +189,60 @@ export default function ManagementHeader({
                     initial="initial"
                     animate="animate"
                     exit="exit"
-                    className="absolute right-0 mt-2 w-52 bg-white dark:bg-slate-900 rounded-xl shadow-[0_12px_28px_0_rgba(15,23,42,0.09),0_4px_10px_0_rgba(15,23,42,0.04)] border border-slate-200 dark:border-slate-800 py-1.5 z-50 text-xs"
-                    onMouseLeave={() => setDropdownOpen(false)}
+                    role="menu"
+                    className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 rounded-[14px] shadow-[0_12px_28px_0_rgba(15,23,42,0.09),0_4px_10px_0_rgba(15,23,42,0.04)] border border-[#e2e8f0] dark:border-slate-800 p-1.5 z-50 text-xs"
                   >
-                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
-                      <p className="font-bold text-slate-900 dark:text-white truncate">
+                    <div className="px-2.5 py-2 mb-1 border-b border-[#f1f5f9] dark:border-slate-800">
+                      <p className="font-semibold text-[#0f172a] dark:text-white truncate">
                         {session.user.name}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate">
+                      <p className="text-[11px] font-mono text-[#64748b] dark:text-slate-400 truncate mt-0.5">
                         @{session.user.username}
                       </p>
                     </div>
 
+                    {onOpenChangePassword && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDropdownOpen(false);
+                          onOpenChangePassword();
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-[6px] text-[#334155] dark:text-slate-200 hover:bg-[#e0f2fe]/60 dark:hover:bg-sky-950/50 hover:text-[#0369a1] dark:hover:text-sky-300 flex items-center gap-2 font-medium transition-colors cursor-pointer"
+                      >
+                        <KeyRound
+                          size={14}
+                          strokeWidth={1.75}
+                          className="text-[#0284c7] dark:text-sky-400 shrink-0"
+                        />
+                        <span>เปลี่ยนรหัสผ่าน</span>
+                      </button>
+                    )}
+
                     <Link
                       href="/"
+                      role="menuitem"
                       onClick={() => setDropdownOpen(false)}
-                      className="w-full text-left px-3.5 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                      className="w-full text-left px-2.5 py-2 rounded-[6px] text-[#334155] dark:text-slate-300 hover:bg-[#f1f5f9] dark:hover:bg-slate-800 hover:text-[#0f172a] dark:hover:text-white flex items-center gap-2 transition-colors"
                     >
                       <Globe
                         size={14}
                         strokeWidth={1.75}
-                        className="text-slate-400"
+                        className="text-[#94a3b8] shrink-0"
                       />
                       <span>ไปหน้าแรก</span>
                     </Link>
 
+                    <div className="my-1 border-t border-[#f1f5f9] dark:border-slate-800" />
+
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => signOut({ callbackUrl: "/login" })}
-                      className="w-full text-left px-3.5 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 transition-colors border-t border-slate-100 dark:border-slate-800 cursor-pointer"
+                      className="w-full text-left px-2.5 py-2 rounded-[6px] text-[#ef4444] dark:text-rose-400 hover:bg-[#fef2f2] dark:hover:bg-rose-950/30 flex items-center gap-2 font-medium transition-colors cursor-pointer"
                     >
-                      <LogOut size={14} strokeWidth={1.75} />
+                      <LogOut size={14} strokeWidth={1.75} className="shrink-0" />
                       <span>ออกจากระบบ</span>
                     </button>
                   </motion.div>

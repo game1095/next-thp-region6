@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { fadeUpVariants } from "@/lib/animations";
 import { useQueryClient } from "@tanstack/react-query";
 import { DOCUMENTS_QUERY_KEY } from "@/hooks/useDocuments";
+import { doc_priority } from "@prisma/client";
 
 interface Department {
   id: number;
@@ -47,10 +48,10 @@ interface DocumentsClientProps {
   currentPage: number;
   currentUser: CurrentUser;
   currentQuery?: string;
-  currentDept?: string;
-  currentDocType?: string;
-  currentPriority?: string;
-  currentPublishStatus?: "all" | "published" | "draft";
+  currentDepts?: string[];
+  currentDocTypes?: string[];
+  currentPriorities?: doc_priority[];
+  currentPublishStatuses?: ("published" | "draft")[];
   currentStartDate?: string;
   currentEndDate?: string;
 }
@@ -65,10 +66,10 @@ export default function DocumentsClient({
   currentPage,
   currentUser,
   currentQuery = "",
-  currentDept = "ALL",
-  currentDocType = "ALL",
-  currentPriority = "ALL",
-  currentPublishStatus = "all",
+  currentDepts = [],
+  currentDocTypes = [],
+  currentPriorities = [],
+  currentPublishStatuses = [],
   currentStartDate = "",
   currentEndDate = "",
 }: DocumentsClientProps) {
@@ -131,11 +132,12 @@ export default function DocumentsClient({
         totalPages={totalPages}
         currentPage={currentPage}
         pageSize={15}
+        currentUserRole={currentUser?.role}
         currentQuery={currentQuery}
-        currentDept={currentDept}
-        currentDocType={currentDocType}
-        currentPriority={currentPriority}
-        currentPublishStatus={currentPublishStatus}
+        currentDepts={currentDepts}
+        currentDocTypes={currentDocTypes}
+        currentPriorities={currentPriorities}
+        currentPublishStatuses={currentPublishStatuses}
         currentStartDate={currentStartDate}
         currentEndDate={currentEndDate}
       />

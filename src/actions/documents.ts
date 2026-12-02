@@ -19,10 +19,15 @@ import {
 export interface GetDocumentsFilter {
   keyword?: string;
   departmentId?: number;
+  departmentIds?: number[];
   departmentCode?: string;
+  departmentCodes?: string[];
   docTypeId?: number;
+  docTypeIds?: number[];
   priority?: doc_priority;
+  priorities?: doc_priority[];
   publishStatus?: 'all' | 'published' | 'draft';
+  publishStatuses?: ('published' | 'draft')[];
   startDate?: string;
   endDate?: string;
   page?: number;
@@ -35,10 +40,15 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
   const {
     keyword,
     departmentId,
+    departmentIds,
     departmentCode,
+    departmentCodes,
     docTypeId,
+    docTypeIds,
     priority,
+    priorities,
     publishStatus,
+    publishStatuses,
     startDate,
     endDate,
     page = 1,
@@ -56,8 +66,52 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     };
   }
 
+  const validDeptIds = Array.from(
+    new Set(
+      (departmentIds || []).filter((id) => Number.isInteger(id) && id > 0)
+    )
+  );
+  const validDeptCodes = Array.from(
+    new Set(
+      (departmentCodes || [])
+        .map((code) => code.trim())
+        .filter((code) => code !== '' && code !== 'ALL')
+    )
+  );
+  const validDocTypeIds = Array.from(
+    new Set(
+      (docTypeIds || []).filter((id) => Number.isInteger(id) && id > 0)
+    )
+  );
+  const validPriorities = Array.from(
+    new Set(
+      (priorities || []).filter((p): p is doc_priority =>
+        ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(String(p))
+      )
+    )
+  );
+  const validPublishStatuses = Array.from(
+    new Set(
+      (publishStatuses || []).filter(
+        (s): s is 'published' | 'draft' => s === 'published' || s === 'draft'
+      )
+    )
+  );
+
   const where: Prisma.documentsWhereInput = {
     deleted_at: status === 'trash' ? { not: null } : null,
+  };
+
+  const applyUnrestrictedDeptFilter = () => {
+    if (validDeptIds.length > 0) {
+      where.department_id = { in: validDeptIds };
+    } else if (departmentId && departmentId > 0) {
+      where.department_id = departmentId;
+    } else if (validDeptCodes.length > 0) {
+      where.departments = { code: { in: validDeptCodes } };
+    } else if (departmentCode && departmentCode !== 'ALL') {
+      where.departments = { code: departmentCode };
+    }
   };
 
   // RBAC & Department Isolation for Recycle Bin (Trash)
@@ -73,11 +127,7 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     if (session.user.role === user_role.department_user) {
       where.department_id = session.user.department_id || -1;
     } else if (session.user.role === user_role.admin) {
-      if (departmentId && departmentId > 0) {
-        where.department_id = departmentId;
-      } else if (departmentCode && departmentCode !== 'ALL') {
-        where.departments = { code: departmentCode };
-      }
+      applyUnrestrictedDeptFilter();
     }
   } else {
     // Active documents RBAC:
@@ -85,8 +135,14 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     if (session.user.role === user_role.department_user) {
       const userDeptId = session.user.department_id || -1;
       where.department_id = userDeptId;
-      if (departmentId && departmentId > 0 && departmentId !== userDeptId) {
+      if (validDeptIds.length > 0) {
+        if (!validDeptIds.includes(userDeptId)) {
+          where.department_id = -1;
+        }
+      } else if (departmentId && departmentId > 0 && departmentId !== userDeptId) {
         where.department_id = -1;
+      } else if (validDeptCodes.length > 0) {
+        where.departments = { code: { in: validDeptCodes } };
       } else if (departmentCode && departmentCode !== 'ALL') {
         where.departments = { code: departmentCode };
       }
@@ -114,35 +170,35 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
       }
 
       // Allow local_po_user to filter by department
-      if (departmentId && departmentId > 0) {
-        where.department_id = departmentId;
-      } else if (departmentCode && departmentCode !== 'ALL') {
-        where.departments = { code: departmentCode };
-      }
+      applyUnrestrictedDeptFilter();
     }
     // Admin: can filter by any department or view all
     else if (session.user.role === user_role.admin) {
-      if (departmentId && departmentId > 0) {
-        where.department_id = departmentId;
-      } else if (departmentCode && departmentCode !== 'ALL') {
-        where.departments = { code: departmentCode };
-      }
+      applyUnrestrictedDeptFilter();
     }
   }
 
   if (onlyPublished) {
     where.is_published = true;
-  } else if (publishStatus === 'published') {
-    where.is_published = true;
-  } else if (publishStatus === 'draft') {
-    where.is_published = false;
+  } else if (validPublishStatuses.length === 1) {
+    where.is_published = validPublishStatuses[0] === 'published';
+  } else if (validPublishStatuses.length === 0) {
+    if (publishStatus === 'published') {
+      where.is_published = true;
+    } else if (publishStatus === 'draft') {
+      where.is_published = false;
+    }
   }
 
-  if (docTypeId !== undefined && !isNaN(docTypeId) && docTypeId > 0) {
+  if (validDocTypeIds.length > 0) {
+    where.doc_type_id = { in: validDocTypeIds };
+  } else if (docTypeId !== undefined && !isNaN(docTypeId) && docTypeId > 0) {
     where.doc_type_id = docTypeId;
   }
 
-  if (priority && String(priority) !== 'ALL') {
+  if (validPriorities.length > 0) {
+    where.priority = { in: validPriorities };
+  } else if (priority && String(priority) !== 'ALL') {
     where.priority = priority;
   }
 
@@ -433,7 +489,7 @@ export async function createDocument(input: CreateDocumentInput) {
         contact_phone: input.contact_phone,
         is_published: input.is_published ?? true,
         priority: input.priority ?? doc_priority.normal,
-        is_pinned: input.is_pinned ?? false,
+        is_pinned: userRole === user_role.admin ? (input.is_pinned ?? false) : false,
         created_by: userId,
         document_files: input.files?.length
           ? {
@@ -550,7 +606,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
       contact_phone: input.contact_phone,
       is_published: input.is_published ?? doc.is_published,
       priority: input.priority ?? doc.priority,
-      is_pinned: input.is_pinned ?? doc.is_pinned,
+      is_pinned:
+        userRole === user_role.admin
+          ? (input.is_pinned ?? doc.is_pinned)
+          : doc.is_pinned,
       updated_at: new Date(),
     },
   });

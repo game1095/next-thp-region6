@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
 import ManagementSidebar from "./ManagementSidebar";
 import ManagementHeader from "./ManagementHeader";
 import SystemBroadcastBanner from "./SystemBroadcastBanner";
+import ChangePasswordModal from "./ChangePasswordModal";
 
 interface ManagementLayoutProps {
   children: React.ReactNode;
@@ -22,8 +24,20 @@ export default function ManagementLayout({
   broadcast,
   adminBadges,
 }: ManagementLayoutProps) {
+  const { data: session } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+
+  const canChangeOwnPassword =
+    session?.user?.role === "local_po_user" ||
+    session?.user?.role === "department_user";
+
+  const handleOpenChangePassword = useCallback(() => {
+    if (!canChangeOwnPassword) return;
+    setMobileOpen(false);
+    setChangePasswordOpen(true);
+  }, [canChangeOwnPassword]);
 
   // Sync sidebar collapse state: honor saved preference, otherwise auto-collapse on compact laptops (1024-1279px)
   useEffect(() => {
@@ -88,6 +102,9 @@ export default function ManagementLayout({
         collapsed={collapsed}
         onToggleCollapse={handleToggleCollapse}
         adminBadges={adminBadges}
+        onOpenChangePassword={
+          canChangeOwnPassword ? handleOpenChangePassword : undefined
+        }
       />
       <div
         className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ease-in-out ${
@@ -98,6 +115,9 @@ export default function ManagementLayout({
           onOpenMobileSidebar={() => setMobileOpen(true)}
           collapsed={collapsed}
           onToggleCollapse={handleToggleCollapse}
+          onOpenChangePassword={
+            canChangeOwnPassword ? handleOpenChangePassword : undefined
+          }
         />
         {broadcast && (
           <SystemBroadcastBanner
@@ -122,6 +142,14 @@ export default function ManagementLayout({
           </div>
         </footer>
       </div>
+
+      {canChangeOwnPassword && (
+        <ChangePasswordModal
+          open={changePasswordOpen}
+          user={session?.user}
+          onClose={() => setChangePasswordOpen(false)}
+        />
+      )}
     </div>
   );
 }

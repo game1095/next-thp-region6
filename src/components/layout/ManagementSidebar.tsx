@@ -17,6 +17,7 @@ import {
   History,
   FileSpreadsheet,
   Globe,
+  KeyRound,
   LogOut,
   X,
   PanelLeftClose,
@@ -32,6 +33,7 @@ interface ManagementSidebarProps {
   adminBadges?: {
     trashCount?: number;
   };
+  onOpenChangePassword?: () => void;
 }
 
 interface MenuItem {
@@ -54,6 +56,7 @@ export default function ManagementSidebar({
   collapsed = false,
   onToggleCollapse,
   adminBadges,
+  onOpenChangePassword,
 }: ManagementSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -441,6 +444,37 @@ export default function ManagementSidebar({
         <div
           className={`border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20 ${isMini ? "p-2 space-y-1" : "p-3 space-y-1"}`}
         >
+          {/* Change Own Password Button (local_po_user & department_user) */}
+          {onOpenChangePassword && (
+            <div className="relative group">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isMobile) onCloseMobile();
+                  onOpenChangePassword();
+                }}
+                className={`flex items-center rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-[#e0f2fe]/70 dark:hover:bg-sky-950/50 hover:text-[#0369a1] dark:hover:text-sky-300 border border-transparent hover:border-sky-200/70 dark:hover:border-sky-800/60 transition-colors cursor-pointer ${isMini
+                  ? "w-10 h-10 mx-auto justify-center"
+                  : "w-full px-3 py-2 justify-between"
+                  }`}
+              >
+                <div className="flex items-center gap-2">
+                  <KeyRound
+                    size={16}
+                    strokeWidth={1.75}
+                    className="text-slate-400 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors"
+                  />
+                  {!isMini && <span>เปลี่ยนรหัสผ่าน</span>}
+                </div>
+              </button>
+              {isMini && (
+                <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
+                  เปลี่ยนรหัสผ่าน
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Landing Page Link */}
           <div className="relative group">
             <Link

@@ -54,6 +54,7 @@ import { DashboardTableSkeletonRows } from "@/components/ui/Skeleton";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import DocumentCreateModal from "@/components/documents/DocumentCreateModal";
+import LocalPoPendingAckSection from "./_components/LocalPoPendingAckSection";
 import { motion } from "framer-motion";
 import { fadeUpVariants, smoothTransition } from "@/lib/animations";
 import {
@@ -129,6 +130,12 @@ interface DashboardStats {
   totalAssignedDocs?: number;
 }
 
+interface PendingAckRecord {
+  id: number;
+  document_id?: number | null;
+  documents?: DashboardDocument | null;
+}
+
 interface DashboardData {
   role: string;
   stats: DashboardStats;
@@ -137,6 +144,7 @@ interface DashboardData {
   recentDocs?: DashboardDocument[];
   deptDocs?: DashboardDocument[];
   assignedDocs?: DashboardDocument[];
+  pendingAcks?: PendingAckRecord[];
   recentLogs?: AuditLogItem[];
 }
 
@@ -236,6 +244,9 @@ export default function DashboardClient({
 }: DashboardClientProps) {
   const router = useRouter();
   const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
+  const [locallyAcknowledgedIds, setLocallyAcknowledgedIds] = useState<
+    number[]
+  >([]);
   const [filterTab, setFilterTab] = useState<"all" | "urgent" | "pending">(
     "all",
   );
@@ -244,6 +255,8 @@ export default function DashboardClient({
   );
   const [editingDoc, setEditingDoc] = useState<DashboardDocument | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  const showDepartmentFilter = data.role !== "department_user";
 
   // Search & Filter state for dashboard worklist
   const [searchQuery, setSearchQuery] = useState("");
@@ -257,8 +270,13 @@ export default function DashboardClient({
   >(null);
   const [totalFound, setTotalFound] = useState<number | null>(null);
 
+  const effectiveSelectedDept = showDepartmentFilter ? selectedDept : "ALL";
+
   const hasRemoteSearchCriteria = Boolean(
-    searchQuery.trim() || selectedDept !== "ALL" || startDate || endDate,
+    searchQuery.trim() ||
+      effectiveSelectedDept !== "ALL" ||
+      startDate ||
+      endDate,
   );
 
   const hasAnyActiveFilter = hasRemoteSearchCriteria || filterTab !== "all";
@@ -306,6 +324,9 @@ export default function DashboardClient({
       try {
         setAcknowledgingId(docId);
         await acknowledgeDocument(docId);
+        setLocallyAcknowledgedIds((prev) =>
+          prev.includes(docId) ? prev : [...prev, docId],
+        );
         await sweetAlertSuccess(
           "รับทราบเอกสารแล้ว",
           "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
@@ -323,6 +344,28 @@ export default function DashboardClient({
     },
     [router],
   );
+
+  const pendingAckDocuments = useMemo(() => {
+    if (data.role !== "local_po_user" || !data.pendingAcks) return [];
+    const ackedSet = new Set(locallyAcknowledgedIds);
+    const seen = new Set<number>();
+    const list: DashboardDocument[] = [];
+    for (const ack of data.pendingAcks) {
+      const doc = ack.documents;
+      if (!doc || ackedSet.has(doc.id) || seen.has(doc.id)) continue;
+      seen.add(doc.id);
+      list.push(doc);
+    }
+    return list;
+  }, [data.role, data.pendingAcks, locallyAcknowledgedIds]);
+
+  const scrollToPendingAckSection = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const el = document.getElementById("pending-ack-section");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
 
   // Department Dropdown Options
   const departmentOptions: SelectOption[] = useMemo(
@@ -352,7 +395,7 @@ export default function DashboardClient({
         const res = await searchDashboardDocuments(
           searchQuery,
           filterTab,
-          selectedDept !== "ALL" ? selectedDept : undefined,
+          effectiveSelectedDept !== "ALL" ? effectiveSelectedDept : undefined,
           startDate || undefined,
           endDate || undefined,
         );
@@ -377,7 +420,7 @@ export default function DashboardClient({
     hasRemoteSearchCriteria,
     searchQuery,
     filterTab,
-    selectedDept,
+    effectiveSelectedDept,
     startDate,
     endDate,
   ]);
@@ -439,7 +482,10 @@ export default function DashboardClient({
           if (!pCount || pCount <= 0) return false;
         }
       }
-      if (selectedDept !== "ALL" && doc.departments?.code !== selectedDept) {
+      if (
+        effectiveSelectedDept !== "ALL" &&
+        doc.departments?.code !== effectiveSelectedDept
+      ) {
         return false;
       }
       if (startDate) {
@@ -461,7 +507,7 @@ export default function DashboardClient({
     rawDocs,
     filterTab,
     data.role,
-    selectedDept,
+    effectiveSelectedDept,
     startDate,
     endDate,
   ]);
@@ -1111,7 +1157,7 @@ export default function DashboardClient({
               whileHover={{ y: -2 }}
               transition={smoothTransition}
               onClick={() => {
-                if (poPendingAcks > 0) setFilterTab("pending");
+                if (poPendingAcks > 0) scrollToPendingAckSection();
               }}
               className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${poPendingAcks > 0 ? "cursor-pointer" : ""
                 }`}
@@ -1132,13 +1178,24 @@ export default function DashboardClient({
               </div>
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {poPendingAcks > 0
-                  ? "คลิกเพื่อกรองคำสั่งที่ค้างรับทราบ"
+                  ? "คลิกเพื่อไปยังรายการที่ยังไม่กดรับทราบ"
                   : "ดำเนินการรับทราบครบทั้งหมดแล้ว"}
               </span>
             </motion.div>
           </div>
         )}
       </div>
+
+      {/* 2.5 Dedicated Pending Acknowledgement Section for Local PO User */}
+      {data.role === "local_po_user" && (
+        <LocalPoPendingAckSection
+          documents={pendingAckDocuments}
+          localPoName={data.localPo?.name}
+          acknowledgingId={acknowledgingId}
+          onViewDocument={(doc) => setSelectedDoc(doc)}
+          onAcknowledge={handleQuickAcknowledge}
+        />
+      )}
 
       {/* 3. Main Two-Column Executive Layout (8:4 on xl / 9:3 on 2xl) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
@@ -1244,16 +1301,18 @@ export default function DashboardClient({
                 ) : null}
               </div>
 
-              {/* Department Floating Dropdown */}
-              <CustomSelect
-                value={selectedDept}
-                onChange={(val) => setSelectedDept(String(val))}
-                options={departmentOptions}
-                size="md"
-                leadingIcon={<SlidersHorizontal size={14} strokeWidth={1.75} />}
-                searchable={false}
-                className="w-40 sm:w-44 shrink-0"
-              />
+              {/* Department Floating Dropdown (hidden for department_user) */}
+              {showDepartmentFilter && (
+                <CustomSelect
+                  value={selectedDept}
+                  onChange={(val) => setSelectedDept(String(val))}
+                  options={departmentOptions}
+                  size="md"
+                  leadingIcon={<SlidersHorizontal size={14} strokeWidth={1.75} />}
+                  searchable={false}
+                  className="w-40 sm:w-44 shrink-0"
+                />
+              )}
 
               {/* Date Range Filter */}
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-[#f8fafc] dark:bg-slate-800/80 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-[#0284c7] focus-within:ring-2 focus-within:ring-sky-500/20 rounded-[10px] px-3 py-2 text-xs text-[#334155] dark:text-slate-200 transition-all max-w-full">
@@ -1949,11 +2008,11 @@ export default function DashboardClient({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => setFilterTab("pending")}
+                    onClick={scrollToPendingAckSection}
                     className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-[10px] bg-[#fffbeb] hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-[#b45309] dark:text-amber-300 font-semibold text-xs transition-colors border border-amber-200/80 dark:border-amber-800/70 cursor-pointer"
                   >
                     <Clock3 size={14} strokeWidth={1.75} />
-                    <span>กรองเฉพาะคำสั่งที่ค้างรับทราบ</span>
+                    <span>ดูรายการที่ยังไม่กดรับทราบ</span>
                   </motion.button>
                 )}
               </div>
@@ -2116,6 +2175,11 @@ export default function DashboardClient({
         onClose={() => setSelectedDoc(null)}
         currentUser={user}
         onAcknowledgeSuccess={() => {
+          if (selectedDoc?.id) {
+            setLocallyAcknowledgedIds((prev) =>
+              prev.includes(selectedDoc.id) ? prev : [...prev, selectedDoc.id],
+            );
+          }
           router.refresh();
           setSelectedDoc(null);
         }}

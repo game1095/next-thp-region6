@@ -60,6 +60,7 @@ export default function DocumentForm({
 }: DocumentFormProps) {
   const router = useRouter();
   const { data: session } = useSession();
+  const isAdmin = session?.user?.role === "admin";
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -263,7 +264,7 @@ export default function DocumentForm({
         content: content.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
         priority,
-        is_pinned: isPinned,
+        is_pinned: isAdmin ? isPinned : false,
         is_published: isPublished,
         files: uploadedFiles,
         links: finalLinks.map((l) => ({
@@ -441,22 +442,24 @@ export default function DocumentForm({
             </div>
 
             <div className="flex items-center gap-6 pt-5">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={isPinned}
-                  onChange={(e) => setIsPinned(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                />
-                <span className="inline-flex items-center gap-1.5">
-                  <Pin
-                    size={13}
-                    strokeWidth={1.75}
-                    className="text-amber-500 shrink-0"
+              {isAdmin && (
+                <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={isPinned}
+                    onChange={(e) => setIsPinned(e.target.checked)}
+                    className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                   />
-                  <span>ปักหมุดเอกสารนี้ไว้บนสุด</span>
-                </span>
-              </label>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Pin
+                      size={13}
+                      strokeWidth={1.75}
+                      className="text-amber-500 shrink-0"
+                    />
+                    <span>ปักหมุดเอกสารนี้ไว้บนสุด</span>
+                  </span>
+                </label>
+              )}
 
               <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
                 <input

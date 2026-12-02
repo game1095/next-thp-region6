@@ -156,6 +156,14 @@ export async function getDashboardData() {
               departments: true,
               document_types: true,
               document_files: true,
+              document_links: true,
+              users: { select: { id: true, full_name: true, username: true } },
+              document_acknowledgements: {
+                include: {
+                  local_pos: true,
+                  users: { select: { id: true, full_name: true } },
+                },
+              },
             },
           },
         },

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import { acknowledgeDocument } from "@/actions/documents";
@@ -161,13 +160,6 @@ export default function DocumentDetailModal({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <Link
-                  href={`/documents/${doc.id}`}
-                  className="p-1.5 text-slate-400 hover:text-sky-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                  title="เปิดดูแบบเต็มหน้า"
-                >
-                  <ExternalLink size={18} strokeWidth={1.75} />
-                </Link>
                 <button
                   onClick={onClose}
                   className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
@@ -601,14 +593,6 @@ export default function DocumentDetailModal({
                     )}
                   </>
                 )}
-
-                <Link
-                  href={`/documents/${doc.id}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <span>เปิดแบบเต็มหน้า</span>
-                  <ExternalLink size={13} strokeWidth={1.75} />
-                </Link>
 
                 <button
                   type="button"

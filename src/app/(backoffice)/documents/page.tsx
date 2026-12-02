@@ -9,6 +9,30 @@ import { doc_priority } from "@prisma/client";
 
 export const revalidate = 0;
 
+const VALID_PRIORITIES = new Set<string>([
+  "normal",
+  "urgent",
+  "very_urgent",
+  "most_urgent",
+]);
+
+function parseMultiParam(
+  raw: string | string[] | undefined,
+  ignoreValues: string[] = ["ALL", "all"],
+): string[] {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : [raw];
+  const ignoreSet = new Set(ignoreValues);
+  return Array.from(
+    new Set(
+      items
+        .flatMap((item) => item.split(","))
+        .map((s) => s.trim())
+        .filter((s) => s !== "" && !ignoreSet.has(s)),
+    ),
+  );
+}
+
 export default async function DocumentsPage({
   searchParams,
 }: {
@@ -28,74 +52,7 @@ export default async function DocumentsPage({
   const keyword =
     typeof resolvedParams.q === "string" ? resolvedParams.q : undefined;
 
-  let departmentId: number | undefined = undefined;
-  let departmentCode: string | undefined = undefined;
-
-  // Resolve department filter for all user roles
-  if (
-    typeof resolvedParams.dept === "string" &&
-    resolvedParams.dept !== "ALL"
-  ) {
-    const parsed = parseInt(resolvedParams.dept, 10);
-    if (!isNaN(parsed)) {
-      departmentId = parsed;
-    } else {
-      departmentCode = resolvedParams.dept;
-      const d = await prisma.departments.findFirst({
-        where: { code: resolvedParams.dept },
-        select: { id: true },
-      });
-      if (d) departmentId = d.id;
-    }
-  }
-
-  const priorityParam =
-    typeof resolvedParams.priority === "string" &&
-    resolvedParams.priority !== "ALL"
-      ? (resolvedParams.priority as doc_priority)
-      : undefined;
-
-  const publishStatusParam: "all" | "published" | "draft" =
-    resolvedParams.publish === "published" || resolvedParams.publish === "draft"
-      ? resolvedParams.publish
-      : "all";
-
-  let docTypeId: number | undefined = undefined;
-  if (
-    typeof resolvedParams.docType === "string" &&
-    resolvedParams.docType !== "ALL"
-  ) {
-    const parsed = parseInt(resolvedParams.docType, 10);
-    if (!isNaN(parsed)) {
-      docTypeId = parsed;
-    }
-  }
-
-  const startDateParam =
-    typeof resolvedParams.startDate === "string" &&
-    resolvedParams.startDate.trim() !== ""
-      ? resolvedParams.startDate.trim()
-      : undefined;
-  const endDateParam =
-    typeof resolvedParams.endDate === "string" &&
-    resolvedParams.endDate.trim() !== ""
-      ? resolvedParams.endDate.trim()
-      : undefined;
-
-  const [docResult, departments, docTypes, localPos] = await Promise.all([
-    getDocuments({
-      page: isNaN(page) || page < 1 ? 1 : page,
-      limit: 15,
-      keyword,
-      departmentId,
-      departmentCode,
-      docTypeId,
-      priority: priorityParam,
-      publishStatus: publishStatusParam,
-      startDate: startDateParam,
-      endDate: endDateParam,
-      status: "active",
-    }),
+  const [departments, docTypes, localPos] = await Promise.all([
     prisma.departments.findMany({
       where: { is_active: true },
       orderBy: { code: "asc" },
@@ -110,8 +67,89 @@ export default async function DocumentsPage({
     }),
   ]);
 
-  const currentDept =
-    typeof resolvedParams.dept === "string" ? resolvedParams.dept : "ALL";
+  // Resolve multi-select department filter (disabled for department_user who is scoped to own department)
+  const isDepartmentUser = session.user.role === "department_user";
+  const rawDepts = isDepartmentUser
+    ? []
+    : parseMultiParam(resolvedParams.dept, ["ALL", "all"]);
+  const resolvedDeptCodeSet = new Set<string>();
+  const resolvedDeptIdSet = new Set<number>();
+
+  for (const token of rawDepts) {
+    if (/^\d+$/.test(token)) {
+      const parsedId = parseInt(token, 10);
+      const matched = departments.find((d) => d.id === parsedId);
+      if (matched) {
+        resolvedDeptIdSet.add(matched.id);
+        resolvedDeptCodeSet.add(matched.code);
+      }
+    } else {
+      const matched = departments.find((d) => d.code === token);
+      if (matched) {
+        resolvedDeptIdSet.add(matched.id);
+        resolvedDeptCodeSet.add(matched.code);
+      } else {
+        resolvedDeptCodeSet.add(token);
+      }
+    }
+  }
+
+  const currentDepts = Array.from(resolvedDeptCodeSet);
+  const departmentIds = Array.from(resolvedDeptIdSet);
+
+  // Resolve multi-select document types
+  const rawDocTypes = parseMultiParam(resolvedParams.docType, ["ALL", "all"]);
+  const docTypeIds = Array.from(
+    new Set(
+      rawDocTypes
+        .map((v) => parseInt(v, 10))
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  );
+  const currentDocTypes = docTypeIds.map(String);
+
+  // Resolve multi-select priorities
+  const currentPriorities = parseMultiParam(resolvedParams.priority, [
+    "ALL",
+    "all",
+  ]).filter((p): p is doc_priority => VALID_PRIORITIES.has(p));
+
+  // Resolve multi-select publish statuses
+  const currentPublishStatuses = parseMultiParam(resolvedParams.publish, [
+    "ALL",
+    "all",
+  ]).filter(
+    (s): s is "published" | "draft" => s === "published" || s === "draft",
+  );
+
+  const startDateParam =
+    typeof resolvedParams.startDate === "string" &&
+    resolvedParams.startDate.trim() !== ""
+      ? resolvedParams.startDate.trim()
+      : undefined;
+  const endDateParam =
+    typeof resolvedParams.endDate === "string" &&
+    resolvedParams.endDate.trim() !== ""
+      ? resolvedParams.endDate.trim()
+      : undefined;
+
+  const docResult = await getDocuments({
+    page: isNaN(page) || page < 1 ? 1 : page,
+    limit: 15,
+    keyword,
+    departmentIds: departmentIds.length > 0 ? departmentIds : undefined,
+    departmentCodes:
+      departmentIds.length === 0 && currentDepts.length > 0
+        ? currentDepts
+        : undefined,
+    docTypeIds: docTypeIds.length > 0 ? docTypeIds : undefined,
+    priorities: currentPriorities.length > 0 ? currentPriorities : undefined,
+    publishStatuses:
+      currentPublishStatuses.length > 0 ? currentPublishStatuses : undefined,
+    startDate: startDateParam,
+    endDate: endDateParam,
+    status: "active",
+  });
 
   return (
     <DocumentsClient
@@ -124,18 +162,10 @@ export default async function DocumentsPage({
       currentPage={docResult.pagination.page}
       currentUser={session.user}
       currentQuery={keyword || ""}
-      currentDept={currentDept}
-      currentDocType={
-        typeof resolvedParams.docType === "string"
-          ? resolvedParams.docType
-          : "ALL"
-      }
-      currentPriority={
-        typeof resolvedParams.priority === "string"
-          ? resolvedParams.priority
-          : "ALL"
-      }
-      currentPublishStatus={publishStatusParam}
+      currentDepts={currentDepts}
+      currentDocTypes={currentDocTypes}
+      currentPriorities={currentPriorities}
+      currentPublishStatuses={currentPublishStatuses}
       currentStartDate={startDateParam || ""}
       currentEndDate={endDateParam || ""}
     />
