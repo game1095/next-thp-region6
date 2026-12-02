@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Menu,
@@ -23,15 +23,17 @@ import {
   type LandingSectionId,
 } from "./landingSectionPrefs";
 
-const NAV_ITEMS: ReadonlyArray<{
+interface NavItemConfig {
   label: string;
   iconName: TactileIconName;
   href: string;
   sectionId: LandingSectionId;
   activeBg: string;
   mobileBg: string;
-}> = [
-  {
+}
+
+const NAV_ITEMS_BY_ID: Record<LandingSectionId, NavItemConfig> = {
+  "systems-manuals": {
     label: "ระบบงาน / คู่มือ",
     iconName: "apps",
     href: "#systems-manuals",
@@ -39,7 +41,7 @@ const NAV_ITEMS: ReadonlyArray<{
     activeBg: "bg-[#FFD43B]",
     mobileBg: "bg-[#FFD43B]/35 hover:bg-[#FFD43B]",
   },
-  {
+  "latest-news": {
     label: "ข่าวสารล่าสุด",
     iconName: "megaphone",
     href: "#latest-news",
@@ -47,7 +49,7 @@ const NAV_ITEMS: ReadonlyArray<{
     activeBg: "bg-[#38BDF8]",
     mobileBg: "bg-[#38BDF8]/35 hover:bg-[#38BDF8]",
   },
-  {
+  "public-documents": {
     label: "ระบบสารบรรณ",
     iconName: "circular",
     href: "#public-documents",
@@ -55,7 +57,7 @@ const NAV_ITEMS: ReadonlyArray<{
     activeBg: "bg-[#34D399]",
     mobileBg: "bg-[#34D399]/35 hover:bg-[#34D399]",
   },
-];
+};
 
 /**
  * Tactile Pop & Friendly Postal Floating Navbar (landing.md V3.1)
@@ -65,15 +67,18 @@ const NAV_ITEMS: ReadonlyArray<{
 export default function LandingNavbar() {
   const { status } = useSession();
   const queryClient = useQueryClient();
+  const prefersReducedMotion = useReducedMotion();
 
   const rawPrefs = useSyncExternalStore(
     subscribeToLandingSectionPrefs,
     getLandingSectionPrefsSnapshot,
     getLandingSectionPrefsServerSnapshot
   );
-  const hideNavbar = useMemo(
-    () => parseLandingSectionPrefs(rawPrefs).hideNavbar,
-    [rawPrefs]
+  const prefs = useMemo(() => parseLandingSectionPrefs(rawPrefs), [rawPrefs]);
+  const { hideNavbar } = prefs;
+  const orderedNavItems = useMemo(
+    () => prefs.order.map((id) => NAV_ITEMS_BY_ID[id]),
+    [prefs.order]
   );
 
   const [scrolled, setScrolled] = useState(false);
@@ -88,7 +93,7 @@ export default function LandingNavbar() {
       const offset = 180;
       let current: string | null = null;
       let closestTop = -Infinity;
-      for (const item of NAV_ITEMS) {
+      for (const item of orderedNavItems) {
         const el = document.getElementById(item.sectionId);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
@@ -103,7 +108,7 @@ export default function LandingNavbar() {
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [orderedNavItems]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -180,27 +185,37 @@ export default function LandingNavbar() {
               </a>
             </div>
 
-            {/* Center: Desktop Navigation Items (compact at 1024px, spacious at 1280px+) */}
+            {/* Center: Desktop Navigation Items (synced with user section order) */}
             <ul className="hidden items-center gap-1 lg:flex xl:gap-1.5">
-              {NAV_ITEMS.map(({ label, iconName, href, sectionId, activeBg }) => {
-                const isActive = activeSection === sectionId;
-                return (
-                  <li key={href}>
-                    <a
-                      href={href}
-                      onClick={() => dispatchExpandSection(sectionId)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12.5px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-2 xl:px-3.5 xl:text-[13.5px] ${
-                        isActive
-                          ? `${activeBg} border-2 border-[#18181B] text-[#18181B] shadow-[2px_2px_0px_#18181B]`
-                          : "border-2 border-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#FAF8F5] hover:shadow-[2px_2px_0px_#18181B]"
-                      }`}
+              {orderedNavItems.map(
+                ({ label, iconName, href, sectionId, activeBg }) => {
+                  const isActive = activeSection === sectionId;
+                  return (
+                    <motion.li
+                      key={sectionId}
+                      layout={!prefersReducedMotion}
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 32,
+                      }}
                     >
-                      <TactileIcon name={iconName} size={16} />
-                      <span>{label}</span>
-                    </a>
-                  </li>
-                );
-              })}
+                      <a
+                        href={href}
+                        onClick={() => dispatchExpandSection(sectionId)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12.5px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-2 xl:px-3.5 xl:text-[13.5px] ${
+                          isActive
+                            ? `${activeBg} border-2 border-[#18181B] text-[#18181B] shadow-[2px_2px_0px_#18181B]`
+                            : "border-2 border-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#FAF8F5] hover:shadow-[2px_2px_0px_#18181B]"
+                        }`}
+                      >
+                        <TactileIcon name={iconName} size={16} />
+                        <span>{label}</span>
+                      </a>
+                    </motion.li>
+                  );
+                }
+              )}
 
               {/* 4th Menu Item: Phone Directory Modal */}
               <li>
@@ -257,20 +272,22 @@ export default function LandingNavbar() {
                 className="mt-2.5 overflow-hidden rounded-3xl border-2 border-[#18181B] bg-white p-3.5 shadow-[6px_6px_0px_#18181B] lg:hidden"
               >
                 <div className="flex flex-col gap-2">
-                  {NAV_ITEMS.map(({ label, iconName, href, sectionId, mobileBg }) => (
-                    <a
-                      key={href}
-                      href={href}
-                      onClick={() => {
-                        dispatchExpandSection(sectionId);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`tactile-btn-xs flex items-center gap-3 rounded-2xl ${mobileBg} px-4 py-3 text-[14px] font-bold text-[#18181B]`}
-                    >
-                      <TactileIcon name={iconName} size={18} />
-                      <span>{label}</span>
-                    </a>
-                  ))}
+                  {orderedNavItems.map(
+                    ({ label, iconName, href, sectionId, mobileBg }) => (
+                      <a
+                        key={sectionId}
+                        href={href}
+                        onClick={() => {
+                          dispatchExpandSection(sectionId);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`tactile-btn-xs flex items-center gap-3 rounded-2xl ${mobileBg} px-4 py-3 text-[14px] font-bold text-[#18181B]`}
+                      >
+                        <TactileIcon name={iconName} size={18} />
+                        <span>{label}</span>
+                      </a>
+                    )
+                  )}
 
                   <button
                     type="button"
