@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import LandingNavbar from "@/components/landing/LandingNavbar";
+import LandingCanvasShell from "@/components/landing/LandingCanvasShell";
 import { type LandingSystemCategory } from "@/components/landing/SystemsManualsSection";
 import { type LandingNewsItem } from "@/components/landing/LatestNewsSection";
 import CustomizableLandingSections from "@/components/landing/CustomizableLandingSections";
@@ -114,7 +115,7 @@ export default async function HomePage() {
   }
 
   return (
-    <main className="landing-tactile-canvas min-h-screen w-full overflow-x-clip">
+    <LandingCanvasShell>
       <LandingNavbar />
       <PresidentWelcomePopup />
       <HorHookCreditBadge />
@@ -128,6 +129,6 @@ export default async function HomePage() {
           docFilterOptions={docFilterOptions}
         />
       </div>
-    </main>
+    </LandingCanvasShell>
   );
 }

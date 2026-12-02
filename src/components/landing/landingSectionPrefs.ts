@@ -33,6 +33,7 @@ export interface LandingSectionPreferences {
   hidePresidentModal: boolean;
   hideFooter: boolean;
   showRoamingOwl: boolean;
+  liteMode: boolean;
   layoutMode: LandingLayoutMode;
   bentoSizes: Record<LandingSectionId, BentoCardSize>;
 }
@@ -102,6 +103,7 @@ const DEFAULT_PREFS: LandingSectionPreferences = {
   hidePresidentModal: false,
   hideFooter: false,
   showRoamingOwl: false,
+  liteMode: false,
   layoutMode: "stack",
   bentoSizes: { ...DEFAULT_BENTO_SIZES },
 };
@@ -135,6 +137,7 @@ export function getDefaultLandingSectionPrefs(): LandingSectionPreferences {
     hidePresidentModal: false,
     hideFooter: false,
     showRoamingOwl: false,
+    liteMode: false,
     layoutMode: "stack",
     bentoSizes: { ...DEFAULT_BENTO_SIZES },
   };
@@ -152,6 +155,7 @@ export function parseLandingSectionPrefs(
       hidePresidentModal: unknown;
       hideFooter: unknown;
       showRoamingOwl: unknown;
+      liteMode: unknown;
       layoutMode: unknown;
       bentoSizes: Record<string, unknown>;
     }>;
@@ -202,6 +206,7 @@ export function parseLandingSectionPrefs(
     const hidePresidentModal = Boolean(parsed?.hidePresidentModal);
     const hideFooter = Boolean(parsed?.hideFooter);
     const showRoamingOwl = Boolean(parsed?.showRoamingOwl);
+    const liteMode = Boolean(parsed?.liteMode);
     const layoutMode: LandingLayoutMode =
       parsed?.layoutMode === "bento" ? "bento" : "stack";
 
@@ -213,6 +218,7 @@ export function parseLandingSectionPrefs(
       hidePresidentModal,
       hideFooter,
       showRoamingOwl,
+      liteMode,
       layoutMode,
       bentoSizes,
     };
@@ -324,6 +330,7 @@ export function isDefaultLandingSectionPrefs(
     !prefs.hidePresidentModal &&
     !prefs.hideFooter &&
     !prefs.showRoamingOwl &&
+    !prefs.liteMode &&
     prefs.layoutMode === "stack" &&
     bentoSizesDefault
   );

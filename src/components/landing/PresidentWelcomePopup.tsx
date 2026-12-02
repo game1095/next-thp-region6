@@ -150,7 +150,7 @@ function PixelMorphPortrait({
         alt={alt}
         fill
         preload
-        sizes="(max-width: 640px) 260px, 300px"
+        sizes="(max-width: 640px) 280px, 380px"
         draggable={false}
         className="object-cover object-top"
       />
@@ -166,7 +166,7 @@ function PixelMorphPortrait({
             alt=""
             aria-hidden="true"
             fill
-            sizes="(max-width: 640px) 260px, 300px"
+            sizes="(max-width: 640px) 280px, 380px"
             draggable={false}
             className="object-cover object-top"
           />
@@ -197,7 +197,7 @@ function PixelMorphPortrait({
                     src={overlaySrc}
                     alt=""
                     fill
-                    sizes="(max-width: 640px) 260px, 300px"
+                    sizes="(max-width: 640px) 280px, 380px"
                     draggable={false}
                     className="object-cover object-top"
                   />
@@ -213,7 +213,7 @@ function PixelMorphPortrait({
                 src={overlaySrc}
                 alt={alt}
                 fill
-                sizes="(max-width: 640px) 260px, 300px"
+                sizes="(max-width: 640px) 280px, 380px"
                 draggable={false}
                 className="object-cover object-top"
               />
@@ -429,12 +429,12 @@ export default function PresidentWelcomePopup() {
                 ease: [0.34, 1.56, 0.64, 1],
               }}
               onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[92dvh] w-full max-w-[740px] overflow-y-auto rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[6px_6px_0px_#18181B] sm:rounded-[36px] sm:shadow-[8px_8px_0px_#18181B]"
+              className="relative max-h-[94dvh] w-full max-w-[900px] overflow-y-auto rounded-[28px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[6px_6px_0px_#18181B] sm:rounded-[38px] sm:shadow-[8px_8px_0px_#18181B]"
             >
               {/* Air Mail Top Stripe (landing.md §3.2) */}
               <div
                 aria-hidden="true"
-                className="airmail-stripe h-2.5 w-full border-b-2 border-[#18181B] sm:h-3"
+                className="airmail-stripe h-3 w-full border-b-2 border-[#18181B] sm:h-3.5"
               />
 
               {/* Close Button */}
@@ -442,15 +442,15 @@ export default function PresidentWelcomePopup() {
                 type="button"
                 onClick={handleClose}
                 aria-label="ปิดหน้าต่างต้อนรับ"
-                className="tactile-btn-xs absolute top-5 right-4 z-20 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:top-7 sm:right-6"
+                className="tactile-btn-xs absolute top-5 right-4 z-20 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-white text-[#18181B] hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:top-7 sm:right-6"
               >
-                <X size={18} strokeWidth={2.6} />
+                <X size={20} strokeWidth={2.6} />
               </button>
 
               {/* Main 12-Col Postcard Content */}
-              <div className="grid grid-cols-1 items-center gap-5 p-4 pt-6 sm:gap-6 sm:p-8 md:grid-cols-12 md:gap-7">
+              <div className="grid grid-cols-1 items-center gap-6 p-5 pt-7 sm:gap-8 sm:p-9 md:grid-cols-12 md:gap-9 lg:p-11">
                 {/* Left: Polaroid Portrait with Pixel Image Animation (5 cols) */}
-                <div className="mx-auto w-full max-w-[195px] min-[400px]:max-w-[230px] md:col-span-5 md:max-w-none">
+                <div className="mx-auto w-full max-w-[230px] min-[400px]:max-w-[265px] md:col-span-5 md:max-w-none">
                   <div
                     onClick={handleTogglePortrait}
                     role="button"
@@ -462,7 +462,7 @@ export default function PresidentWelcomePopup() {
                       }
                     }}
                     title="คลิกเพื่อสลับภาพด้วยเอฟเฟกต์ Pixel Image"
-                    className="group relative cursor-pointer rounded-[28px] border-2 border-[#18181B] bg-[#FAF8F5] p-3 shadow-[6px_6px_0px_#18181B] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] -rotate-1 hover:rotate-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                    className="group relative cursor-pointer rounded-[30px] border-2 border-[#18181B] bg-[#FAF8F5] p-3.5 shadow-[6px_6px_0px_#18181B] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] -rotate-1 hover:rotate-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:p-4"
                   >
                     <PixelMorphPortrait
                       baseSrc={baseMode === "photo" ? PHOTO_SRC : ANIME_SRC}
@@ -479,13 +479,13 @@ export default function PresidentWelcomePopup() {
                     />
 
                     {/* Polaroid Caption Strip */}
-                    <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
-                      <span className="font-mono text-[11px] font-bold tracking-wide text-[#18181B]">
+                    <div className="mt-3 flex items-center justify-between gap-2 px-1">
+                      <span className="font-mono text-[12px] font-bold tracking-wide text-[#18181B] sm:text-[12.5px]">
                         THP • REGION 6
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 transition-colors group-hover:text-[#FF3B30]">
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-neutral-500 transition-colors group-hover:text-[#FF3B30] sm:text-[12.5px]">
                         <RefreshCw
-                          size={11}
+                          size={12.5}
                           strokeWidth={2.4}
                           className={isMorphing ? "animate-spin" : ""}
                         />
@@ -496,46 +496,46 @@ export default function PresidentWelcomePopup() {
                 </div>
 
                 {/* Right: Executive Identity & Postal Greeting (7 cols) */}
-                <div className="flex flex-col space-y-4 md:col-span-7 md:pr-2">
+                <div className="flex flex-col space-y-5 md:col-span-7 md:pr-2">
                   {/* Top Sticker Row */}
-                  <div className="flex flex-wrap items-center gap-2 pr-10 md:pr-8">
-                    <span className="tactile-sticker inline-flex -rotate-1 items-center gap-1.5 rounded-xl bg-[#FF3B30] px-3 py-1 font-mono text-[11px] font-bold tracking-wide text-white">
+                  <div className="flex flex-wrap items-center gap-2.5 pr-10 md:pr-10">
+                    <span className="tactile-sticker inline-flex -rotate-1 items-center gap-1.5 rounded-xl bg-[#FF3B30] px-3.5 py-1.5 font-mono text-[12px] font-bold tracking-wide text-white sm:text-[12.5px]">
                       <TactileIcon
                         name="postal-stamp"
-                        size={15}
+                        size={16}
                         accentColor="#FFD43B"
                       />
                       <span>THAILAND POST • REGION 6</span>
                     </span>
 
-                    <span className="tactile-sticker inline-flex rotate-1 items-center rounded-xl bg-[#FFD43B] px-2.5 py-1 font-mono text-[11px] font-bold text-[#18181B]">
+                    <span className="tactile-sticker inline-flex rotate-1 items-center rounded-xl bg-[#FFD43B] px-3 py-1.5 font-mono text-[12px] font-bold text-[#18181B] sm:text-[12.5px]">
                       ฝปข.6
                     </span>
                   </div>
 
                   {/* Executive Name & Position */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <h2
                       id="president-welcome-title"
-                      className="font-display-prompt text-[28px] font-extrabold leading-[1.18] tracking-[-0.02em] text-[#18181B] sm:text-[34px]"
+                      className="font-display-prompt text-[32px] font-extrabold leading-[1.16] tracking-[-0.02em] text-[#18181B] sm:text-[40px] lg:text-[44px]"
                     >
                       นายเจษฎา สมงาม
                     </h2>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center rounded-xl border-2 border-[#18181B] bg-[#38BDF8]/30 px-3 py-1 font-display-prompt text-[13px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+                      <span className="inline-flex items-center rounded-xl border-2 border-[#18181B] bg-[#38BDF8]/30 px-3.5 py-1.5 font-display-prompt text-[14px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:text-[15.5px]">
                         ผู้อำนวยการฝ่ายไปรษณีย์เขต 6 (ฝปข.6)
                       </span>
                     </div>
 
-                    <p className="pt-0.5 text-[13.5px] font-medium text-neutral-600">
+                    <p className="pt-1 text-[14.5px] font-medium text-neutral-600 sm:text-[15.5px]">
                       สำนักงานไปรษณีย์เขต 6 • บริษัท ไปรษณีย์ไทย จำกัด
                     </p>
                   </div>
 
                   {/* Sticky Note Welcome Card (#FEF08A per landing.md) */}
-                  <div className="rounded-2xl border-2 border-[#18181B] bg-[#FEF08A] p-4 shadow-[4px_4px_0px_#18181B]">
-                    <p className="text-[14px] leading-[1.65] font-medium text-[#18181B]">
+                  <div className="rounded-2xl border-2 border-[#18181B] bg-[#FEF08A] p-5 shadow-[4px_4px_0px_#18181B] sm:p-6">
+                    <p className="text-[15px] leading-[1.75] font-medium text-[#18181B] sm:text-[16.5px]">
                       ยินดีต้อนรับสู่{" "}
                       <strong className="font-bold underline decoration-[#FF3B30] decoration-2 underline-offset-4">
                         พอร์ทัลดิจิทัล สำนักงานไปรษณีย์เขต 6
