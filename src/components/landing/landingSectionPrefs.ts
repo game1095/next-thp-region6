@@ -5,12 +5,35 @@ export type LandingSectionId =
 
 export type LandingLayoutMode = "stack" | "bento";
 
+export type BentoCardSize = "sm" | "md" | "lg" | "full";
+
+export const BENTO_SIZE_OPTIONS: ReadonlyArray<{
+  value: BentoCardSize;
+  label: string;
+  cols: number;
+  colSpanClass: string;
+}> = [
+  { value: "sm", label: "เล็ก", cols: 4, colSpanClass: "lg:col-span-4" },
+  { value: "md", label: "ครึ่ง", cols: 6, colSpanClass: "lg:col-span-6" },
+  { value: "lg", label: "กว้าง", cols: 8, colSpanClass: "lg:col-span-8" },
+  { value: "full", label: "เต็ม", cols: 12, colSpanClass: "lg:col-span-12" },
+] as const;
+
+export const DEFAULT_BENTO_SIZES: Record<LandingSectionId, BentoCardSize> = {
+  "systems-manuals": "lg",
+  "latest-news": "sm",
+  "public-documents": "full",
+};
+
 export interface LandingSectionPreferences {
   order: LandingSectionId[];
   collapsed: Record<LandingSectionId, boolean>;
+  hideNavbar: boolean;
   hideHero: boolean;
   hidePresidentModal: boolean;
+  hideFooter: boolean;
   layoutMode: LandingLayoutMode;
+  bentoSizes: Record<LandingSectionId, BentoCardSize>;
 }
 
 export interface LandingSectionMeta {
@@ -73,12 +96,21 @@ const DEFAULT_PREFS: LandingSectionPreferences = {
     "latest-news": false,
     "public-documents": false,
   },
+  hideNavbar: false,
   hideHero: false,
   hidePresidentModal: false,
+  hideFooter: false,
   layoutMode: "stack",
+  bentoSizes: { ...DEFAULT_BENTO_SIZES },
 };
 
 const DEFAULT_SNAPSHOT = JSON.stringify(DEFAULT_PREFS);
+
+export function isBentoCardSize(value: unknown): value is BentoCardSize {
+  return (
+    value === "sm" || value === "md" || value === "lg" || value === "full"
+  );
+}
 
 export function isLandingSectionId(value: unknown): value is LandingSectionId {
   return (
@@ -96,9 +128,12 @@ export function getDefaultLandingSectionPrefs(): LandingSectionPreferences {
       "latest-news": false,
       "public-documents": false,
     },
+    hideNavbar: false,
     hideHero: false,
     hidePresidentModal: false,
+    hideFooter: false,
     layoutMode: "stack",
+    bentoSizes: { ...DEFAULT_BENTO_SIZES },
   };
 }
 
@@ -109,9 +144,12 @@ export function parseLandingSectionPrefs(
     const parsed = JSON.parse(raw) as Partial<{
       order: unknown;
       collapsed: Record<string, unknown>;
+      hideNavbar: unknown;
       hideHero: unknown;
       hidePresidentModal: unknown;
+      hideFooter: unknown;
       layoutMode: unknown;
+      bentoSizes: Record<string, unknown>;
     }>;
 
     const seen = new Set<LandingSectionId>();
@@ -139,12 +177,39 @@ export function parseLandingSectionPrefs(
       "public-documents": Boolean(parsed?.collapsed?.["public-documents"]),
     };
 
+    const bentoSizes: Record<LandingSectionId, BentoCardSize> = {
+      "systems-manuals": isBentoCardSize(
+        parsed?.bentoSizes?.["systems-manuals"]
+      )
+        ? parsed.bentoSizes["systems-manuals"]
+        : DEFAULT_BENTO_SIZES["systems-manuals"],
+      "latest-news": isBentoCardSize(parsed?.bentoSizes?.["latest-news"])
+        ? parsed.bentoSizes["latest-news"]
+        : DEFAULT_BENTO_SIZES["latest-news"],
+      "public-documents": isBentoCardSize(
+        parsed?.bentoSizes?.["public-documents"]
+      )
+        ? parsed.bentoSizes["public-documents"]
+        : DEFAULT_BENTO_SIZES["public-documents"],
+    };
+
+    const hideNavbar = Boolean(parsed?.hideNavbar);
     const hideHero = Boolean(parsed?.hideHero);
     const hidePresidentModal = Boolean(parsed?.hidePresidentModal);
+    const hideFooter = Boolean(parsed?.hideFooter);
     const layoutMode: LandingLayoutMode =
       parsed?.layoutMode === "bento" ? "bento" : "stack";
 
-    return { order, collapsed, hideHero, hidePresidentModal, layoutMode };
+    return {
+      order,
+      collapsed,
+      hideNavbar,
+      hideHero,
+      hidePresidentModal,
+      hideFooter,
+      layoutMode,
+      bentoSizes,
+    };
   } catch {
     return getDefaultLandingSectionPrefs();
   }
@@ -242,12 +307,18 @@ export function isDefaultLandingSectionPrefs(
   const noneCollapsed = DEFAULT_SECTION_ORDER.every(
     (id) => !prefs.collapsed[id]
   );
+  const bentoSizesDefault = DEFAULT_SECTION_ORDER.every(
+    (id) => prefs.bentoSizes[id] === DEFAULT_BENTO_SIZES[id]
+  );
   return (
     orderMatches &&
     noneCollapsed &&
+    !prefs.hideNavbar &&
     !prefs.hideHero &&
     !prefs.hidePresidentModal &&
-    prefs.layoutMode === "stack"
+    !prefs.hideFooter &&
+    prefs.layoutMode === "stack" &&
+    bentoSizesDefault
   );
 }
 

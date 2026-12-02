@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,10 @@ import PhoneDirectoryModal from "./PhoneDirectoryModal";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
 import {
   dispatchExpandSection,
+  getLandingSectionPrefsServerSnapshot,
+  getLandingSectionPrefsSnapshot,
+  parseLandingSectionPrefs,
+  subscribeToLandingSectionPrefs,
   type LandingSectionId,
 } from "./landingSectionPrefs";
 
@@ -61,6 +65,16 @@ const NAV_ITEMS: ReadonlyArray<{
 export default function LandingNavbar() {
   const { status } = useSession();
   const queryClient = useQueryClient();
+
+  const rawPrefs = useSyncExternalStore(
+    subscribeToLandingSectionPrefs,
+    getLandingSectionPrefsSnapshot,
+    getLandingSectionPrefsServerSnapshot
+  );
+  const hideNavbar = useMemo(
+    () => parseLandingSectionPrefs(rawPrefs).hideNavbar,
+    [rawPrefs]
+  );
 
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -115,6 +129,10 @@ export default function LandingNavbar() {
   };
 
   const staffHref = status === "authenticated" ? "/dashboard" : "/login";
+
+  if (hideNavbar) {
+    return null;
+  }
 
   return (
     <>

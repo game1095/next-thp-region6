@@ -3,7 +3,6 @@ import LandingNavbar from "@/components/landing/LandingNavbar";
 import { type LandingSystemCategory } from "@/components/landing/SystemsManualsSection";
 import { type LandingNewsItem } from "@/components/landing/LatestNewsSection";
 import CustomizableLandingSections from "@/components/landing/CustomizableLandingSections";
-import LandingFooter from "@/components/landing/LandingFooter";
 import PresidentWelcomePopup from "@/components/landing/PresidentWelcomePopup";
 import HorHookCreditBadge from "@/components/landing/HorHookCreditBadge";
 import { getSystemsAndManuals } from "@/actions/systems";
@@ -31,35 +30,6 @@ export const revalidate = 60;
  * 4. Public & Circular Documents (Express Parcel Feed — TanStack Query v5 + TanStack Table v9)
  * 5. Playful Air Mail Card Footer
  */
-function PostalSectionDivider({
-  index,
-  label,
-  dotColor,
-}: {
-  index: string;
-  label: string;
-  dotColor: string;
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      className="mx-auto flex w-full max-w-7xl items-center gap-3 px-3 py-5 sm:gap-4 sm:px-6 sm:py-9"
-    >
-      <div className="h-0 flex-1 border-t border-[#18181B]/15" />
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#18181B] bg-white px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:gap-2 sm:px-3.5 sm:text-[11px]">
-        <span
-          className="h-2 w-2 rounded-full border border-[#18181B]"
-          style={{ backgroundColor: dotColor }}
-        />
-        <span>{index}</span>
-        <span className="text-neutral-400">•</span>
-        <span>{label}</span>
-      </span>
-      <div className="h-0 flex-1 border-t border-[#18181B]/15" />
-    </div>
-  );
-}
-
 export default async function HomePage() {
   let systemsCategories: LandingSystemCategory[] = [];
   let latestNews: LandingNewsItem[] = [];
@@ -150,22 +120,13 @@ export default async function HomePage() {
       <HorHookCreditBadge />
 
       <div>
-        {/* Sections 4.0–4.3: Optional Hero + User-Reorderable & Collapsible Landing Sections */}
+        {/* Sections 4.0–4.4: Customizable Hero, Sections, and Contact/Footer */}
         <CustomizableLandingSections
           systemsCategories={systemsCategories}
           latestNews={latestNews}
           initialPublicDocs={initialPublicDocs}
           docFilterOptions={docFilterOptions}
         />
-
-        <PostalSectionDivider
-          index="04"
-          label="CONTACT & PORTAL"
-          dotColor="#38BDF8"
-        />
-
-        {/* Section 4.4: Playful Air Mail Card Footer */}
-        <LandingFooter />
       </div>
     </main>
   );

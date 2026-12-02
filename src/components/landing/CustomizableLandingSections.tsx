@@ -12,33 +12,45 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   CheckCircle2,
   ChevronsDownUp,
   ChevronsUpDown,
+  Eye,
+  EyeOff,
   GripVertical,
   LayoutGrid,
   Maximize2,
   Minimize2,
+  PanelBottom,
+  PanelTop,
   RotateCcw,
-  Rows3,
   SlidersHorizontal,
+  Sparkles,
+  UserCheck,
   X,
 } from "lucide-react";
 import type { PublicDocumentsQueryResult } from "@/actions/documents";
 import HeroSection from "./HeroSection";
+import LandingFooter from "./LandingFooter";
 import SystemsManualsSection, {
   type LandingDepartmentOption,
   type LandingSystemCategory,
 } from "./SystemsManualsSection";
 import LatestNewsSection, { type LandingNewsItem } from "./LatestNewsSection";
 import PublicDocumentsSection from "./PublicDocumentsSection";
+import {
+  DocumentsBentoTile,
+  NewsBentoTile,
+  SystemsBentoTile,
+  type BentoTileSize,
+} from "./BentoSummaryTiles";
 import LandingModalPortal from "./LandingModalPortal";
 import {
   UNIVERSAL_SEARCH_EVENT,
   type UniversalSearchEventDetail,
 } from "./tactileTheme";
 import {
+  BENTO_SIZE_OPTIONS,
   EXPAND_SECTION_EVENT,
   getDefaultLandingSectionPrefs,
   getLandingSectionPrefsServerSnapshot,
@@ -51,9 +63,51 @@ import {
   reorderSections,
   subscribeToLandingSectionPrefs,
   writeLandingSectionPrefs,
+  type BentoCardSize,
   type LandingLayoutMode,
   type LandingSectionId,
 } from "./landingSectionPrefs";
+
+const BENTO_PRESETS: ReadonlyArray<{
+  label: string;
+  sizes: readonly [BentoCardSize, BentoCardSize, BentoCardSize];
+}> = [
+  { label: "2:1 + เต็ม", sizes: ["lg", "sm", "full"] },
+  { label: "ครึ่ง + เต็ม", sizes: ["md", "md", "full"] },
+  { label: "3 ช่องเท่ากัน", sizes: ["sm", "sm", "sm"] },
+];
+
+function getBentoColSpanClass(size: BentoCardSize): string {
+  switch (size) {
+    case "sm":
+      return "lg:col-span-4";
+    case "md":
+      return "lg:col-span-6";
+    case "lg":
+      return "lg:col-span-8";
+    case "full":
+      return "lg:col-span-12";
+  }
+}
+
+function getPreviewColSpanClass(size: BentoCardSize): string {
+  switch (size) {
+    case "sm":
+      return "col-span-4";
+    case "md":
+      return "col-span-6";
+    case "lg":
+      return "col-span-8";
+    case "full":
+      return "col-span-12";
+  }
+}
+
+function mapCardSizeToTileSize(size: BentoCardSize): BentoTileSize {
+  if (size === "sm") return "compact";
+  if (size === "full") return "wide";
+  return "medium";
+}
 
 interface CustomizableLandingSectionsProps {
   systemsCategories: LandingSystemCategory[];
@@ -96,15 +150,12 @@ function PostalSectionDivider({
 
 /**
  * Tactile Pop Fullscreen Expand Button (landing.md V3.1)
- * - 2px solid #18181B border, hard offset shadow, bouncy press physics
  */
 function SectionFullscreenButton({
   sectionTitle,
-  compact = false,
   onExpand,
 }: {
   sectionTitle: string;
-  compact?: boolean;
   onExpand: () => void;
 }) {
   return (
@@ -113,23 +164,85 @@ function SectionFullscreenButton({
       onClick={onExpand}
       aria-label={`ขยาย ${sectionTitle} เต็มจอ`}
       title={`ขยาย "${sectionTitle}" เต็มจอ`}
-      className={`tactile-btn inline-flex cursor-pointer items-center rounded-2xl bg-white font-display-prompt font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-        compact
-          ? "gap-1.5 px-3 py-2 text-[12.5px]"
-          : "gap-2 px-4 py-2.5 text-[13.5px]"
-      }`}
+      className="tactile-btn inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-white px-4 py-2.5 font-display-prompt text-[13.5px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
     >
-      <Maximize2 size={compact ? 14 : 15.5} strokeWidth={2.5} />
+      <Maximize2 size={15.5} strokeWidth={2.5} />
       <span>ขยายเต็มจอ</span>
     </button>
   );
 }
 
 /**
+ * Compact 2x2 Tactile Visibility Toggle Tile (landing.md V3.1)
+ * One-tap entire card toggle with consistent "แสดง" / "ซ่อน" language.
+ */
+function QuickToggleTile({
+  label,
+  visible,
+  icon,
+  iconBg,
+  onToggle,
+}: {
+  label: string;
+  visible: boolean;
+  icon: React.ReactNode;
+  iconBg: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={visible}
+      aria-label={`${visible ? "ซ่อน" : "แสดง"} ${label}`}
+      onClick={onToggle}
+      className={`group flex cursor-pointer items-center justify-between gap-2 rounded-2xl border-2 px-2.5 py-2 text-left transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+        visible
+          ? "border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[#FEF08A]/35 hover:shadow-[3px_3px_0px_#18181B]"
+          : "border-dashed border-[#18181B]/45 bg-[#FAF8F5] text-neutral-500 hover:border-[#18181B] hover:bg-white"
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] transition-opacity ${iconBg} ${
+            visible ? "opacity-100" : "opacity-55"
+          }`}
+        >
+          {icon}
+        </span>
+        <div className="min-w-0 leading-tight">
+          <span
+            className={`block truncate font-display-prompt text-[12px] font-extrabold ${
+              visible ? "text-[#18181B]" : "text-neutral-500"
+            }`}
+          >
+            {label}
+          </span>
+          <span
+            className={`mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-bold ${
+              visible ? "text-[#059669]" : "text-neutral-400"
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                visible ? "bg-[#34D399]" : "bg-neutral-300"
+              }`}
+            />
+            <span>{visible ? "แสดง" : "ซ่อน"}</span>
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+/**
  * Customizable Landing Sections Controller
- * - Floating right-side menu ("จัดหน้า") for reordering & collapsing sections (all-ages UX)
- * - Clean single "ขยายเต็มจอ" Tactile button on each section per landing.md V3.1
- * - Persists order & collapsed state in localStorage via SSR-safe useSyncExternalStore
+ * - Clean Tactile Pop right-side floating drawer ("จัดหน้า") per landing.md V3.1
+ * - Toggle Navbar, Hero, President Modal, and 04 • CONTACT & PORTAL (Footer)
+ * - Choose between Standard Stacked mode and Size-Adaptive Tactile Bento Grid
+ * - Reorder sections + collapse/expand in Standard mode (locked to summary in Bento mode)
+ * - Persists all preferences to localStorage via SSR-safe useSyncExternalStore
  */
 export default function CustomizableLandingSections({
   systemsCategories,
@@ -227,6 +340,17 @@ export default function CustomizableLandingSections({
     const handleUniversalSearch = (event: Event) => {
       const detail = (event as CustomEvent<UniversalSearchEventDetail>).detail;
       if (!detail) return;
+      const current = parseLandingSectionPrefs(
+        getLandingSectionPrefsSnapshot()
+      );
+      if (current.layoutMode === "bento") {
+        if (detail.target === "documents") {
+          setFullscreenSectionId("public-documents");
+        } else {
+          setFullscreenSectionId("systems-manuals");
+        }
+        return;
+      }
       if (detail.target === "systems" || detail.target === "all") {
         expandSection("systems-manuals");
       }
@@ -240,14 +364,24 @@ export default function CustomizableLandingSections({
         event as CustomEvent<{ sectionId?: LandingSectionId }>
       ).detail;
       if (detail?.sectionId && isLandingSectionId(detail.sectionId)) {
-        expandSection(detail.sectionId);
+        const current = parseLandingSectionPrefs(
+          getLandingSectionPrefsSnapshot()
+        );
+        if (current.layoutMode !== "bento") {
+          expandSection(detail.sectionId);
+        }
       }
     };
 
     const handleHashChange = () => {
       const hashId = window.location.hash.replace(/^#/, "");
       if (isLandingSectionId(hashId)) {
-        expandSection(hashId);
+        const current = parseLandingSectionPrefs(
+          getLandingSectionPrefsSnapshot()
+        );
+        if (current.layoutMode !== "bento") {
+          expandSection(hashId);
+        }
       }
     };
 
@@ -261,23 +395,19 @@ export default function CustomizableLandingSections({
     };
   }, [expandSection]);
 
-  const handleToggleHero = useCallback(() => {
-    const current = parseLandingSectionPrefs(getLandingSectionPrefsSnapshot());
-    writeLandingSectionPrefs({
-      ...current,
-      hideHero: !current.hideHero,
-    });
-    flashSavedIndicator();
-  }, [flashSavedIndicator]);
-
-  const handleTogglePresidentModal = useCallback(() => {
-    const current = parseLandingSectionPrefs(getLandingSectionPrefsSnapshot());
-    writeLandingSectionPrefs({
-      ...current,
-      hidePresidentModal: !current.hidePresidentModal,
-    });
-    flashSavedIndicator();
-  }, [flashSavedIndicator]);
+  const toggleBooleanPref = useCallback(
+    (key: "hideNavbar" | "hideHero" | "hidePresidentModal" | "hideFooter") => {
+      const current = parseLandingSectionPrefs(
+        getLandingSectionPrefsSnapshot()
+      );
+      writeLandingSectionPrefs({
+        ...current,
+        [key]: !current[key],
+      });
+      flashSavedIndicator();
+    },
+    [flashSavedIndicator]
+  );
 
   const handleSetLayoutMode = useCallback(
     (mode: LandingLayoutMode) => {
@@ -294,11 +424,48 @@ export default function CustomizableLandingSections({
     [flashSavedIndicator]
   );
 
+  const handleSetBentoCardSize = useCallback(
+    (sectionId: LandingSectionId, size: BentoCardSize) => {
+      const current = parseLandingSectionPrefs(
+        getLandingSectionPrefsSnapshot()
+      );
+      if (current.bentoSizes[sectionId] === size) return;
+      writeLandingSectionPrefs({
+        ...current,
+        bentoSizes: {
+          ...current.bentoSizes,
+          [sectionId]: size,
+        },
+      });
+      flashSavedIndicator();
+    },
+    [flashSavedIndicator]
+  );
+
+  const handleCycleBentoPreset = useCallback(() => {
+    const current = parseLandingSectionPrefs(getLandingSectionPrefsSnapshot());
+    const currentTuple = current.order.map((id) => current.bentoSizes[id]);
+    const matchedIdx = BENTO_PRESETS.findIndex((preset) =>
+      preset.sizes.every((s, i) => currentTuple[i] === s)
+    );
+    const nextPreset = BENTO_PRESETS[(matchedIdx + 1) % BENTO_PRESETS.length];
+    const nextSizes = { ...current.bentoSizes };
+    current.order.forEach((id, i) => {
+      nextSizes[id] = nextPreset.sizes[i] ?? "full";
+    });
+    writeLandingSectionPrefs({
+      ...current,
+      bentoSizes: nextSizes,
+    });
+    flashSavedIndicator();
+  }, [flashSavedIndicator]);
+
   const handleToggleCollapse = useCallback(
     (sectionId: LandingSectionId) => {
       const current = parseLandingSectionPrefs(
         getLandingSectionPrefsSnapshot()
       );
+      if (current.layoutMode === "bento") return;
       writeLandingSectionPrefs({
         ...current,
         collapsed: {
@@ -353,14 +520,19 @@ export default function CustomizableLandingSections({
 
   const hiddenCount = useMemo(
     () =>
-      prefs.order.filter((id) => prefs.collapsed[id]).length +
+      (prefs.layoutMode === "bento"
+        ? 0
+        : prefs.order.filter((id) => prefs.collapsed[id]).length) +
+      (prefs.hideNavbar ? 1 : 0) +
       (prefs.hideHero ? 1 : 0) +
-      (prefs.hidePresidentModal ? 1 : 0),
+      (prefs.hidePresidentModal ? 1 : 0) +
+      (prefs.hideFooter ? 1 : 0),
     [prefs]
   );
 
   const handleToggleAllCollapse = useCallback(() => {
     const current = parseLandingSectionPrefs(getLandingSectionPrefsSnapshot());
+    if (current.layoutMode === "bento") return;
     const nextCollapsed = !current.order.every((id) => current.collapsed[id]);
     writeLandingSectionPrefs({
       ...current,
@@ -380,7 +552,12 @@ export default function CustomizableLandingSections({
 
   const handleJumpToSection = useCallback(
     (sectionId: LandingSectionId) => {
-      expandSection(sectionId);
+      const current = parseLandingSectionPrefs(
+        getLandingSectionPrefsSnapshot()
+      );
+      if (current.layoutMode !== "bento") {
+        expandSection(sectionId);
+      }
       setDrawerOpen(false);
       window.requestAnimationFrame(() => {
         document
@@ -396,16 +573,18 @@ export default function CustomizableLandingSections({
     setFullscreenSectionId(sectionId);
   }, []);
 
+  const isBentoMode = prefs.layoutMode === "bento";
+
   return (
     <>
-      {/* Floating Right-Edge Trigger Button (Always accessible, never overlaps Navbar or bottom-right Credit Badge) */}
+      {/* Floating Right-Edge Trigger Button (Always accessible even when Navbar is hidden) */}
       <button
         type="button"
         onClick={() => setDrawerOpen((prev) => !prev)}
         aria-expanded={drawerOpen}
         aria-controls="landing-layout-drawer"
-        aria-label="เปิดเมนูจัดเรียงหน้าแรกและพับเก็บหัวข้อ"
-        title="จัดเรียงหน้าแรก / พับเก็บหัวข้อ"
+        aria-label="เปิดเมนูจัดเรียงและตั้งค่าหน้าแรก"
+        title="จัดหน้าแรก • ซ่อน/แสดงส่วนต่าง ๆ"
         className="fixed top-1/2 right-0 z-40 flex -translate-y-1/2 cursor-pointer flex-col items-center gap-1.5 rounded-l-2xl border-y-2 border-l-2 border-[#18181B] bg-[#FFD43B] px-2 py-3 text-[#18181B] shadow-[-4px_4px_0px_#18181B] transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-x-0.5 hover:bg-[#FEF08A] hover:shadow-[-5px_5px_0px_#18181B] active:translate-x-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-2.5 sm:py-3.5"
       >
         <span className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] sm:h-10 sm:w-10">
@@ -427,7 +606,7 @@ export default function CustomizableLandingSections({
         )}
       </button>
 
-      {/* Right-Side Floating Layout Drawer (All-Ages Friendly UX) */}
+      {/* Right-Side Floating Layout Drawer — Streamlined All-Ages UX (landing.md V3.1) */}
       <LandingModalPortal>
         <AnimatePresence>
           {drawerOpen && (
@@ -453,29 +632,29 @@ export default function CustomizableLandingSections({
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[94dvh] w-[calc(100%-1rem)] max-w-[372px] flex-col overflow-hidden rounded-l-[24px] border-y-2 border-l-2 border-[#18181B] bg-[#FFFDF8] shadow-[-6px_6px_0px_#18181B] sm:max-h-[calc(100dvh-2rem)] sm:rounded-l-[28px]"
+                className="flex max-h-[94dvh] w-[calc(100%-0.75rem)] max-w-[388px] flex-col overflow-hidden rounded-l-[24px] border-y-2 border-l-2 border-[#18181B] bg-[#FFFDF8] shadow-[-6px_6px_0px_#18181B] sm:max-h-[calc(100dvh-2rem)] sm:rounded-l-[28px]"
               >
-                {/* Top Air Mail Ribbon */}
+                {/* Air Mail Top Stripe (landing.md §3.2) */}
                 <div
                   aria-hidden="true"
-                  className="airmail-stripe h-2 w-full shrink-0 border-b-2 border-[#18181B]"
+                  className="airmail-stripe h-2.5 w-full shrink-0 border-b-2 border-[#18181B]"
                 />
 
-                {/* Compact Drawer Header */}
+                {/* Clean Header */}
                 <div className="flex items-center justify-between gap-2.5 border-b-2 border-[#18181B] bg-white px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-                      <SlidersHorizontal size={15} strokeWidth={2.5} />
+                    <span className="inline-flex h-8.5 w-8.5 shrink-0 -rotate-2 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+                      <SlidersHorizontal size={16} strokeWidth={2.5} />
                     </span>
                     <div className="min-w-0">
                       <h2
                         id="landing-layout-drawer-title"
-                        className="font-display-prompt truncate text-[17px] font-extrabold leading-tight text-[#18181B]"
+                        className="font-display-prompt truncate text-[17.5px] font-extrabold leading-tight text-[#18181B]"
                       >
-                        จัดเรียงหน้าแรก
+                        จัดหน้าแรกของคุณ
                       </h2>
                       <p className="truncate text-[11.5px] font-medium text-neutral-500">
-                        สลับลำดับขึ้น–ลง หรือเปิด/ซ่อนแต่ละส่วน
+                        แตะเพื่อซ่อน/แสดง หรือกดขึ้น–ลงเพื่อเรียงลำดับ
                       </p>
                     </div>
                   </div>
@@ -483,58 +662,60 @@ export default function CustomizableLandingSections({
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(false)}
-                    aria-label="ปิดหน้าต่างจัดเรียงหน้าแรก"
+                    aria-label="ปิดหน้าต่างจัดหน้าแรก"
                     className="tactile-btn-xs inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
                   >
-                    <X size={14} strokeWidth={2.6} />
+                    <X size={14.5} strokeWidth={2.6} />
                     <span>ปิด</span>
                   </button>
                 </div>
 
-                {/* Compact Drawer Body: Layout Mode + Hero/Popup Toggles + 3 Section Cards */}
-                <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
-                  {/* Layout Mode Selector: Stack vs Bento Grid */}
+                {/* Streamlined 3-Zone Drawer Body */}
+                <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5">
+                  {/* ZONE 1: Layout Style (Visual Wireframe Picker) */}
                   <div className="space-y-1.5">
-                    <p className="px-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
-                      รูปแบบการจัดวาง
+                    <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
+                      1. รูปแบบหน้าเว็บ
                     </p>
                     <div
                       role="radiogroup"
                       aria-label="เลือกรูปแบบการจัดวางหน้าแรก"
-                      className="grid grid-cols-2 gap-2"
+                      className="grid grid-cols-2 gap-2.5"
                     >
                       <button
                         type="button"
                         role="radio"
-                        aria-checked={prefs.layoutMode === "stack"}
+                        aria-checked={!isBentoMode}
                         onClick={() => handleSetLayoutMode("stack")}
-                        className={`flex cursor-pointer items-center gap-2 rounded-2xl border-2 px-3 py-2 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                          prefs.layoutMode === "stack"
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                          !isBentoMode
                             ? "border-[#18181B] bg-[#18181B] text-white shadow-[3px_3px_0px_#FFD43B]"
                             : "border-[#18181B] bg-white text-[#18181B] shadow-[2px_2px_0px_#18181B] hover:bg-[#FEF08A]"
                         }`}
                       >
+                        {/* Mini Visual Wireframe: Stacked Rows */}
                         <span
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#18181B] ${
-                            prefs.layoutMode === "stack"
-                              ? "bg-[#FFD43B] text-[#18181B]"
-                              : "bg-[#FAF8F5] text-[#18181B]"
+                          aria-hidden="true"
+                          className={`flex h-8 w-8 shrink-0 flex-col justify-center gap-1 rounded-xl border-2 border-[#18181B] p-1.5 ${
+                            !isBentoMode ? "bg-[#FFD43B]" : "bg-[#FAF8F5]"
                           }`}
                         >
-                          <Rows3 size={14.5} strokeWidth={2.5} />
+                          <span className="h-1 w-full rounded-full bg-[#18181B]" />
+                          <span className="h-1 w-full rounded-full bg-[#18181B]" />
+                          <span className="h-1 w-full rounded-full bg-[#18181B]" />
                         </span>
                         <span className="min-w-0 leading-tight">
-                          <span className="block font-display-prompt text-[12.5px] font-extrabold">
+                          <span className="block font-display-prompt text-[13px] font-extrabold">
                             แบบมาตรฐาน
                           </span>
                           <span
                             className={`block truncate text-[10.5px] ${
-                              prefs.layoutMode === "stack"
+                              !isBentoMode
                                 ? "text-neutral-300"
                                 : "text-neutral-500"
                             }`}
                           >
-                            เรียงลงมาเต็มแถว
+                            เรียงเต็มแถว
                           </span>
                         </span>
                       </button>
@@ -542,191 +723,142 @@ export default function CustomizableLandingSections({
                       <button
                         type="button"
                         role="radio"
-                        aria-checked={prefs.layoutMode === "bento"}
+                        aria-checked={isBentoMode}
                         onClick={() => handleSetLayoutMode("bento")}
-                        className={`flex cursor-pointer items-center gap-2 rounded-2xl border-2 px-3 py-2 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                          prefs.layoutMode === "bento"
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                          isBentoMode
                             ? "border-[#18181B] bg-[#18181B] text-white shadow-[3px_3px_0px_#FFD43B]"
                             : "border-[#18181B] bg-white text-[#18181B] shadow-[2px_2px_0px_#18181B] hover:bg-[#FEF08A]"
                         }`}
                       >
+                        {/* Mini Visual Wireframe: 2-Top + 1-Bottom Bento */}
                         <span
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#18181B] ${
-                            prefs.layoutMode === "bento"
-                              ? "bg-[#34D399] text-[#18181B]"
-                              : "bg-[#FAF8F5] text-[#18181B]"
+                          aria-hidden="true"
+                          className={`grid h-8 w-8 shrink-0 grid-cols-12 gap-0.5 rounded-xl border-2 border-[#18181B] p-1 ${
+                            isBentoMode ? "bg-[#34D399]" : "bg-[#FAF8F5]"
                           }`}
                         >
-                          <LayoutGrid size={14.5} strokeWidth={2.5} />
+                          <span className="col-span-7 rounded-[2px] bg-[#18181B]" />
+                          <span className="col-span-5 rounded-[2px] bg-[#18181B]/70" />
+                          <span className="col-span-12 rounded-[2px] bg-[#18181B]" />
                         </span>
                         <span className="min-w-0 leading-tight">
-                          <span className="block font-display-prompt text-[12.5px] font-extrabold">
+                          <span className="block font-display-prompt text-[13px] font-extrabold">
                             Bento Grid
                           </span>
                           <span
                             className={`block truncate text-[10.5px] ${
-                              prefs.layoutMode === "bento"
+                              isBentoMode
                                 ? "text-neutral-300"
                                 : "text-neutral-500"
                             }`}
                           >
-                            ตารางการ์ดสมดุล
+                            การ์ดสรุปย่อ
                           </span>
                         </span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Top Options: Hero & President Welcome Modal */}
+                  {/* ZONE 2: Page Components — Crisp 2x2 One-Tap Toggle Grid */}
                   <div className="space-y-1.5">
-                    <p className="px-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
-                      ส่วนหัวและป๊อปอัปต้อนรับ
+                    <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
+                      2. แสดง / ซ่อนส่วนประกอบหน้าเว็บ
                     </p>
-                    <div className="space-y-2">
-                      {/* Hero Section Single-Row Toggle Card */}
-                      <div
-                        className={`flex items-center justify-between gap-2.5 rounded-2xl border-2 px-3 py-2 transition-all duration-150 ${
-                          prefs.hideHero
-                            ? "border-dashed border-[#18181B]/55 bg-[#FAF8F5]"
-                            : "border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B]"
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-[#18181B] bg-[#38BDF8] font-mono text-[10px] font-extrabold text-[#18181B]">
-                            H
-                          </span>
-                          <div className="min-w-0 leading-tight">
-                            <h3
-                              className={`font-display-prompt truncate text-[13.5px] font-extrabold ${
-                                prefs.hideHero
-                                  ? "text-neutral-600"
-                                  : "text-[#18181B]"
-                              }`}
-                            >
-                              ส่วนต้อนรับ (Hero)
-                            </h3>
-                            <p className="truncate text-[11px] text-neutral-500">
-                              ป้ายต้อนรับและช่องค้นหาหลัก
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={!prefs.hideHero}
-                          aria-label={`${prefs.hideHero ? "แสดง" : "ซ่อน"} ส่วนหัว Hero Section`}
-                          onClick={handleToggleHero}
-                          className={`inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-2 rounded-xl border-2 border-[#18181B] px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                            prefs.hideHero
-                              ? "bg-white text-neutral-700 hover:bg-[#FEF08A]/60"
-                              : "bg-[#D1FAE5]/75 text-[#18181B] hover:bg-[#D1FAE5]"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-[#18181B] transition-colors duration-200 ${
-                              prefs.hideHero ? "bg-neutral-200" : "bg-[#34D399]"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 rounded-full border-2 border-[#18181B] bg-white transition-transform duration-200 ${
-                                prefs.hideHero
-                                  ? "translate-x-0.5"
-                                  : "translate-x-4"
-                              }`}
-                            />
-                          </span>
-                          <span className="font-display-prompt text-[12px] font-bold whitespace-nowrap">
-                            {prefs.hideHero ? "ซ่อนอยู่" : "แสดงอยู่"}
-                          </span>
-                        </button>
-                      </div>
-
-                      {/* President Welcome Modal Single-Row Toggle Card */}
-                      <div
-                        className={`flex items-center justify-between gap-2.5 rounded-2xl border-2 px-3 py-2 transition-all duration-150 ${
-                          prefs.hidePresidentModal
-                            ? "border-dashed border-[#18181B]/55 bg-[#FAF8F5]"
-                            : "border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B]"
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-[#18181B] bg-[#C084FC] font-mono text-[10px] font-extrabold text-[#18181B]">
-                            P
-                          </span>
-                          <div className="min-w-0 leading-tight">
-                            <h3
-                              className={`font-display-prompt truncate text-[13.5px] font-extrabold ${
-                                prefs.hidePresidentModal
-                                  ? "text-neutral-600"
-                                  : "text-[#18181B]"
-                              }`}
-                            >
-                              หน้าต่างต้อนรับผู้บริหาร
-                            </h3>
-                            <p className="truncate text-[11px] text-neutral-500">
-                              แสดงป๊อปอัปเมื่อเข้าหน้าแรก
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={!prefs.hidePresidentModal}
-                          aria-label={`${prefs.hidePresidentModal ? "เปิดแสดง" : "ปิดไม่แสดง"} หน้าต่างต้อนรับผู้บริหาร`}
-                          onClick={handleTogglePresidentModal}
-                          className={`inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-2 rounded-xl border-2 border-[#18181B] px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                            prefs.hidePresidentModal
-                              ? "bg-white text-neutral-700 hover:bg-[#FEF08A]/60"
-                              : "bg-[#D1FAE5]/75 text-[#18181B] hover:bg-[#D1FAE5]"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-[#18181B] transition-colors duration-200 ${
-                              prefs.hidePresidentModal
-                                ? "bg-neutral-200"
-                                : "bg-[#34D399]"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 rounded-full border-2 border-[#18181B] bg-white transition-transform duration-200 ${
-                                prefs.hidePresidentModal
-                                  ? "translate-x-0.5"
-                                  : "translate-x-4"
-                              }`}
-                            />
-                          </span>
-                          <span className="font-display-prompt text-[12px] font-bold whitespace-nowrap">
-                            {prefs.hidePresidentModal
-                              ? "ปิดอยู่"
-                              : "แสดงอยู่"}
-                          </span>
-                        </button>
-                      </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <QuickToggleTile
+                        label="แถบเมนูบน"
+                        visible={!prefs.hideNavbar}
+                        icon={<PanelTop size={14} strokeWidth={2.5} />}
+                        iconBg="bg-[#FFD43B] text-[#18181B]"
+                        onToggle={() => toggleBooleanPref("hideNavbar")}
+                      />
+                      <QuickToggleTile
+                        label="ส่วนต้อนรับ"
+                        visible={!prefs.hideHero}
+                        icon={<Sparkles size={14} strokeWidth={2.5} />}
+                        iconBg="bg-[#38BDF8] text-[#18181B]"
+                        onToggle={() => toggleBooleanPref("hideHero")}
+                      />
+                      <QuickToggleTile
+                        label="ป๊อปอัปผู้บริหาร"
+                        visible={!prefs.hidePresidentModal}
+                        icon={<UserCheck size={14} strokeWidth={2.5} />}
+                        iconBg="bg-[#C084FC] text-[#18181B]"
+                        onToggle={() => toggleBooleanPref("hidePresidentModal")}
+                      />
+                      <QuickToggleTile
+                        label="ส่วนติดต่อท้ายเว็บ"
+                        visible={!prefs.hideFooter}
+                        icon={<PanelBottom size={14} strokeWidth={2.5} />}
+                        iconBg="bg-[#34D399] text-[#18181B]"
+                        onToggle={() => toggleBooleanPref("hideFooter")}
+                      />
                     </div>
                   </div>
 
-                  {/* Reorderable Content Sections */}
-                  <div className="space-y-1.5">
-                    <p className="px-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
-                      ลำดับหัวข้อเนื้อหา (สลับขึ้น–ลงได้)
-                    </p>
+                  {/* ZONE 3: Content Sections — Standard Order/Hide OR Interactive Bento Studio */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-neutral-500">
+                        {isBentoMode
+                          ? "3. ลำดับและขนาดการ์ด Bento"
+                          : "3. ลำดับหัวข้อเนื้อหา"}
+                      </p>
+                      {isBentoMode && (
+                        <span className="font-mono text-[10px] font-bold text-neutral-400">
+                          เลือกขนาดได้ทุกใบ
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Live Mini Bento Blueprint Preview (Bento Mode Only) */}
+                    {isBentoMode && (
+                      <div
+                        aria-label="ตัวอย่างผัง Bento Grid ปัจจุบัน"
+                        className="rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] p-2 shadow-[2px_2px_0px_#18181B]"
+                      >
+                        <div className="grid grid-cols-12 gap-1.5">
+                          {prefs.order.map((sectionId, idx) => {
+                            const meta = LANDING_SECTION_META[sectionId];
+                            const cardSize = prefs.bentoSizes[sectionId];
+                            return (
+                              <div
+                                key={sectionId}
+                                style={{ backgroundColor: meta.dotColor }}
+                                className={`${getPreviewColSpanClass(cardSize)} flex items-center justify-center gap-1 rounded-lg border-2 border-[#18181B] px-1.5 py-1.5 font-display-prompt text-[10.5px] font-extrabold leading-none shadow-[1.5px_1.5px_0px_#18181B] transition-all duration-200 ${
+                                  sectionId === "latest-news"
+                                    ? "text-white"
+                                    : "text-[#18181B]"
+                                }`}
+                              >
+                                <span className="font-mono">{idx + 1}</span>
+                                <span className="truncate">
+                                  {meta.shortTitle}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     <div
                       role="list"
-                      aria-label="รายการหัวข้อบนหน้าแรก"
-                      className="space-y-2"
+                      aria-label="ลำดับหัวข้อเนื้อหาบนหน้าแรก"
+                      className="divide-y-2 divide-dashed divide-[#E4E4E7] overflow-hidden rounded-2xl border-2 border-[#18181B] bg-white shadow-[3px_3px_0px_#18181B]"
                     >
                       {prefs.order.map((sectionId, idx) => {
                         const meta = LANDING_SECTION_META[sectionId];
-                        const isCollapsed = prefs.collapsed[sectionId];
+                        const isCollapsed = isBentoMode
+                          ? true
+                          : prefs.collapsed[sectionId];
                         const isFirst = idx === 0;
                         const isLast = idx === prefs.order.length - 1;
                         const isDragging = draggingId === sectionId;
                         const isDragOver =
                           dragOverId === sectionId && draggingId !== sectionId;
+                        const currentBentoSize = prefs.bentoSizes[sectionId];
 
                         return (
                           <div
@@ -765,17 +897,17 @@ export default function CustomizableLandingSections({
                               setDraggingId(null);
                               setDragOverId(null);
                             }}
-                            className={`rounded-2xl border-2 px-3 py-2.5 transition-all duration-150 ${
+                            className={`px-3 py-2.5 transition-colors ${
                               isDragOver
-                                ? "border-[#FF3B30] bg-[#FEF08A] shadow-[3px_3px_0px_#FF3B30]"
-                                : isCollapsed
-                                  ? "border-dashed border-[#18181B]/55 bg-[#FAF8F5]"
-                                  : "border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B]"
+                                ? "bg-[#FEF08A]"
+                                : isCollapsed && !isBentoMode
+                                  ? "bg-[#FAF8F5]/80"
+                                  : "bg-white"
                             } ${isDragging ? "opacity-45" : "opacity-100"}`}
                           >
-                            {/* Row 1: Order Number + Section Title + Quick Jump */}
+                            {/* Top line: Grip + Order Badge + Clickable Title (+ inline compact Up/Down in Bento mode) */}
                             <div className="mb-2 flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2">
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
                                 <span
                                   aria-hidden="true"
                                   title="ลากเพื่อสลับลำดับได้เช่นกัน"
@@ -793,94 +925,158 @@ export default function CustomizableLandingSections({
                                 >
                                   {idx + 1}
                                 </span>
-                                <h3
-                                  className={`font-display-prompt truncate text-[14px] font-extrabold leading-tight ${
-                                    isCollapsed
-                                      ? "text-neutral-600"
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpToSection(sectionId)}
+                                  title={`เลื่อนไปยัง ${meta.title}`}
+                                  className={`min-w-0 flex-1 cursor-pointer truncate text-left font-display-prompt text-[13.5px] font-extrabold leading-tight transition-colors hover:text-[#FF3B30] focus-visible:outline-none ${
+                                    isCollapsed && !isBentoMode
+                                      ? "text-neutral-500"
                                       : "text-[#18181B]"
                                   }`}
                                 >
                                   {meta.title}
-                                </h3>
+                                </button>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleJumpToSection(sectionId)}
-                                title={`ไปที่ ${meta.title}`}
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg px-1.5 py-0.5 text-[11.5px] font-bold text-neutral-500 transition-colors hover:bg-[#FEF08A] hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
-                              >
-                                <span>ไป</span>
-                                <ArrowUpRight size={12.5} strokeWidth={2.5} />
-                              </button>
+                              {isBentoMode && (
+                                <div
+                                  role="group"
+                                  aria-label={`เปลี่ยนลำดับ ${meta.title}`}
+                                  className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border-2 border-[#18181B] bg-white shadow-[1.5px_1.5px_0px_#18181B]"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveSection(sectionId, "up")
+                                    }
+                                    disabled={isFirst}
+                                    aria-label={`เลื่อน ${meta.title} ขึ้น`}
+                                    title="เลื่อนขึ้น"
+                                    className="inline-flex h-6.5 w-7 cursor-pointer items-center justify-center text-[#18181B] transition-colors hover:bg-[#FFD43B] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white"
+                                  >
+                                    <ArrowUp size={13} strokeWidth={2.7} />
+                                  </button>
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-[1.5px] bg-[#18181B]/20"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveSection(sectionId, "down")
+                                    }
+                                    disabled={isLast}
+                                    aria-label={`เลื่อน ${meta.title} ลง`}
+                                    title="เลื่อนลง"
+                                    className="inline-flex h-6.5 w-7 cursor-pointer items-center justify-center text-[#18181B] transition-colors hover:bg-[#FFD43B] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white"
+                                  >
+                                    <ArrowDown size={13} strokeWidth={2.7} />
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
-                            {/* Row 2: Compact ON/OFF Switch + Compact Up/Down Buttons */}
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={!isCollapsed}
-                                aria-label={`${isCollapsed ? "เปิดแสดง" : "พับเก็บ"} ${meta.title}`}
-                                onClick={() => handleToggleCollapse(sectionId)}
-                                className={`inline-flex h-8.5 flex-1 cursor-pointer items-center gap-2 rounded-xl border-2 border-[#18181B] px-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                                  isCollapsed
-                                    ? "bg-white text-neutral-700 hover:bg-[#FEF08A]/60"
-                                    : "bg-[#D1FAE5]/75 text-[#18181B] hover:bg-[#D1FAE5]"
-                                }`}
+                            {/* Bottom line: Bento 4-Size Segmented Picker OR Standard Show/Hide + Up/Down */}
+                            {isBentoMode ? (
+                              <div
+                                role="radiogroup"
+                                aria-label={`เลือกขนาดการ์ด ${meta.title}`}
+                                className="grid grid-cols-4 gap-1 pl-0 sm:pl-5"
                               >
-                                <span
-                                  aria-hidden="true"
-                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-[#18181B] transition-colors duration-200 ${
+                                {BENTO_SIZE_OPTIONS.map((opt) => {
+                                  const active = currentBentoSize === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={active}
+                                      onClick={() =>
+                                        handleSetBentoCardSize(
+                                          sectionId,
+                                          opt.value
+                                        )
+                                      }
+                                      className={`inline-flex h-7.5 cursor-pointer items-center justify-center rounded-lg border-2 font-display-prompt text-[11.5px] font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                                        active
+                                          ? "border-[#18181B] bg-[#18181B] text-[#FFD43B] shadow-[1.5px_1.5px_0px_#FFD43B]"
+                                          : "border-[#18181B]/25 bg-[#FAF8F5] text-[#18181B] hover:border-[#18181B] hover:bg-[#FEF08A]"
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2 pl-0 sm:pl-5">
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={!isCollapsed}
+                                  aria-label={`${isCollapsed ? "แสดง" : "พับเก็บ"} ${meta.title}`}
+                                  onClick={() =>
+                                    handleToggleCollapse(sectionId)
+                                  }
+                                  className={`tactile-btn-xs inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 font-display-prompt text-[12px] font-bold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
                                     isCollapsed
-                                      ? "bg-neutral-200"
-                                      : "bg-[#34D399]"
+                                      ? "bg-[#FAF8F5] text-neutral-600 hover:bg-[#FEF08A] hover:text-[#18181B]"
+                                      : "bg-[#D1FAE5] text-[#18181B] hover:bg-[#34D399]/70"
                                   }`}
                                 >
-                                  <span
-                                    className={`inline-block h-3.5 w-3.5 rounded-full border-2 border-[#18181B] bg-white transition-transform duration-200 ${
-                                      isCollapsed
-                                        ? "translate-x-0.5"
-                                        : "translate-x-4"
-                                    }`}
-                                  />
-                                </span>
-                                <span className="font-display-prompt text-[12px] font-bold whitespace-nowrap">
-                                  {isCollapsed ? "พับเก็บอยู่" : "แสดงอยู่"}
-                                </span>
-                              </button>
+                                  {isCollapsed ? (
+                                    <>
+                                      <EyeOff size={13.5} strokeWidth={2.5} />
+                                      <span>ซ่อนเนื้อหา</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye size={13.5} strokeWidth={2.5} />
+                                      <span>แสดงอยู่</span>
+                                    </>
+                                  )}
+                                </button>
 
-                              <div
-                                role="group"
-                                aria-label={`เปลี่ยนลำดับ ${meta.title}`}
-                                className="flex shrink-0 items-center gap-1.5"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleMoveSection(sectionId, "up")
-                                  }
-                                  disabled={isFirst}
-                                  aria-label={`เลื่อน ${meta.title} ขึ้น`}
-                                  className="tactile-btn-xs inline-flex h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl bg-white px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white"
+                                {/* Segmented Up / Down Reorder */}
+                                <div
+                                  role="group"
+                                  aria-label={`เปลี่ยนลำดับ ${meta.title}`}
+                                  className="inline-flex shrink-0 items-center overflow-hidden rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B]"
                                 >
-                                  <ArrowUp size={13.5} strokeWidth={2.7} />
-                                  <span>ขึ้น</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleMoveSection(sectionId, "down")
-                                  }
-                                  disabled={isLast}
-                                  aria-label={`เลื่อน ${meta.title} ลง`}
-                                  className="tactile-btn-xs inline-flex h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl bg-white px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white"
-                                >
-                                  <ArrowDown size={13.5} strokeWidth={2.7} />
-                                  <span>ลง</span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveSection(sectionId, "up")
+                                    }
+                                    disabled={isFirst}
+                                    aria-label={`เลื่อน ${meta.title} ขึ้น`}
+                                    title="เลื่อนขึ้น"
+                                    className="inline-flex h-8 cursor-pointer items-center gap-1 px-2.5 font-display-prompt text-[11.5px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white"
+                                  >
+                                    <ArrowUp size={13} strokeWidth={2.7} />
+                                    <span>ขึ้น</span>
+                                  </button>
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-4 w-[1.5px] bg-[#18181B]/20"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleMoveSection(sectionId, "down")
+                                    }
+                                    disabled={isLast}
+                                    aria-label={`เลื่อน ${meta.title} ลง`}
+                                    title="เลื่อนลง"
+                                    className="inline-flex h-8 cursor-pointer items-center gap-1 px-2.5 font-display-prompt text-[11.5px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white"
+                                  >
+                                    <ArrowDown size={13} strokeWidth={2.7} />
+                                    <span>ลง</span>
+                                  </button>
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         );
                       })}
@@ -888,34 +1084,46 @@ export default function CustomizableLandingSections({
                   </div>
                 </div>
 
-                {/* Compact Drawer Footer */}
-                <div className="space-y-2 border-t-2 border-[#18181B] bg-white px-3.5 py-3">
+                {/* Clean Footer Bar */}
+                <div className="space-y-2 border-t-2 border-[#18181B] bg-white px-4 py-3">
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={handleToggleAllCollapse}
-                      className="tactile-btn-xs inline-flex h-9.5 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FEF08A] px-2.5 font-display-prompt text-[12.5px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
-                    >
-                      {allCollapsed ? (
-                        <>
-                          <ChevronsUpDown size={14.5} strokeWidth={2.5} />
-                          <span>แสดงทั้งหมด</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronsDownUp size={14.5} strokeWidth={2.5} />
-                          <span>พับเก็บทั้งหมด</span>
-                        </>
-                      )}
-                    </button>
+                    {isBentoMode ? (
+                      <button
+                        type="button"
+                        onClick={handleCycleBentoPreset}
+                        title="สลับชุดขนาด Bento Grid ที่จัดสมดุลไว้ให้"
+                        className="tactile-btn-xs inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FEF08A] px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                      >
+                        <LayoutGrid size={13.5} strokeWidth={2.5} />
+                        <span>สลับชุดขนาด</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleToggleAllCollapse}
+                        className="tactile-btn-xs inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FEF08A] px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                      >
+                        {allCollapsed ? (
+                          <>
+                            <ChevronsUpDown size={14} strokeWidth={2.5} />
+                            <span>แสดงหัวข้อทั้งหมด</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronsDownUp size={14} strokeWidth={2.5} />
+                            <span>ซ่อนหัวข้อทั้งหมด</span>
+                          </>
+                        )}
+                      </button>
+                    )}
 
                     <button
                       type="button"
                       onClick={handleResetLayout}
                       disabled={isDefault}
-                      className="tactile-btn-xs inline-flex h-9.5 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FAF8F5] px-2.5 font-display-prompt text-[12.5px] font-bold text-[#18181B] hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#FAF8F5] disabled:hover:text-[#18181B]"
+                      className="tactile-btn-xs inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FAF8F5] px-2.5 font-display-prompt text-[12px] font-bold text-[#18181B] hover:bg-[#FF3B30] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#FAF8F5] disabled:hover:text-[#18181B]"
                     >
-                      <RotateCcw size={14} strokeWidth={2.5} />
+                      <RotateCcw size={13.5} strokeWidth={2.5} />
                       <span>คืนค่าเริ่มต้น</span>
                     </button>
                   </div>
@@ -949,40 +1157,183 @@ export default function CustomizableLandingSections({
 
       {/* Section 4.0: Playful Postcard & Stamp Hero (Optional Show/Hide) */}
       {prefs.hideHero ? (
-        <div id="top" className="pt-20 sm:pt-24" />
+        <div
+          id="top"
+          className={prefs.hideNavbar ? "pt-4 sm:pt-6" : "pt-20 sm:pt-24"}
+        />
       ) : (
-        <HeroSection systemsCategories={systemsCategories} />
+        <HeroSection
+          systemsCategories={systemsCategories}
+          navbarHidden={prefs.hideNavbar}
+        />
       )}
 
-      {/* Ordered & Collapsible Sections — Stack Mode or Asymmetric Bento Grid */}
+      {/* Ordered & Collapsible Sections — Stack Mode or Size-Adaptive Tactile Bento Summary Grid */}
       {(() => {
-        const isBentoMode = prefs.layoutMode === "bento";
-        const topPairHasCollapse =
-          isBentoMode &&
-          (prefs.collapsed[prefs.order[0]] || prefs.collapsed[prefs.order[1]]);
+        if (isBentoMode) {
+          const fullscreenMeta = fullscreenSectionId
+            ? LANDING_SECTION_META[fullscreenSectionId]
+            : null;
 
-        const renderedSections = prefs.order.map((sectionId, idx) => {
+          return (
+            <>
+              <PostalSectionDivider
+                index="01–03"
+                label="BENTO SUMMARY WORKSPACE"
+                dotColor="#FFD43B"
+              />
+
+              <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-stretch gap-5 px-3 sm:gap-6 sm:px-6 lg:grid-cols-12">
+                {prefs.order.map((sectionId, idx) => {
+                  const orderNumber = String(idx + 1).padStart(2, "0");
+                  const cardSize = prefs.bentoSizes[sectionId];
+                  const tileSize = mapCardSizeToTileSize(cardSize);
+                  const colSpanClass = getBentoColSpanClass(cardSize);
+
+                  return (
+                    <div key={sectionId} className={`${colSpanClass} min-w-0`}>
+                      {sectionId === "systems-manuals" && (
+                        <SystemsBentoTile
+                          categories={systemsCategories}
+                          departments={docFilterOptions.departments}
+                          size={tileSize}
+                          orderNumber={orderNumber}
+                          onExpandFullscreen={() =>
+                            handleEnterFullscreen("systems-manuals")
+                          }
+                        />
+                      )}
+
+                      {sectionId === "latest-news" && (
+                        <NewsBentoTile
+                          news={latestNews}
+                          size={tileSize}
+                          orderNumber={orderNumber}
+                          onExpandFullscreen={() =>
+                            handleEnterFullscreen("latest-news")
+                          }
+                        />
+                      )}
+
+                      {sectionId === "public-documents" && (
+                        <DocumentsBentoTile
+                          initialData={initialPublicDocs}
+                          size={tileSize}
+                          orderNumber={orderNumber}
+                          onExpandFullscreen={() =>
+                            handleEnterFullscreen("public-documents")
+                          }
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Fullscreen Overlay for Inspecting Any Bento Tile in Full Detail */}
+              {fullscreenSectionId && fullscreenMeta && (
+                <div
+                  role="dialog"
+                  aria-modal={true}
+                  aria-label={`${fullscreenMeta.title} (โหมดเต็มจอ)`}
+                  className="landing-tactile-canvas fixed inset-0 z-[80] flex flex-col overflow-hidden"
+                >
+                  <div className="shrink-0 border-b-2 border-[#18181B] bg-[#FFFDF8] shadow-[0_3px_0px_#18181B]">
+                    <div
+                      aria-hidden="true"
+                      className="airmail-stripe h-2.5 w-full border-b-2 border-[#18181B]"
+                    />
+                    <div className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-6 sm:py-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`tactile-sticker inline-flex shrink-0 -rotate-1 items-center gap-1.5 rounded-xl px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide sm:px-3 ${
+                            fullscreenSectionId === "latest-news"
+                              ? "bg-[#FF3B30] text-white"
+                              : fullscreenSectionId === "systems-manuals"
+                                ? "bg-[#FFD43B] text-[#18181B]"
+                                : "bg-[#34D399] text-[#18181B]"
+                          }`}
+                        >
+                          <span>{fullscreenMeta.dividerLabel}</span>
+                        </span>
+
+                        <span className="font-display-prompt truncate text-[15px] font-extrabold text-[#18181B] sm:text-[18px]">
+                          {fullscreenMeta.title}
+                        </span>
+
+                        <span className="hidden shrink-0 items-center rounded-full border-2 border-[#18181B] bg-[#18181B] px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-[#FFD43B] md:inline-flex">
+                          FULLSCREEN
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span className="hidden items-center gap-1.5 text-[12px] font-semibold text-neutral-600 lg:inline-flex">
+                          <span>กด</span>
+                          <kbd className="rounded-lg border-2 border-[#18181B] bg-[#FAF8F5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+                            ESC
+                          </kbd>
+                          <span>เพื่อออก</span>
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => setFullscreenSectionId(null)}
+                          aria-label={`ย่อ ${fullscreenMeta.title} กลับเป็น Bento Grid`}
+                          className="tactile-btn inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-[#FF3B30] px-4 py-2 font-display-prompt text-[13.5px] font-bold text-white hover:bg-[#e53228] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40"
+                        >
+                          <Minimize2 size={15.5} strokeWidth={2.5} />
+                          <span>ย่อกลับปกติ</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    ref={fullscreenScrollRef}
+                    className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6"
+                  >
+                    {fullscreenSectionId === "systems-manuals" && (
+                      <SystemsManualsSection
+                        categories={systemsCategories}
+                        departments={docFilterOptions.departments}
+                        isCollapsed={false}
+                        isFullscreen={true}
+                      />
+                    )}
+                    {fullscreenSectionId === "latest-news" && (
+                      <LatestNewsSection
+                        news={latestNews}
+                        isCollapsed={false}
+                        isFullscreen={true}
+                      />
+                    )}
+                    {fullscreenSectionId === "public-documents" && (
+                      <PublicDocumentsSection
+                        initialData={initialPublicDocs}
+                        filterOptions={docFilterOptions}
+                        isCollapsed={false}
+                        isFullscreen={true}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        }
+
+        // Standard Stacked Layout Mode (landing.md V3.1)
+        return prefs.order.map((sectionId, idx) => {
           const meta = LANDING_SECTION_META[sectionId];
           const isCollapsed = prefs.collapsed[sectionId];
           const isFullscreen = fullscreenSectionId === sectionId;
           const dividerIndex = String(idx + 1).padStart(2, "0");
-
-          // In Bento Grid mode: top 2 tiles sit side-by-side (7 + 5 cols), 3rd tile spans full 12 cols
-          const bentoSpanClass =
-            idx === 0
-              ? "lg:col-span-7"
-              : idx === 1
-                ? "lg:col-span-5"
-                : "lg:col-span-12";
-          const isCompactBentoTile =
-            isBentoMode && !isFullscreen && idx < 2;
 
           const effectiveCollapsed = isFullscreen ? false : isCollapsed;
 
           const expandButton = !isFullscreen ? (
             <SectionFullscreenButton
               sectionTitle={meta.title}
-              compact={isCompactBentoTile}
               onExpand={() => handleEnterFullscreen(sectionId)}
             />
           ) : null;
@@ -995,8 +1346,6 @@ export default function CustomizableLandingSections({
                   departments={docFilterOptions.departments}
                   isCollapsed={effectiveCollapsed}
                   isFullscreen={isFullscreen}
-                  inBento={isBentoMode && !isFullscreen}
-                  bentoCompact={isCompactBentoTile}
                   sectionControls={expandButton}
                 />
               )}
@@ -1006,8 +1355,6 @@ export default function CustomizableLandingSections({
                   news={latestNews}
                   isCollapsed={effectiveCollapsed}
                   isFullscreen={isFullscreen}
-                  inBento={isBentoMode && !isFullscreen}
-                  bentoCompact={isCompactBentoTile}
                   sectionControls={expandButton}
                 />
               )}
@@ -1018,8 +1365,6 @@ export default function CustomizableLandingSections({
                   filterOptions={docFilterOptions}
                   isCollapsed={effectiveCollapsed}
                   isFullscreen={isFullscreen}
-                  inBento={isBentoMode && !isFullscreen}
-                  bentoCompact={isCompactBentoTile}
                   sectionControls={expandButton}
                 />
               )}
@@ -1028,13 +1373,11 @@ export default function CustomizableLandingSections({
 
           return (
             <React.Fragment key={sectionId}>
-              {!isBentoMode && (
-                <PostalSectionDivider
-                  index={dividerIndex}
-                  label={meta.dividerLabel}
-                  dotColor={meta.dotColor}
-                />
-              )}
+              <PostalSectionDivider
+                index={dividerIndex}
+                label={meta.dividerLabel}
+                dotColor={meta.dotColor}
+              />
 
               <div
                 role={isFullscreen ? "dialog" : undefined}
@@ -1045,11 +1388,7 @@ export default function CustomizableLandingSections({
                 className={
                   isFullscreen
                     ? "landing-tactile-canvas fixed inset-0 z-[80] flex flex-col overflow-hidden"
-                    : isBentoMode
-                      ? `${bentoSpanClass} min-w-0 ${
-                          effectiveCollapsed ? "self-start" : "h-full"
-                        }`
-                      : undefined
+                    : undefined
                 }
               >
                 {/* Tactile Pop Fullscreen Top Bar (landing.md V3.1) */}
@@ -1105,15 +1444,13 @@ export default function CustomizableLandingSections({
                   </div>
                 )}
 
-                {/* Section Body (Full-width scrollable container when fullscreen, normal or Bento tile otherwise) */}
+                {/* Section Body */}
                 <div
                   ref={isFullscreen ? fullscreenScrollRef : undefined}
                   className={
                     isFullscreen
                       ? "flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6"
-                      : isBentoMode
-                        ? "h-full"
-                        : undefined
+                      : undefined
                   }
                 >
                   {sectionNode}
@@ -1122,28 +1459,21 @@ export default function CustomizableLandingSections({
             </React.Fragment>
           );
         });
-
-        if (!isBentoMode) {
-          return renderedSections;
-        }
-
-        return (
-          <>
-            <PostalSectionDivider
-              index="01–03"
-              label="BENTO GRID WORKSPACE"
-              dotColor="#FFD43B"
-            />
-            <div
-              className={`mx-auto grid w-full max-w-7xl grid-cols-1 gap-5 px-3 sm:gap-6 sm:px-6 lg:grid-cols-12 ${
-                topPairHasCollapse ? "items-start" : "items-stretch"
-              }`}
-            >
-              {renderedSections}
-            </div>
-          </>
-        );
       })()}
+
+      {/* Section 04: CONTACT & PORTAL + Footer (Optional Show/Hide) */}
+      {prefs.hideFooter ? (
+        <div aria-hidden="true" className="pb-20 sm:pb-24" />
+      ) : (
+        <>
+          <PostalSectionDivider
+            index="04"
+            label="CONTACT & PORTAL"
+            dotColor="#38BDF8"
+          />
+          <LandingFooter />
+        </>
+      )}
     </>
   );
 }

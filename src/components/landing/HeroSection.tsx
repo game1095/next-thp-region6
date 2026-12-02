@@ -10,6 +10,7 @@ import { TactileIcon } from "./TactileIcon";
 
 interface HeroSectionProps {
   systemsCategories?: LandingSystemCategory[];
+  navbarHidden?: boolean;
 }
 
 /**
@@ -22,6 +23,7 @@ interface HeroSectionProps {
  */
 export default function HeroSection({
   systemsCategories = [],
+  navbarHidden = false,
 }: HeroSectionProps) {
   const [query, setQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -99,7 +101,9 @@ export default function HeroSection({
     <section
       id="top"
       aria-label="หน้าหลัก สำนักงานไปรษณีย์เขต 6"
-      className="mx-auto w-full max-w-7xl px-3 pt-20 sm:px-6 sm:pt-28"
+      className={`mx-auto w-full max-w-7xl px-3 sm:px-6 ${
+        navbarHidden ? "pt-5 sm:pt-8" : "pt-20 sm:pt-28"
+      }`}
     >
       {/* Postcard Hero Container */}
       <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[8px_8px_0px_#18181B]">
