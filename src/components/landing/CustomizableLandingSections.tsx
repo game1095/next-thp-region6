@@ -45,6 +45,8 @@ import {
   type BentoTileSize,
 } from "./BentoSummaryTiles";
 import LandingModalPortal from "./LandingModalPortal";
+import RoamingHorHookOwl from "./RoamingHorHookOwl";
+import { HorHookMiniOwlSvg } from "./HorHookCreditBadge";
 import {
   UNIVERSAL_SEARCH_EVENT,
   type UniversalSearchEventDetail,
@@ -396,7 +398,14 @@ export default function CustomizableLandingSections({
   }, [expandSection]);
 
   const toggleBooleanPref = useCallback(
-    (key: "hideNavbar" | "hideHero" | "hidePresidentModal" | "hideFooter") => {
+    (
+      key:
+        | "hideNavbar"
+        | "hideHero"
+        | "hidePresidentModal"
+        | "hideFooter"
+        | "showRoamingOwl"
+    ) => {
       const current = parseLandingSectionPrefs(
         getLandingSectionPrefsSnapshot()
       );
@@ -577,6 +586,9 @@ export default function CustomizableLandingSections({
 
   return (
     <>
+      {/* Optional Roaming Edge-Flying Hor-Hook Owl Companion */}
+      {prefs.showRoamingOwl && !fullscreenSectionId && <RoamingHorHookOwl />}
+
       {/* Floating Right-Edge Trigger Button (Always accessible even when Navbar is hidden) */}
       <button
         type="button"
@@ -794,6 +806,63 @@ export default function CustomizableLandingSections({
                         iconBg="bg-[#34D399] text-[#18181B]"
                         onToggle={() => toggleBooleanPref("hideFooter")}
                       />
+
+                      {/* Playful Roaming Owl Companion Toggle (landing.md V3.1 Sticky Note Pop) */}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={prefs.showRoamingOwl}
+                        aria-label={`${prefs.showRoamingOwl ? "ปิด" : "เปิด"} นกฮูก ฮ.ฮูก บินเล่นขอบจอ`}
+                        onClick={() => toggleBooleanPref("showRoamingOwl")}
+                        className={`col-span-2 flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border-2 px-3 py-2 text-left transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                          prefs.showRoamingOwl
+                            ? "border-[#18181B] bg-[#FEF08A] shadow-[3px_3px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_#18181B]"
+                            : "border-dashed border-[#18181B]/45 bg-[#FAF8F5] text-neutral-500 hover:border-[#18181B] hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] shadow-[2px_2px_0px_#18181B] transition-transform duration-200 ${
+                              prefs.showRoamingOwl
+                                ? "-rotate-3"
+                                : "opacity-65"
+                            }`}
+                          >
+                            <HorHookMiniOwlSvg size={22} />
+                          </span>
+                          <div className="min-w-0 leading-tight">
+                            <span
+                              className={`block truncate font-display-prompt text-[12.5px] font-extrabold ${
+                                prefs.showRoamingOwl
+                                  ? "text-[#18181B]"
+                                  : "text-neutral-600"
+                              }`}
+                            >
+                              นกฮูก ฮ.ฮูก บินเล่นขอบจอ
+                            </span>
+                            <span className="mt-0.5 block truncate text-[10.5px] font-medium text-neutral-500">
+                              สุ่มท่าบิน โฉบ หมุนตัว รอบขอบจอ
+                            </span>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-xl border-2 px-2.5 py-1 font-display-prompt text-[11px] font-extrabold ${
+                            prefs.showRoamingOwl
+                              ? "border-[#18181B] bg-[#34D399] text-[#18181B] shadow-[1.5px_1.5px_0px_#18181B]"
+                              : "border-[#18181B]/25 bg-white text-neutral-500"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              prefs.showRoamingOwl
+                                ? "animate-pulse bg-[#18181B]"
+                                : "bg-neutral-300"
+                            }`}
+                          />
+                          <span>{prefs.showRoamingOwl ? "บินอยู่!" : "ปิด"}</span>
+                        </span>
+                      </button>
                     </div>
                   </div>
 

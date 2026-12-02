@@ -8,7 +8,7 @@ import LandingModalPortal from "./LandingModalPortal";
 /**
  * Compact Crisp Duotone Owl SVG Icon for the Floating Credit Pill (landing.md V3.1)
  */
-function HorHookMiniOwlSvg({ size = 24 }: { size?: number }) {
+export function HorHookMiniOwlSvg({ size = 24 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -192,7 +192,7 @@ function HorHookSceneBackdropSvg({ owlAway }: { owlAway: boolean }) {
  * Shares the exact 220×220 coordinate space with HorHookSceneBackdropSvg so it launches
  * seamlessly from the perch and spreads flapping wings while flying out of the frame!
  */
-function HorHookOwlCharacterSvg({ flying = false }: { flying?: boolean }) {
+export function HorHookOwlCharacterSvg({ flying = false }: { flying?: boolean }) {
   return (
     <svg
       viewBox="0 0 220 220"
