@@ -20,6 +20,7 @@ import {
   Award,
   History,
   FileSpreadsheet,
+  Database,
   Globe,
   KeyRound,
   LogOut,
@@ -75,9 +76,7 @@ export default function ManagementSidebar({
   const isLocalPoUser = user?.role === "local_po_user";
   const canAccessNews = !isLocalPoUser;
   const canTrackDocuments =
-    user?.role === "admin" ||
-    user?.role === "department_user" ||
-    isLocalPoUser;
+    user?.role === "admin" || user?.role === "department_user" || isLocalPoUser;
 
   const menuSections: MenuSection[] = [
     {
@@ -192,8 +191,13 @@ export default function ManagementSidebar({
                 label: "รายงานและส่งออก",
                 href: "/admin/export",
                 icon: <FileSpreadsheet size={18} strokeWidth={1.75} />,
-                badge: "Excel",
                 badgeTone: "success" as const,
+              },
+              {
+                label: "โครงสร้างฐานข้อมูล & ติดตั้ง",
+                href: "/admin/architecture",
+                icon: <Database size={18} strokeWidth={1.75} />,
+                badgeTone: "primary" as const,
               },
             ],
           },

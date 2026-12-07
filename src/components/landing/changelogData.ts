@@ -97,7 +97,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     isoDate: "2026-12-08",
     title: "ปฏิทินติดตามกำหนดส่งงาน และระบบส่งไฟล์ตอบกลับ PDF",
     summary:
-      "ติดตามงานที่มีกำหนดส่งได้ชัดเจนขึ้น พร้อมแนบและตรวจไฟล์ตอบกลับจากที่ทำการได้ในคลิกเดียว",
+      "ติดตามงานที่มีกำหนดส่งได้ชัดเจนขึ้น พร้อมแนบและตรวจไฟล์ตอบกลับจากที่ทำการได้ในคลิกเดียว รวมถึงแผนผังฐานข้อมูลและคู่มือติดตั้งระบบสำหรับผู้ดูแล",
     highlightTag: {
       label: "ล่าสุด",
       tone: "postal",
@@ -133,6 +133,25 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
         title: "สแกนความปลอดภัยไฟล์ตอบกลับเชิงลึก & โหลดไฟล์ PDF เร็วขึ้น",
         detail:
           "เก็บไฟล์ตอบกลับในพื้นที่ส่วนตัวจำกัดสิทธิ์เฉพาะผู้เกี่ยวข้อง สแกนป้องกันสคริปต์อันตรายและไฟล์ปลอมแปลงอัตโนมัติ พร้อมสตรีมไฟล์แบบประหยัดหน่วยความจำ",
+      },
+      {
+        category: "feature",
+        title: "เมนูโครงสร้างฐานข้อมูล & ติดตั้ง ในระบบผู้ดูแล",
+        detail:
+          "เพิ่มเมนูใหม่ภายใต้ระบบบริหารจัดการของผู้ดูแล พร้อมรองรับการค้นหาด่วนผ่าน Omni-Search (Ctrl+K) และแสดงจำนวนข้อมูลจริงของแต่ละตารางแบบเรียลไทม์",
+      },
+      {
+        category: "feature",
+        title: "แผนผัง ER-Diagram แบบโต้ตอบได้ & พจนานุกรมข้อมูลครบ 19 ตาราง",
+        detail:
+          "ดูความสัมพันธ์ PK/FK, Enums, Indexes และ Database Trigger ลากจัดตำแหน่ง ซูม ขยายเต็มจอ กรองตามกลุ่มงาน คลิกดูรายละเอียดรายตาราง และคัดลอกโค้ด Mermaid ER ได้ทันที",
+      },
+      {
+        category: "feature",
+        title:
+          "คู่มือติดตั้งและตั้งค่าโปรเจ็คแบบละเอียด 8 ขั้นตอน พร้อมเช็กลิสต์",
+        detail:
+          "ครอบคลุมโครงสร้างโฟลเดอร์ การตั้งค่า .env, PostgreSQL & Prisma 7, การรัน Seed, พื้นที่จัดเก็บไฟล์ส่วนตัว, การขึ้นระบบจริง (PM2/Nginx/Backup) และแนวทางแก้ปัญหา พร้อมปุ่มคัดลอกคำสั่งทุกชุด",
       },
     ],
   },
@@ -219,8 +238,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
       {
         category: "fix",
         title: "ปรับข้อความข่าวบนหน้าแรกให้อ่านง่ายขึ้น",
-        detail:
-          "แก้ไขการแสดงหัวข้อและย่อหน้าบนการ์ดข่าวให้สวยงามตรงตามต้นฉบับ",
+        detail: "แก้ไขการแสดงหัวข้อและย่อหน้าบนการ์ดข่าวให้สวยงามตรงตามต้นฉบับ",
       },
     ],
   },
@@ -366,5 +384,5 @@ export const LATEST_CHANGELOG_VERSION = CHANGELOG_RELEASES[0].version;
 export const LATEST_CHANGELOG_DATE = CHANGELOG_RELEASES[0].dateLabel;
 export const TOTAL_CHANGELOG_ITEMS = CHANGELOG_RELEASES.reduce(
   (sum, rel) => sum + rel.items.length,
-  0
+  0,
 );

@@ -18,6 +18,7 @@ import {
   Sparkles,
   History,
   FileSpreadsheet,
+  Database,
   X,
   LayoutGrid,
   Globe,
@@ -293,6 +294,19 @@ export default function OmniSearch({
                         className="text-emerald-600"
                       />
                       <span>รายงานและส่งออก (Export Excel)</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => navigate("/admin/architecture")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Database
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>
+                        โครงสร้างฐานข้อมูล & คู่มือติดตั้ง (ER-Diagram / Setup)
+                      </span>
                     </Command.Item>
                   </Command.Group>
                 )}

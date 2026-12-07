@@ -11,7 +11,8 @@ export type AdminSection =
   | "uploads"
   | "popups"
   | "logs"
-  | "export";
+  | "export"
+  | "architecture";
 
 export interface Department {
   id: number;
@@ -161,5 +162,6 @@ export interface AdminClientProps {
   deletedDocuments?: DeletedDocumentItem[];
   deletedNews?: DeletedNewsItem[];
   initialExportData?: ExportAcknowledgementRow[];
+  tableCounts?: Record<string, number>;
 }
 
