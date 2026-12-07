@@ -23,6 +23,8 @@ import {
   Moon,
   LayoutGrid,
   Headphones,
+  AlertTriangle,
+  Info,
 } from "lucide-react";
 import { useThemeMode } from "@/providers/AppThemeProvider";
 import { sweetAlertToast } from "@/lib/sweetalert";
@@ -76,6 +78,27 @@ const QUICK_ACCOUNTS: QuickAccount[] = [
   },
 ];
 
+/** Crisp vector Thailand Post wing mark (matches src/app/icon.svg) */
+function ThpWingEmblem({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 64 64"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M62 22 Q45.6 29.5 41.9 42.1 L35.8 31.8 L38.7 28.4 Z" fill="#C7C7C9" />
+      <path d="M2 22 L36.1 32.1 L41.9 42.1 Z" fill="#9EA0A2" />
+      <path d="M34.2 22 L62 22 L38.6 28.6 Z" fill="#FA381E" />
+      <path
+        d="M2 22 L34.4 22 L38.8 28.7 C39.9 30.4 38.7 32.7 36.2 32.2 Z"
+        fill="#15226B"
+      />
+    </svg>
+  );
+}
+
 export default function LoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -92,6 +115,7 @@ export default function LoginClient() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedQuickUser, setSelectedQuickUser] = useState<string | null>(
@@ -139,39 +163,45 @@ export default function LoginClient() {
     });
   };
 
+  const handlePasswordKeyState = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === "function") {
+      setCapsLockOn(e.getModifierState("CapsLock"));
+    }
+  };
+
   return (
     <div className="min-h-dvh relative flex flex-col justify-between bg-[#f8fafc] dark:bg-slate-950 text-[#0f172a] dark:text-slate-100 overflow-x-hidden selection:bg-[#0284c7] selection:text-white transition-colors">
-      {/* Subtle Paper-Soft Architectural Dot Canvas */}
+      {/* Paper-Soft Architectural Dot Canvas (design.md Canvas Depth) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.45] dark:opacity-[0.18]"
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.42] dark:opacity-[0.16]"
         style={{
           backgroundImage:
             "radial-gradient(circle at 1px 1px, #cbd5e1 1px, transparent 0)",
-          backgroundSize: "28px 28px",
+          backgroundSize: "26px 26px",
         }}
       />
 
-      {/* Ambient Postal Blue Soft Glows */}
+      {/* Restrained Postal Blue Ambient Glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -top-40 right-[-8rem] w-[34rem] h-[34rem] rounded-full bg-[#0284c7]/[0.08] dark:bg-sky-500/[0.12] blur-3xl z-0"
+        className="pointer-events-none fixed top-[-10rem] left-1/2 -translate-x-1/2 w-[42rem] h-[26rem] rounded-full bg-[#0284c7]/[0.08] dark:bg-sky-500/[0.11] blur-3xl z-0"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -bottom-44 left-[-10rem] w-[30rem] h-[30rem] rounded-full bg-[#0284c7]/[0.05] dark:bg-sky-400/[0.06] blur-3xl z-0"
+        className="pointer-events-none fixed -bottom-44 right-[-6rem] w-[28rem] h-[28rem] rounded-full bg-[#0284c7]/[0.05] dark:bg-sky-400/[0.06] blur-3xl z-0"
       />
 
-      {/* Floating Glass Top Utility Bar */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-1 flex items-center justify-between gap-3 shrink-0">
+      {/* Floating Glass Top Utility Bar (design.md surface-glass) */}
+      <header className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-3 shrink-0">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[13px] font-medium text-[#334155] dark:text-slate-300 bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 hover:text-[#0f172a] dark:hover:text-white shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] transition-all active:scale-[0.98]"
+          className="group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[13px] font-medium text-[#334155] dark:text-slate-300 bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 hover:text-[#0f172a] dark:hover:text-white shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] transition-all active:scale-[0.98]"
         >
           <ArrowLeft
             size={15}
             strokeWidth={1.75}
-            className="text-[#64748b] dark:text-slate-400"
+            className="text-[#64748b] dark:text-slate-400 transition-transform duration-150 group-hover:-translate-x-0.5"
           />
           <span>กลับสู่หน้าหลัก</span>
         </Link>
@@ -206,61 +236,65 @@ export default function LoginClient() {
         </div>
       </header>
 
-      {/* Centered Wide Login Card (Fits in 1 Viewport) */}
-      <main className="relative z-10 flex-1 w-full flex items-center justify-center px-4 sm:px-6 py-3">
+      {/* Clean Single Centered Login Card (Notion-meets-Linear, design.md v2.0) */}
+      <main className="relative z-10 flex-1 w-full flex items-center justify-center px-4 sm:px-6 py-4">
         <motion.div
           variants={fadeUpVariants}
           initial="initial"
           animate="animate"
           transition={smoothTransition}
-          className="w-full max-w-[620px]"
+          className={`w-full ${showQuickLogin ? "max-w-[520px]" : "max-w-[460px]"}`}
         >
-          <div className="relative rounded-[20px] overflow-hidden bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-800 shadow-[0_25px_50px_-12px_rgba(15,23,42,0.10),0_4px_16px_-4px_rgba(15,23,42,0.04)] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.45)] px-6 py-6 sm:px-10 sm:py-7 transition-colors">
-            {/* Subtle Top Accent Hairline */}
+          <div className="relative rounded-[20px] overflow-hidden bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-800 shadow-[0_25px_50px_-12px_rgba(15,23,42,0.11),0_4px_16px_-4px_rgba(15,23,42,0.04)] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] px-6 py-7 sm:px-9 sm:py-8 transition-colors">
+            {/* Subtle Top Postal Blue Hairline */}
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0284c7]/20 via-[#0284c7] to-[#0284c7]/20"
+              className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0284c7]/15 via-[#0284c7] to-[#0284c7]/15"
             />
 
-            {/* Compact Centered Brand Header */}
-            <div className="flex flex-col items-center text-center mb-5">
-              <div className="flex items-center gap-2.5 mb-2.5">
-                <div className="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#0284c7] to-[#0369a1] text-white flex items-center justify-center font-bold text-[13.5px] tracking-tight shadow-[0_6px_16px_-4px_rgba(2,132,199,0.45)] border border-white/20">
-                  ปข.6
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e0f2fe] dark:bg-sky-950/60 border border-[#bae6fd]/80 dark:border-sky-800/60 text-[#0369a1] dark:text-sky-300 text-[12px] font-medium">
-                  <Lock size={12.5} strokeWidth={1.75} />
-                  <span>ระบบเข้าสู่ระบบเจ้าหน้าที่</span>
-                </span>
+            {/* Centered Refined Brand Header */}
+            <div className="flex flex-col items-center text-center mb-6">
+              <div className="w-13 h-13 rounded-[14px] bg-white dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 ring-4 ring-[#f1f5f9] dark:ring-slate-800/60 shadow-[0_4px_12px_-2px_rgba(15,23,42,0.08)] flex items-center justify-center mb-3.5">
+                <ThpWingEmblem className="w-9 h-9" />
               </div>
 
-              <h1 className="text-[22px] sm:text-[24px] font-semibold leading-[1.3] tracking-[-0.2px] text-[#0f172a] dark:text-white">
-                เข้าสู่ระบบ THP Region 6
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e0f2fe] dark:bg-sky-950/60 border border-[#bae6fd]/90 dark:border-sky-800/60 text-[#0369a1] dark:text-sky-300 text-[11.5px] font-medium mb-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                <span>สำนักงานไปรษณีย์เขต 6 · THP Region 6 Hub</span>
+              </div>
+
+              <h1 className="text-[23px] sm:text-[24px] font-semibold leading-[1.3] tracking-[-0.2px] text-[#0f172a] dark:text-white">
+                เข้าสู่ระบบเจ้าหน้าที่
               </h1>
+              <p className="text-[13.5px] leading-[1.5] text-[#64748b] dark:text-slate-400 mt-1 max-w-sm">
+                กรุณาระบุชื่อผู้ใช้งานและรหัสผ่านเพื่อเข้าสู่ระบบสารบรรณและบริหารจัดการ
+              </p>
             </div>
 
-            {/* Active Session Notice (if user is already authenticated) */}
+            {/* Active Session Notice */}
             {session?.user && (
-              <div className="mb-4 p-2.5 rounded-[12px] bg-[#e0f2fe]/60 dark:bg-sky-950/40 border border-[#bae6fd] dark:border-sky-800/70 flex items-center justify-between gap-3">
+              <div className="mb-5 p-3 rounded-[12px] bg-[#e0f2fe]/55 dark:bg-sky-950/40 border border-[#bae6fd] dark:border-sky-800/70 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-[#0284c7] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-[#0284c7] text-white flex items-center justify-center text-xs font-semibold shrink-0 shadow-xs">
                     {session.user.name?.[0] ||
                       session.user.username?.[0]?.toUpperCase() ||
                       "U"}
                   </div>
-                  <p className="text-[12.5px] font-medium text-[#0f172a] dark:text-white truncate">
-                    เข้าสู่ระบบไว้แล้ว:{" "}
-                    <span className="font-semibold">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-[#0369a1] dark:text-sky-300 font-medium">
+                      กำลังเข้าสู่ระบบในชื่อ
+                    </p>
+                    <p className="text-[13px] font-semibold text-[#0f172a] dark:text-white truncate">
                       {session.user.name || session.user.username}
-                    </span>
-                  </p>
+                    </p>
+                  </div>
                 </div>
                 <Link
                   href="/dashboard"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-[12px] font-medium shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-[12px] font-medium shrink-0 transition-colors shadow-xs"
                 >
                   <LayoutGrid size={13.5} strokeWidth={1.75} />
-                  <span>แดชบอร์ด</span>
+                  <span>ไปแดชบอร์ด</span>
                 </Link>
               </div>
             )}
@@ -275,7 +309,7 @@ export default function LoginClient() {
                   initial="initial"
                   animate="animate"
                   exit="exit"
-                  className="mb-4 px-3.5 py-2.5 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/40 border border-rose-200/90 dark:border-rose-800/70 text-[13px] text-[#b91c1c] dark:text-rose-300 flex items-center gap-2.5"
+                  className="mb-5 px-3.5 py-2.5 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/40 border border-rose-200/90 dark:border-rose-800/70 text-[13px] text-[#b91c1c] dark:text-rose-300 flex items-center gap-2.5"
                 >
                   <XCircle
                     size={17}
@@ -287,8 +321,8 @@ export default function LoginClient() {
               )}
             </AnimatePresence>
 
-            {/* Wide Credentials Form */}
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            {/* Credentials Form */}
+            <form onSubmit={handleSubmit} className="space-y-4">
               {/* Username Input */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -298,13 +332,13 @@ export default function LoginClient() {
                   >
                     ชื่อผู้ใช้งาน
                   </label>
-                  <span className="text-[11.5px] font-mono text-[#94a3b8] dark:text-slate-500">
+                  <span className="text-[11px] font-mono text-[#94a3b8] dark:text-slate-500">
                     Username
                   </span>
                 </div>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#94a3b8] group-focus-within:text-[#0284c7] dark:group-focus-within:text-sky-400 transition-colors">
-                    <User size={18} strokeWidth={1.75} />
+                    <User size={17} strokeWidth={1.75} />
                   </div>
                   <input
                     id="login-username"
@@ -322,7 +356,7 @@ export default function LoginClient() {
                         setSelectedQuickUser(null);
                       }
                     }}
-                    placeholder="กรอกชื่อผู้ใช้งาน เช่น admin, user_rp"
+                    placeholder="กรอกชื่อผู้ใช้งาน เช่น user_rp หรือรหัสเจ้าหน้าที่"
                     className="w-full h-11 pl-10 pr-4 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/60 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 text-[14.5px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] dark:placeholder:text-slate-500 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-[#0284c7] dark:focus:border-sky-500 focus:ring-[3px] focus:ring-[#0284c7]/20 transition-all"
                   />
                 </div>
@@ -337,13 +371,21 @@ export default function LoginClient() {
                   >
                     รหัสผ่าน
                   </label>
-                  <span className="text-[11.5px] font-mono text-[#94a3b8] dark:text-slate-500">
-                    Password
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {capsLockOn && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#fffbeb] dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-[10.5px] font-medium text-[#b45309] dark:text-amber-300">
+                        <AlertTriangle size={11} strokeWidth={2} />
+                        <span>Caps Lock เปิดอยู่</span>
+                      </span>
+                    )}
+                    <span className="text-[11px] font-mono text-[#94a3b8] dark:text-slate-500">
+                      Password
+                    </span>
+                  </div>
                 </div>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#94a3b8] group-focus-within:text-[#0284c7] dark:group-focus-within:text-sky-400 transition-colors">
-                    <Lock size={18} strokeWidth={1.75} />
+                    <Lock size={17} strokeWidth={1.75} />
                   </div>
                   <input
                     id="login-password"
@@ -353,6 +395,8 @@ export default function LoginClient() {
                     autoComplete="current-password"
                     aria-invalid={Boolean(error)}
                     value={password}
+                    onKeyDown={handlePasswordKeyState}
+                    onKeyUp={handlePasswordKeyState}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (error) setError(null);
@@ -376,14 +420,14 @@ export default function LoginClient() {
                 </div>
               </div>
 
-              {/* Submit Button (design.md primary + button-tap) */}
+              {/* Primary Submit Button (design.md primary + button-tap) */}
               <div className="pt-1.5">
                 <motion.button
                   ref={submitBtnRef}
                   type="submit"
                   disabled={loading}
                   whileTap={{ scale: 0.98 }}
-                  className="w-full h-11 px-4 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white font-medium text-[15px] shadow-[0_1px_2px_rgba(2,132,199,0.22),0_6px_16px_-4px_rgba(2,132,199,0.32)] hover:shadow-[0_8px_20px_-4px_rgba(3,105,161,0.38)] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-[3px] focus:ring-[#0284c7]/30"
+                  className="group w-full h-11 px-4 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white font-medium text-[15px] shadow-[0_1px_2px_rgba(2,132,199,0.22),0_8px_20px_-6px_rgba(2,132,199,0.45)] hover:shadow-[0_10px_24px_-6px_rgba(3,105,161,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-[3px] focus:ring-[#0284c7]/30"
                 >
                   {loading ? (
                     <>
@@ -397,93 +441,109 @@ export default function LoginClient() {
                   ) : (
                     <>
                       <span>เข้าสู่ระบบ</span>
-                      <ArrowRight size={17} strokeWidth={1.75} />
+                      <ArrowRight
+                        size={17}
+                        strokeWidth={1.75}
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      />
                     </>
                   )}
                 </motion.button>
               </div>
             </form>
 
-            {/* Quick Test Accounts Section (Development Only — never exposed in production) */}
+            {/* Subtle Intranet Support Note */}
+            <div className="mt-5 pt-4 border-t border-[#f1f5f9] dark:border-slate-800 flex items-start gap-2 text-[12px] text-[#64748b] dark:text-slate-400">
+              <Info
+                size={14}
+                strokeWidth={1.75}
+                className="text-[#94a3b8] shrink-0 mt-0.5"
+              />
+              <p className="leading-[1.45]">
+                หากลืมรหัสผ่านหรือบัญชีถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบส่วนกลาง
+                (ส่วนเทคโนโลยีสารสนเทศฯ ปข.6)
+              </p>
+            </div>
+
+            {/* Quick Test Accounts Section (Development Only — never rendered in production) */}
             {showQuickLogin && (
-            <div className="mt-5 pt-5 border-t border-[#f1f5f9] dark:border-slate-800">
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#334155] dark:text-slate-300">
-                  <KeyRound
-                    size={14.5}
-                    strokeWidth={1.75}
-                    className="text-[#0284c7] dark:text-sky-400"
-                  />
-                  <span>บัญชีทดสอบในระบบ</span>
+              <div className="mt-4 pt-4 border-t border-[#f1f5f9] dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#334155] dark:text-slate-300">
+                    <KeyRound
+                      size={14}
+                      strokeWidth={1.75}
+                      className="text-[#0284c7] dark:text-sky-400"
+                    />
+                    <span>บัญชีทดสอบ (โหมดพัฒนา)</span>
+                  </div>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 text-[11px] font-mono text-[#64748b] dark:text-slate-400">
+                    รหัสผ่าน: 123456
+                  </span>
                 </div>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 text-[11px] font-mono text-[#64748b] dark:text-slate-400">
-                  รหัสผ่าน: 123456
-                </span>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {QUICK_ACCOUNTS.map((acc) => {
-                  const Icon = acc.icon;
-                  const isSelected = selectedQuickUser === acc.username;
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {QUICK_ACCOUNTS.map((acc) => {
+                    const Icon = acc.icon;
+                    const isSelected = selectedQuickUser === acc.username;
 
-                  return (
-                    <motion.button
-                      key={acc.username}
-                      type="button"
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{ duration: 0.15 }}
-                      onClick={() => handleQuickLogin(acc.username, "123456")}
-                      className={`w-full text-left p-3 rounded-[10px] border transition-all flex flex-col justify-between gap-2 cursor-pointer ${
-                        isSelected
-                          ? "bg-[#e0f2fe]/55 dark:bg-sky-950/35 border-[#0284c7]/60 dark:border-sky-600/70 shadow-[0_1px_3px_0_rgba(2,132,199,0.08)] ring-2 ring-[#0284c7]/15"
-                          : "bg-[#f8fafc] dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800/80 border-[#e2e8f0] dark:border-slate-700/80 hover:border-[#cbd5e1] dark:hover:border-slate-600 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div
-                          className={`w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 border ${acc.iconBgStyle}`}
-                        >
-                          <Icon size={14} strokeWidth={1.75} />
+                    return (
+                      <motion.button
+                        key={acc.username}
+                        type="button"
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={{ duration: 0.15 }}
+                        onClick={() => handleQuickLogin(acc.username, "123456")}
+                        className={`w-full text-left p-2.5 rounded-[10px] border transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
+                          isSelected
+                            ? "bg-[#e0f2fe]/55 dark:bg-sky-950/35 border-[#0284c7]/60 dark:border-sky-600/70 shadow-[0_1px_3px_0_rgba(2,132,199,0.08)] ring-2 ring-[#0284c7]/15"
+                            : "bg-[#f8fafc] dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800/80 border-[#e2e8f0] dark:border-slate-700/80 hover:border-[#cbd5e1] dark:hover:border-slate-600 hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div
+                            className={`w-6.5 h-6.5 rounded-[6px] flex items-center justify-center shrink-0 border ${acc.iconBgStyle}`}
+                          >
+                            <Icon size={13.5} strokeWidth={1.75} />
+                          </div>
+
+                          {isSelected ? (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#0369a1] dark:text-sky-300">
+                              <CheckCircle2 size={12} strokeWidth={2} />
+                              <span>เลือกแล้ว</span>
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded-[4px] border text-[10px] font-medium leading-none ${acc.tagStyle}`}
+                            >
+                              {acc.departmentTag}
+                            </span>
+                          )}
                         </div>
 
-                        {isSelected ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-[#0369a1] dark:text-sky-300">
-                            <CheckCircle2 size={13} strokeWidth={2} />
-                            <span>เลือกแล้ว</span>
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center px-1.5 py-0.5 rounded-[4px] border text-[10px] font-medium leading-none ${acc.tagStyle}`}
-                          >
-                            {acc.departmentTag}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-[#0f172a] dark:text-slate-100 font-mono truncate">
-                          {acc.username}
-                        </p>
-                        <p className="text-[11px] text-[#64748b] dark:text-slate-400 truncate mt-0.5">
-                          {acc.roleLabel}
-                        </p>
-                      </div>
-                    </motion.button>
-                  );
-                })}
+                        <div className="min-w-0">
+                          <p className="text-[12.5px] font-semibold text-[#0f172a] dark:text-slate-100 font-mono truncate">
+                            {acc.username}
+                          </p>
+                          <p className="text-[10.5px] text-[#64748b] dark:text-slate-400 truncate mt-0.5">
+                            {acc.roleLabel}
+                          </p>
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
             )}
           </div>
         </motion.div>
       </main>
 
       {/* Subtle Bottom Copyright */}
-      <footer className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-3.5 pt-1 text-center shrink-0">
+      <footer className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pb-4 pt-1 text-center shrink-0">
         <p className="text-[11.5px] text-[#94a3b8] dark:text-slate-500">
-          © {new Date().getFullYear() + 543} สำนักงานไปรษณีย์เขต 6 (Thailand
-          Post Region 6)
+          © {new Date().getFullYear() + 543} สำนักงานไปรษณีย์เขต 6 · บริษัท ไปรษณีย์ไทย จำกัด (Thailand Post Region 6)
         </p>
       </footer>
     </div>

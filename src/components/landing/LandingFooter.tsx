@@ -98,21 +98,6 @@ export default function LandingFooter() {
                 ))}
                 <li>
                   <Link
-                    href="/manuals"
-                    className="group inline-flex items-center gap-2.5 text-neutral-200 transition-colors hover:text-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50"
-                  >
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/95 transition-transform duration-200 group-hover:scale-110">
-                      <TactileIcon
-                        name="manual-book"
-                        size={17}
-                        accentColor="#C084FC"
-                      />
-                    </span>
-                    <span>คลังคู่มือทั้งหมด</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
                     href="/login"
                     className="group inline-flex items-center gap-2.5 text-neutral-200 transition-colors hover:text-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50"
                   >
