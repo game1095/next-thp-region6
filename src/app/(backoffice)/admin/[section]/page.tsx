@@ -8,6 +8,7 @@ import {
   getAuditLogsAdmin,
   getAcknowledgementExportDataAdmin,
 } from '@/actions/admin';
+import { getWelcomePopupsAdmin } from '@/actions/welcome-popup';
 import AdminClient, { type AdminSection } from '../AdminClient';
 
 export const revalidate = 0;
@@ -17,6 +18,7 @@ const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   departments: 'depts',
   trash: 'trash',
   settings: 'customization',
+  popups: 'popups',
   logs: 'logs',
   export: 'export',
 };
@@ -125,6 +127,17 @@ export default async function AdminSectionPage({
         departments={departments}
         docTypes={docTypes}
         systemCategories={systemCategories}
+      />
+    );
+  }
+
+  if (activeSection === 'popups') {
+    const welcomePopups = await getWelcomePopupsAdmin();
+
+    return (
+      <AdminClient
+        section="popups"
+        welcomePopups={welcomePopups}
       />
     );
   }

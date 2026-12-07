@@ -184,3 +184,90 @@ phone_number VARCHAR(50) NOT NULL,
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+------ welcome popup -----
+
+DO $migration$
+BEGIN
+-- 1. ตารางหลักเก็บชุดข้อมูล Welcome Popup (เก็บได้หลายชุด)
+CREATE TABLE IF NOT EXISTS public.welcome_popups (
+id SERIAL PRIMARY KEY,
+title VARCHAR(255) NOT NULL,
+subtitle VARCHAR(255),
+details TEXT NOT NULL, -- เก็บ HTML ที่ผ่านการ Sanitize เช่น <strong>, <u>, <br>
+is_active BOOLEAN NOT NULL DEFAULT FALSE,
+created_by INTEGER REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE NO ACTION,
+updated_by INTEGER REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE NO ACTION,
+created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+updated_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+    CREATE INDEX IF NOT EXISTS idx_welcome_popups_active_updated
+        ON public.welcome_popups (is_active, updated_at DESC);
+
+    -- 2. ตารางเก็บรูปภาพของแต่ละ Popup (1 Popup มีได้หลายภาพ และเรียงลำดับได้)
+    CREATE TABLE IF NOT EXISTS public.welcome_popup_images (
+        id SERIAL PRIMARY KEY,
+        popup_id INTEGER NOT NULL REFERENCES public.welcome_popups(id) ON DELETE CASCADE ON UPDATE NO ACTION,
+        image_url TEXT NOT NULL,
+        file_name VARCHAR(255) NOT NULL,
+        file_size_kb INTEGER,
+        alt_text VARCHAR(255),
+        display_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_welcome_popup_images_popup_order
+        ON public.welcome_popup_images (popup_id, display_order ASC);
+
+    CREATE INDEX IF NOT EXISTS idx_welcome_popup_images_url
+        ON public.welcome_popup_images (image_url);
+
+    -- 3. ฟังก์ชันและ Trigger บังคับให้มี Popup ที่เปิดใช้งาน (is_active = TRUE) ได้เพียง 1 ชุดเสมอ
+    CREATE OR REPLACE FUNCTION public.fn_ensure_single_active_welcome_popup()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+    AS $func$
+    BEGIN
+        IF NEW.is_active = TRUE THEN
+            UPDATE public.welcome_popups
+            SET is_active = FALSE,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id IS DISTINCT FROM NEW.id
+              AND is_active = TRUE;
+        END IF;
+        RETURN NEW;
+    END;
+    $func$;
+
+    DROP TRIGGER IF EXISTS trg_single_active_welcome_popup ON public.welcome_popups;
+
+    CREATE TRIGGER trg_single_active_welcome_popup
+    BEFORE INSERT OR UPDATE OF is_active
+    ON public.welcome_popups
+    FOR EACH ROW
+    WHEN (NEW.is_active = TRUE)
+    EXECUTE FUNCTION public.fn_ensure_single_active_welcome_popup();
+
+    -- 4. เพิ่มข้อมูลเริ่มต้นชุดที่ 1 (ทำงานเฉพาะเมื่อตารางยังว่าง ป้องกันข้อมูลซ้ำเมื่อเผลอรันซ้ำ)
+    WITH inserted_popup AS (
+        INSERT INTO public.welcome_popups (title, subtitle, details, is_active)
+        SELECT
+            'นายเจษฎา สมงาม',
+            'ผู้อำนวยการฝ่ายไปรษณีย์เขต 6 (ฝปข.6)',
+            'ยินดีต้อนรับสู่ <strong><u>พอร์ทัลดิจิทัล สำนักงานไปรษณีย์เขต 6</u></strong> ศูนย์รวมระบบงาน คู่มือปฏิบัติงาน ข่าวสาร และระบบสารบรรณ เพื่อสนับสนุนการปฏิบัติงานของทุกที่ทำการอย่างรวดเร็วและมีประสิทธิภาพ',
+            TRUE
+        WHERE NOT EXISTS (
+            SELECT 1 FROM public.welcome_popups
+        )
+        RETURNING id
+    )
+    INSERT INTO public.welcome_popup_images (popup_id, image_url, file_name, alt_text, display_order)
+    SELECT id, '/images/president.jpeg', 'president.jpeg', 'นายเจษฎา สมงาม (ภาพถ่าย)', 0
+    FROM inserted_popup
+    UNION ALL
+    SELECT id, '/images/president_anime.jpeg', 'president_anime.jpeg', 'นายเจษฎา สมงาม (ภาพอนิเมะ)', 1
+    FROM inserted_popup;
+
+END
+$migration$;

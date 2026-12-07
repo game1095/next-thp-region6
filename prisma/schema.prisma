@@ -13,13 +13,9 @@ model audit_logs {
   table_name String    @db.VarChar(50)
   record_id  Int?
   details    Json?
-  ip_address String?   @db.VarChar(45)
   created_at DateTime? @default(now()) @db.Timestamp(6)
+  ip_address String?   @db.VarChar(45)
   users      users?    @relation(fields: [user_id], references: [id], onUpdate: NoAction)
-
-  @@index([created_at(sort: Desc)])
-  @@index([action, created_at(sort: Desc)])
-  @@index([user_id])
 }
 
 model departments {
@@ -46,8 +42,6 @@ model document_acknowledgements {
   local_pos       local_pos? @relation(fields: [local_po_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([document_id, local_po_id])
-  @@index([local_po_id, is_acknowledged])
-  @@index([is_acknowledged])
 }
 
 model document_files {
@@ -58,9 +52,6 @@ model document_files {
   file_size_kb Int?
   created_at   DateTime?  @default(now()) @db.Timestamp(6)
   documents    documents? @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([document_id])
-  @@index([file_url])
 }
 
 model document_links {
@@ -70,8 +61,6 @@ model document_links {
   link_url    String
   created_at  DateTime?  @default(now()) @db.Timestamp(6)
   documents   documents? @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([document_id])
 }
 
 model document_types {
@@ -104,24 +93,17 @@ model documents {
   users                     users?                      @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   departments               departments?                @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   document_types            document_types?             @relation(fields: [doc_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([deleted_at, doc_date(sort: Desc)])
-  @@index([deleted_at, department_id])
-  @@index([deleted_at, is_published, is_pinned(sort: Desc), doc_date(sort: Desc), id(sort: Desc)])
-  @@index([doc_type_id])
-  @@index([doc_no])
-  @@index([title])
 }
 
 model local_pos {
   id                        Int                         @id @default(autoincrement())
   po_code                   String                      @unique @db.VarChar(10)
   name                      String                      @db.VarChar(100)
+  is_active                 Boolean?                    @default(true)
+  created_at                DateTime?                   @default(now()) @db.Timestamp(6)
   province                  String?                     @db.VarChar(100)
   postcode                  String?                     @db.VarChar(10)
   contact_info              String?                     @db.VarChar(255)
-  is_active                 Boolean?                    @default(true)
-  created_at                DateTime?                   @default(now()) @db.Timestamp(6)
   document_acknowledgements document_acknowledgements[]
   users                     users[]
 }
@@ -139,10 +121,6 @@ model news {
   users           users?        @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   departments     departments?  @relation(fields: [department_id], references: [id], onUpdate: NoAction)
   news_images     news_images[]
-
-  @@index([deleted_at, is_published, created_at(sort: Desc)])
-  @@index([cover_image_url])
-  @@index([department_id])
 }
 
 model news_images {
@@ -159,7 +137,6 @@ model news_images {
 
   @@index([news_id], map: "idx_news_images_news_id")
   @@index([news_id, is_cover], map: "idx_news_images_is_cover")
-  @@index([image_url])
 }
 
 model system_categories {
@@ -190,9 +167,6 @@ model systems_manuals {
   created_at        DateTime?          @default(now()) @db.Timestamp(6)
   system_categories system_categories? @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users             users?             @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([category_id, is_active])
-  @@index([manual_file_url])
 }
 
 model users {
@@ -214,6 +188,39 @@ model users {
   systems_manuals           systems_manuals[]
   departments               departments?                @relation(fields: [department_id], references: [id], onUpdate: NoAction)
   local_pos                 local_pos?                  @relation(fields: [local_po_id], references: [id], onUpdate: NoAction)
+  welcome_popups_created    welcome_popups[]            @relation("welcome_popups_created_byTousers")
+  welcome_popups_updated    welcome_popups[]            @relation("welcome_popups_updated_byTousers")
+}
+
+model welcome_popups {
+  id                   Int                    @id @default(autoincrement())
+  title                String                 @db.VarChar(255)
+  subtitle             String?                @db.VarChar(255)
+  details              String
+  is_active            Boolean                @default(false)
+  created_by           Int?
+  updated_by           Int?
+  created_at           DateTime               @default(now()) @db.Timestamp(6)
+  updated_at           DateTime               @default(now()) @updatedAt @db.Timestamp(6)
+  welcome_popup_images welcome_popup_images[]
+  creator              users?                 @relation("welcome_popups_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  updater              users?                 @relation("welcome_popups_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@index([is_active, updated_at(sort: Desc)], map: "idx_welcome_popups_active_updated")
+}
+
+model welcome_popup_images {
+  id             Int            @id @default(autoincrement())
+  popup_id       Int
+  image_url      String
+  file_name      String         @db.VarChar(255)
+  file_size_kb   Int?
+  alt_text       String?        @db.VarChar(255)
+  display_order  Int            @default(0)
+  created_at     DateTime       @default(now()) @db.Timestamp(6)
+  welcome_popups welcome_popups @relation(fields: [popup_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([image_url], map: "idx_welcome_popup_images_url")
 }
 
 model office_contacts {
@@ -224,8 +231,6 @@ model office_contacts {
   phone_number  String    @db.VarChar(50)
   created_at    DateTime? @default(now()) @db.Timestamp(6)
   updated_at    DateTime? @default(now()) @db.Timestamp(6)
-
-  @@index([postal_code, office_name])
 }
 
 enum doc_priority {

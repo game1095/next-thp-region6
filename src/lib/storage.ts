@@ -4,7 +4,7 @@ import fsSync from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
 
-export const STORAGE_CATEGORIES = ['documents', 'news', 'manuals'] as const;
+export const STORAGE_CATEGORIES = ['documents', 'news', 'manuals', 'popups'] as const;
 export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
 
 export const DANGEROUS_EXTENSIONS = new Set([
@@ -154,7 +154,7 @@ export function parseStoredFileUrl(
 
   const withoutQueryOrHash = trimmed.split(/[?#]/)[0];
   const match = withoutQueryOrHash.match(
-    /^\/(?:api\/files|uploads)\/(documents|news|manuals)\/([^/]+)$/
+    /^\/(?:api\/files|uploads)\/(documents|news|manuals|popups)\/([^/]+)$/
   );
   if (!match) return null;
 
@@ -540,6 +540,12 @@ async function countDatabaseReferences(
       }),
     ]);
     return coverCount + galleryCount;
+  }
+
+  if (category === 'popups') {
+    return prisma.welcome_popup_images.count({
+      where: { image_url: { in: candidates } },
+    });
   }
 
   return prisma.systems_manuals.count({

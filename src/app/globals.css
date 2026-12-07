@@ -856,6 +856,67 @@ body {
   color: #E4E4E7;
 }
 
+/* Welcome Popup Details Rich Text (landing.md V3.1 — Bold & Postal Red Underline) */
+.welcome-popup-details {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.welcome-popup-details strong,
+.welcome-popup-details b {
+  font-weight: 700;
+}
+
+.welcome-popup-details u,
+.welcome-popup-details [style*="underline"] {
+  text-decoration-line: underline;
+  text-decoration-color: #FF3B30;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.welcome-popup-details p + p,
+.welcome-popup-details div + div {
+  margin-top: 0.45rem;
+}
+
+.welcome-popup-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.welcome-popup-scroll::-webkit-scrollbar-track {
+  background: rgba(24, 24, 27, 0.06);
+  border-radius: 9999px;
+}
+
+.welcome-popup-scroll::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.28);
+  border-radius: 9999px;
+}
+
+.welcome-popup-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.45);
+}
+
+.welcome-popup-scroll-fade {
+  background: linear-gradient(
+    to top,
+    #FEF08A 0%,
+    rgba(254, 240, 138, 0.92) 55%,
+    rgba(254, 240, 138, 0) 100%
+  );
+}
+
+.landing-lite-mode .welcome-popup-scroll-fade {
+  background: linear-gradient(
+    to top,
+    #FFFBEB 0%,
+    rgba(255, 251, 235, 0.92) 55%,
+    rgba(255, 251, 235, 0) 100%
+  );
+}
+
+
 
 
 

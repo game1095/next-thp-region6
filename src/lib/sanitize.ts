@@ -399,6 +399,77 @@ export function sanitizeRichHtml(rawHtml: string | null | undefined): string {
   return result;
 }
 
+const POPUP_ALLOWED_TAGS = new Set(['strong', 'b', 'u', 'br', 'p', 'div']);
+
+/**
+ * Strict HTML sanitizer specifically for Welcome Popup details.
+ * Permits only basic emphasis & line-break tags (`<strong>`, `<u>`, `<br>`, `<p>`, `<div>`)
+ * and strips ALL HTML attributes (no `href`, `style`, `class`, or event handlers).
+ */
+export function sanitizePopupDetailsHtml(
+  rawHtml: string | null | undefined
+): string {
+  if (!rawHtml || typeof rawHtml !== 'string') return '';
+
+  let input = rawHtml.replace(/<!--[\s\S]*?-->/g, '');
+
+  for (let pass = 0; pass < 3; pass++) {
+    const before = input;
+    for (const tag of DROP_CONTENT_TAGS) {
+      const pairRe = new RegExp(
+        `<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`,
+        'gi'
+      );
+      const openOnlyRe = new RegExp(`<${tag}\\b[^>]*>`, 'gi');
+      input = input.replace(pairRe, '').replace(openOnlyRe, '');
+    }
+    if (input === before) break;
+  }
+
+  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9:-]*)(\s[^<>]*)?\/?>/g;
+  let result = '';
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRe.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      result += input
+        .slice(lastIndex, match.index)
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+    lastIndex = tagRe.lastIndex;
+
+    const fullTag = match[0];
+    const rawTagName = match[1].toLowerCase();
+    const isClosing = fullTag.startsWith('</');
+
+    if (!POPUP_ALLOWED_TAGS.has(rawTagName)) {
+      continue;
+    }
+
+    const normalizedTag = rawTagName === 'b' ? 'strong' : rawTagName;
+
+    if (isClosing) {
+      if (normalizedTag !== 'br') {
+        result += `</${normalizedTag}>`;
+      }
+      continue;
+    }
+
+    result += normalizedTag === 'br' ? '<br />' : `<${normalizedTag}>`;
+  }
+
+  if (lastIndex < input.length) {
+    result += input
+      .slice(lastIndex)
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  return result;
+}
+
 /**
  * Escapes a single CSV cell value to prevent CSV/Excel Formula Injection (DDE/formulas)
  * and properly handle embedded quotes, commas, and newlines.

@@ -14,6 +14,7 @@ import {
   Building2,
   Trash2,
   SlidersHorizontal,
+  Sparkles,
   History,
   FileSpreadsheet,
   Globe,
@@ -163,6 +164,11 @@ export default function ManagementSidebar({
               label: "ปรับแต่งและควบคุมระบบ",
               href: "/admin/settings",
               icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "ป๊อปอัปต้อนรับหน้าแรก",
+              href: "/admin/popups",
+              icon: <Sparkles size={18} strokeWidth={1.75} />,
             },
             {
               label: "ประวัติการใช้งาน",

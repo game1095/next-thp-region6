@@ -8,6 +8,10 @@ import LandingDeferredWidgets from "@/components/landing/LandingDeferredWidgets"
 import { getSystemsAndManuals } from "@/actions/systems";
 import { getLatestNews } from "@/actions/news";
 import {
+  getActiveWelcomePopup,
+  type LandingWelcomePopupData,
+} from "@/actions/welcome-popup";
+import {
   getPublicDocuments,
   getPublicDocumentFilterOptions,
   type PublicDocumentsQueryResult,
@@ -45,14 +49,22 @@ export default async function HomePage() {
     departments: [],
     docTypes: [],
   };
+  let activeWelcomePopup: LandingWelcomePopupData | null = null;
 
   try {
-    const [rawSystems, rawNews, docsResult, filterOpts] = await Promise.all([
-      getSystemsAndManuals(),
-      getLatestNews(12),
-      getPublicDocuments({ page: 1, limit: 10 }),
-      getPublicDocumentFilterOptions(),
-    ]);
+    const [rawSystems, rawNews, docsResult, filterOpts, welcomePopup] =
+      await Promise.all([
+        getSystemsAndManuals(),
+        getLatestNews(12),
+        getPublicDocuments({ page: 1, limit: 10 }),
+        getPublicDocumentFilterOptions(),
+        getActiveWelcomePopup().catch((err) => {
+          console.error("Failed to fetch active welcome popup:", err);
+          return null;
+        }),
+      ]);
+
+    activeWelcomePopup = welcomePopup;
 
     systemsCategories = (rawSystems || []).map((cat) => ({
       id: cat.id,
@@ -116,7 +128,7 @@ export default async function HomePage() {
   return (
     <LandingCanvasShell>
       <LandingNavbar />
-      <LandingDeferredWidgets />
+      <LandingDeferredWidgets activeWelcomePopup={activeWelcomePopup} />
 
       <div>
         {/* Sections 4.0–4.4: Customizable Hero, Sections, and Contact/Footer */}

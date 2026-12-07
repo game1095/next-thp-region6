@@ -76,6 +76,7 @@ export default function ManagementHeader({
     if (path.startsWith("/admin/departments")) return "ส่วนงานและที่ทำการ ปข.6";
     if (path.startsWith("/admin/trash")) return "ถังขยะและพื้นที่จัดเก็บ";
     if (path.startsWith("/admin/settings")) return "ปรับแต่งและควบคุมระบบ";
+    if (path.startsWith("/admin/popups")) return "ป๊อปอัปต้อนรับหน้าแรก";
     if (path.startsWith("/admin/logs")) return "ประวัติการใช้งาน";
     if (path.startsWith("/admin/export")) return "รายงานและส่งออก";
     if (path.startsWith("/admin")) return "ผู้ดูแลระบบ";

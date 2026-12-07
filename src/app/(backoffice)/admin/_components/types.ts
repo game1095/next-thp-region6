@@ -5,6 +5,7 @@ export type AdminSection =
   | "depts"
   | "trash"
   | "customization"
+  | "popups"
   | "logs"
   | "export";
 
@@ -116,6 +117,30 @@ export interface ExportAcknowledgementRow {
   pending_pos: string;
 }
 
+export interface WelcomePopupImageItem {
+  id: number;
+  popup_id: number;
+  image_url: string;
+  file_name: string;
+  file_size_kb: number | null;
+  alt_text: string | null;
+  display_order: number;
+  created_at: string;
+}
+
+export interface WelcomePopupItem {
+  id: number;
+  title: string;
+  subtitle: string | null;
+  details: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  creator: { id: number; full_name: string; username: string } | null;
+  updater: { id: number; full_name: string; username: string } | null;
+  images: WelcomePopupImageItem[];
+}
+
 export interface AdminClientProps {
   section: AdminSection;
   initialUsers?: UserItem[];
@@ -125,6 +150,7 @@ export interface AdminClientProps {
   docTypes?: DocTypeItem[];
   systemCategories?: SystemCategoryItem[];
   systemConfigs?: unknown[];
+  welcomePopups?: WelcomePopupItem[];
   deletedDocuments?: DeletedDocumentItem[];
   deletedNews?: DeletedNewsItem[];
   initialExportData?: ExportAcknowledgementRow[];

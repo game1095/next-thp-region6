@@ -234,7 +234,7 @@ export default function OmniSearch({
                         strokeWidth={1.75}
                         className="text-slate-500"
                       />
-                      <span>ประวัติการใช้งาน (Audit Logs)</span>
+                      <span>ประวัติการใช้งาน</span>
                     </Command.Item>
                     <Command.Item
                       onSelect={() => navigate("/admin/export")}

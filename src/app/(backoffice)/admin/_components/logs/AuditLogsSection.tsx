@@ -2,10 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import {
-  useLegacyTable,
-  getCoreRowModel,
-} from "@tanstack/react-table/legacy";
+import { useLegacyTable, getCoreRowModel } from "@tanstack/react-table/legacy";
 import { flexRender } from "@tanstack/react-table";
 import {
   History,
@@ -161,7 +158,13 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
         detailsStr.includes(q)
       );
     });
-  }, [auditLogs, logActionFilter, logTableFilter, logSeverityFilter, logSearch]);
+  }, [
+    auditLogs,
+    logActionFilter,
+    logTableFilter,
+    logSeverityFilter,
+    logSearch,
+  ]);
 
   const logTotal = filteredAuditLogs.length;
   const logTotalPages = Math.max(1, Math.ceil(logTotal / logPageSize));
@@ -196,7 +199,7 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
   return (
     <>
       <AdminSectionHeader
-        title="ประวัติการใช้งาน (Audit Logs)"
+        title="ประวัติการใช้งาน"
         subtitle="ตรวจสอบบันทึกกิจกรรมการเข้าใช้งาน การเปลี่ยนแปลงข้อมูล และหมายเลข IP เพื่อความปลอดภัย"
         badge={`${auditLogs.length} รายการล่าสุด`}
         badgeClass="text-sky-700 bg-sky-50 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800"
@@ -684,4 +687,3 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
     </>
   );
 }
-
