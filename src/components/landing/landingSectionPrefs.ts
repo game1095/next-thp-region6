@@ -103,7 +103,7 @@ const DEFAULT_PREFS: LandingSectionPreferences = {
   hidePresidentModal: false,
   hideFooter: false,
   showRoamingOwl: false,
-  liteMode: false,
+  liteMode: true,
   layoutMode: "stack",
   bentoSizes: { ...DEFAULT_BENTO_SIZES },
 };
@@ -137,7 +137,7 @@ export function getDefaultLandingSectionPrefs(): LandingSectionPreferences {
     hidePresidentModal: false,
     hideFooter: false,
     showRoamingOwl: false,
-    liteMode: false,
+    liteMode: true,
     layoutMode: "stack",
     bentoSizes: { ...DEFAULT_BENTO_SIZES },
   };
@@ -206,7 +206,8 @@ export function parseLandingSectionPrefs(
     const hidePresidentModal = Boolean(parsed?.hidePresidentModal);
     const hideFooter = Boolean(parsed?.hideFooter);
     const showRoamingOwl = Boolean(parsed?.showRoamingOwl);
-    const liteMode = Boolean(parsed?.liteMode);
+    const liteMode =
+      typeof parsed?.liteMode === "boolean" ? parsed.liteMode : true;
     const layoutMode: LandingLayoutMode =
       parsed?.layoutMode === "bento" ? "bento" : "stack";
 
@@ -330,7 +331,7 @@ export function isDefaultLandingSectionPrefs(
     !prefs.hidePresidentModal &&
     !prefs.hideFooter &&
     !prefs.showRoamingOwl &&
-    !prefs.liteMode &&
+    prefs.liteMode &&
     prefs.layoutMode === "stack" &&
     bentoSizesDefault
   );

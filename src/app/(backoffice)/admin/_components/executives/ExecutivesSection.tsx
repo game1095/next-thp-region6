@@ -1218,7 +1218,6 @@ export default function ExecutivesSection({
                     </div>
                     <p className="text-xs text-[#64748b] dark:text-slate-400 truncate mt-0.5">
                       แสดงเฉพาะผู้บริหารที่เปิดสถานะ &ldquo;แสดงหน้าแรก&rdquo;
-                      (คลิกที่การ์ดเพื่อดูรายละเอียด)
                     </p>
                   </div>
                 </div>

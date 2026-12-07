@@ -95,7 +95,7 @@ export default function ExecutiveDirectoryModal({
                         </span>
                       </div>
                       <p className="mt-0.5 hidden truncate text-[13px] font-medium text-neutral-600 min-[400px]:block">
-                        โครงสร้างผู้บริหารสำนักงานไปรษณีย์เขต 6 (คลิกที่การ์ดเพื่อดูรายละเอียด)
+                        โครงสร้างผู้บริหารสำนักงานไปรษณีย์เขต 6
                       </p>
                     </div>
                   </div>

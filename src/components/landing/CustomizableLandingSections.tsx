@@ -816,6 +816,44 @@ export default function CustomizableLandingSections({
                       <button
                         type="button"
                         role="radio"
+                        aria-checked={isLiteMode}
+                        onClick={() => handleSetLiteMode(true)}
+                        className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
+                          isLiteMode
+                            ? "border-[#18181B] bg-[#18181B] text-white shadow-[2px_2px_0px_#34D399]"
+                            : "border-[#18181B] bg-white text-[#18181B] shadow-[2px_2px_0px_#18181B] hover:bg-[#D1FAE5]/60"
+                        }`}
+                      >
+                        {/* Mini Preview: Clean Postal Lite Mode (Default) */}
+                        <span
+                          aria-hidden="true"
+                          className="flex h-7 w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-[#D4CCC0] bg-white"
+                        >
+                          <span className="airmail-stripe h-1.5 w-full shrink-0" />
+                          <span className="flex flex-1 flex-col justify-center gap-0.5 px-1">
+                            <span className="h-1 w-full rounded-full bg-[#18181B]/70" />
+                            <span className="h-1 w-2/3 rounded-full bg-[#18181B]/30" />
+                          </span>
+                        </span>
+                        <span className="min-w-0 leading-tight">
+                          <span className="block font-display-prompt text-[12px] font-extrabold">
+                            Lite Mode
+                          </span>
+                          <span
+                            className={`block truncate text-[10px] ${
+                              isLiteMode
+                                ? "text-neutral-300"
+                                : "text-neutral-500"
+                            }`}
+                          >
+                            คลีน • ค่าเริ่มต้น
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="radio"
                         aria-checked={!isLiteMode}
                         onClick={() => handleSetLiteMode(false)}
                         className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
@@ -846,44 +884,6 @@ export default function CustomizableLandingSections({
                             }`}
                           >
                             สีสันสดใส
-                          </span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={isLiteMode}
-                        onClick={() => handleSetLiteMode(true)}
-                        className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 ${
-                          isLiteMode
-                            ? "border-[#18181B] bg-[#18181B] text-white shadow-[2px_2px_0px_#34D399]"
-                            : "border-[#18181B] bg-white text-[#18181B] shadow-[2px_2px_0px_#18181B] hover:bg-[#D1FAE5]/60"
-                        }`}
-                      >
-                        {/* Mini Preview: Clean Postal Lite Mode */}
-                        <span
-                          aria-hidden="true"
-                          className="flex h-7 w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-[#D4CCC0] bg-white"
-                        >
-                          <span className="airmail-stripe h-1.5 w-full shrink-0" />
-                          <span className="flex flex-1 flex-col justify-center gap-0.5 px-1">
-                            <span className="h-1 w-full rounded-full bg-[#18181B]/70" />
-                            <span className="h-1 w-2/3 rounded-full bg-[#18181B]/30" />
-                          </span>
-                        </span>
-                        <span className="min-w-0 leading-tight">
-                          <span className="block font-display-prompt text-[12px] font-extrabold">
-                            Lite Mode
-                          </span>
-                          <span
-                            className={`block truncate text-[10px] ${
-                              isLiteMode
-                                ? "text-neutral-300"
-                                : "text-neutral-500"
-                            }`}
-                          >
-                            คลีน • สบายตา
                           </span>
                         </span>
                       </button>
