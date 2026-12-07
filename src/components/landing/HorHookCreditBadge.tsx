@@ -1224,7 +1224,14 @@ interface OwlFlightState {
   times: number[];
 }
 
-export default function HorHookCreditBadge() {
+interface HorHookCreditBadgeProps {
+  /** When true, omits fixed positioning so it stacks cleanly in the shared bottom-right dock */
+  embeddedInDock?: boolean;
+}
+
+export default function HorHookCreditBadge({
+  embeddedInDock = false,
+}: HorHookCreditBadgeProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [open, setOpen] = useState(false);
   const [selectedTechIdx, setSelectedTechIdx] = useState(0);
@@ -1500,29 +1507,34 @@ export default function HorHookCreditBadge() {
     setFocusRequest((prev) => ({ index, nonce: (prev?.nonce ?? 0) + 1 }));
   };
 
-  return (
-    <LandingModalPortal>
-      {/* Floating Developer Credit Pill (Bottom-Right) */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="เกี่ยวกับผู้พัฒนา Craft and Design by ฮ.ฮูก"
-        className="tactile-btn fixed right-3 bottom-3 z-40 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#FFFDF8] py-1.5 pr-3 pl-1.5 text-left hover:bg-[#FEF08A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:right-6 sm:bottom-6 sm:gap-2.5 sm:py-2 sm:pr-4 sm:pl-2"
-      >
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] shadow-[2px_2px_0px_#18181B] sm:h-9 sm:w-9">
-          <HorHookMiniOwlSvg size={24} />
+  const triggerButton = (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      aria-label="เกี่ยวกับผู้พัฒนา Craft and Design by ฮ.ฮูก"
+      className={`tactile-btn inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#FFFDF8] py-1.5 pr-3 pl-1.5 text-left hover:bg-[#FEF08A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:gap-2.5 sm:py-2 sm:pr-4 sm:pl-2 ${
+        embeddedInDock
+          ? "w-full"
+          : "fixed right-3 bottom-3 z-40 sm:right-6 sm:bottom-6"
+      }`}
+    >
+      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] bg-[#FFD43B] shadow-[2px_2px_0px_#18181B] sm:h-9 sm:w-9">
+        <HorHookMiniOwlSvg size={24} />
+      </span>
+      <span className="leading-tight">
+        <span className="block font-mono text-[9px] font-bold tracking-wider text-neutral-500 uppercase sm:text-[10px]">
+          Craft and Design by
         </span>
-        <span className="leading-tight">
-          <span className="block font-mono text-[9px] font-bold tracking-wider text-neutral-500 uppercase sm:text-[10px]">
-            Craft and Design by
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-display-prompt text-[12.5px] font-extrabold text-[#18181B] sm:text-[13.5px]">
-            <span>ฮ.ฮูก</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF3B30]" />
-          </span>
+        <span className="inline-flex items-center gap-1.5 font-display-prompt text-[12.5px] font-extrabold text-[#18181B] sm:text-[13.5px]">
+          <span>ฮ.ฮูก</span>
+          <span className="h-1.5 w-1.5 rounded-full bg-[#FF3B30]" />
         </span>
-      </button>
+      </span>
+    </button>
+  );
 
+  const modalOverlays = (
+    <>
       {/* About ฮ.ฮูก & Interactive 3D Icon Cloud Modal */}
       <AnimatePresence>
         {open && (
@@ -1832,6 +1844,22 @@ export default function HorHookCreditBadge() {
           </motion.div>
         )}
       </AnimatePresence>
+    </>
+  );
+
+  if (embeddedInDock) {
+    return (
+      <>
+        {triggerButton}
+        <LandingModalPortal>{modalOverlays}</LandingModalPortal>
+      </>
+    );
+  }
+
+  return (
+    <LandingModalPortal>
+      {triggerButton}
+      {modalOverlays}
     </LandingModalPortal>
   );
 }

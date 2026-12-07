@@ -19,7 +19,8 @@ export type TactileIconName =
   | "urgent-bolt"
   | "very-urgent-flame"
   | "urgent-clock"
-  | "executives";
+  | "executives"
+  | "changelog";
 
 export type TactileIconTone =
   | "postal"
@@ -694,6 +695,68 @@ export function TactileIcon({
             d="M14.5 9.5h3.5M14.5 13h3.5M14.5 16h2.2"
             stroke={inkColor}
             strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    }
+
+    case "changelog": {
+      const fill = accentColor || "#38BDF8";
+      return (
+        <svg {...common}>
+          {/* Postal Logbook Card */}
+          <rect
+            x="3.5"
+            y="3"
+            width="17"
+            height="18"
+            rx="3.2"
+            fill="#FAF8F5"
+            stroke={inkColor}
+            strokeWidth="2"
+          />
+          {/* Top Accent Header Strip */}
+          <path
+            d="M3.5 8h17"
+            stroke={inkColor}
+            strokeWidth="2"
+          />
+          <rect
+            x="4.5"
+            y="4"
+            width="15"
+            height="3.1"
+            rx="1.2"
+            fill={fill}
+          />
+          {/* Timeline Dots & Lines */}
+          <circle
+            cx="8"
+            cy="12.2"
+            r="1.5"
+            fill="#FF3B30"
+            stroke={inkColor}
+            strokeWidth="1.4"
+          />
+          <path
+            d="M11.5 12.2h5.2"
+            stroke={inkColor}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="8"
+            cy="16.6"
+            r="1.5"
+            fill="#34D399"
+            stroke={inkColor}
+            strokeWidth="1.4"
+          />
+          <path
+            d="M11.5 16.6h4.2"
+            stroke={inkColor}
+            strokeWidth="2"
             strokeLinecap="round"
           />
         </svg>

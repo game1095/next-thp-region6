@@ -1649,7 +1649,7 @@ export default function CustomizableLandingSections({
 
       {/* Section 04: CONTACT & PORTAL + Footer (Optional Show/Hide) */}
       {prefs.hideFooter ? (
-        <div aria-hidden="true" className="pb-20 sm:pb-24" />
+        <div aria-hidden="true" className="pb-32 sm:pb-36" />
       ) : (
         <>
           <PostalSectionDivider

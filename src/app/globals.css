@@ -679,7 +679,8 @@ body {
   border-bottom-color: #E2DCD3 !important;
 }
 
-.landing-lite-mode .sm\:border-r-2.border-\[\#18181B\] {
+.landing-lite-mode .sm\:border-r-2.border-\[\#18181B\],
+.landing-lite-mode .lg\:border-r-2.border-\[\#18181B\] {
   border-right-width: 1px !important;
   border-right-color: #E5DFD6 !important;
 }
