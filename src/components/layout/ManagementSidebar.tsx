@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -21,8 +21,6 @@ import {
   KeyRound,
   LogOut,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -30,7 +28,6 @@ interface ManagementSidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   collapsed?: boolean;
-  onToggleCollapse?: () => void;
   adminBadges?: {
     trashCount?: number;
   };
@@ -55,7 +52,6 @@ export default function ManagementSidebar({
   mobileOpen,
   onCloseMobile,
   collapsed = false,
-  onToggleCollapse,
   adminBadges,
   onOpenChangePassword,
 }: ManagementSidebarProps) {
@@ -74,18 +70,6 @@ export default function ManagementSidebar({
   const user = session?.user;
   const isAdmin = user?.role === "admin";
   const canAccessNews = user?.role !== "local_po_user";
-
-  // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        onToggleCollapse?.();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onToggleCollapse]);
 
   const menuSections: MenuSection[] = [
     {
@@ -148,6 +132,16 @@ export default function ManagementSidebar({
               icon: <Building2 size={18} strokeWidth={1.75} />,
             },
             {
+              label: "ป๊อปอัปต้อนรับหน้าแรก",
+              href: "/admin/popups",
+              icon: <Sparkles size={18} strokeWidth={1.75} />,
+            },
+            {
+              label: "ปรับแต่งและควบคุมระบบ",
+              href: "/admin/settings",
+              icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
+            },
+            {
               label: "ถังขยะและพื้นที่จัดเก็บ",
               href: "/admin/trash",
               icon: <Trash2 size={18} strokeWidth={1.75} />,
@@ -159,16 +153,6 @@ export default function ManagementSidebar({
               showMiniDot: Boolean(
                 adminBadges?.trashCount && adminBadges.trashCount > 0,
               ),
-            },
-            {
-              label: "ปรับแต่งและควบคุมระบบ",
-              href: "/admin/settings",
-              icon: <SlidersHorizontal size={18} strokeWidth={1.75} />,
-            },
-            {
-              label: "ป๊อปอัปต้อนรับหน้าแรก",
-              href: "/admin/popups",
-              icon: <Sparkles size={18} strokeWidth={1.75} />,
             },
             {
               label: "ประวัติการใช้งาน",
@@ -206,7 +190,7 @@ export default function ManagementSidebar({
 
     return (
       <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800 transition-colors select-none">
-        {/* Top Header: Integrated User Profile & Collapse Control */}
+        {/* Top Header: Integrated User Profile */}
         <div
           className={`border-b border-slate-100 dark:border-slate-800 flex items-center transition-all ${isMini
             ? "h-14 px-2 justify-center"
@@ -214,18 +198,26 @@ export default function ManagementSidebar({
             }`}
         >
           {isMini ? (
-            /* Mini Mode: Expand Toggle Button */
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
-              title="ขยายแถบเมนู (Ctrl+B)"
-              aria-label="Expand sidebar"
-            >
-              <PanelLeftOpen size={18} strokeWidth={1.75} />
-            </button>
+            /* Mini Mode: Centered User Avatar with Hover Tooltip */
+            <div className="relative group flex justify-center">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-100 to-sky-200 dark:from-sky-950 dark:to-sky-900 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60 dark:border-sky-800/60 shadow-2xs cursor-pointer">
+                {user?.name?.[0] || user?.username?.[0]?.toUpperCase() || "U"}
+              </div>
+              {user && (
+                <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs whitespace-nowrap shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
+                  <p className="font-semibold">{user.name || user.username}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    {user.department_code
+                      ? `ฝ่าย ${user.department_code}`
+                      : user.local_po_name
+                        ? user.local_po_name
+                        : getRoleLabel(user.role)}
+                  </p>
+                </div>
+              )}
+            </div>
           ) : (
-            /* Expanded Mode: User Identity & Action Control */
+            /* Expanded Mode: User Identity & Mobile Close */
             <>
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-100 to-sky-200 dark:from-sky-950 dark:to-sky-900 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/80 dark:border-sky-800/80 shadow-2xs">
@@ -262,8 +254,7 @@ export default function ManagementSidebar({
                 </div>
               </div>
 
-              {/* Action: Mobile Close or Desktop Collapse */}
-              {isMobile ? (
+              {isMobile && (
                 <button
                   type="button"
                   onClick={onCloseMobile}
@@ -272,41 +263,10 @@ export default function ManagementSidebar({
                 >
                   <X size={18} strokeWidth={1.75} />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  className="hidden lg:flex p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
-                  title="ย่อแถบเมนู (Ctrl+B)"
-                  aria-label="Collapse sidebar"
-                >
-                  <PanelLeftClose size={16} strokeWidth={1.75} />
-                </button>
               )}
             </>
           )}
         </div>
-
-        {/* In Mini mode only: User avatar directly under the top control */}
-        {isMini && user && (
-          <div className="py-2.5 flex justify-center border-b border-slate-100 dark:border-slate-800">
-            <div className="relative group flex justify-center">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-100 to-sky-200 dark:from-sky-950 dark:to-sky-900 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60 dark:border-sky-800/60 shadow-2xs cursor-pointer">
-                {user.name?.[0] || user.username[0]?.toUpperCase()}
-              </div>
-              <div className="absolute left-full ml-3 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs whitespace-nowrap shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
-                <p className="font-semibold">{user.name || user.username}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  {user.department_code
-                    ? `ฝ่าย ${user.department_code}`
-                    : user.local_po_name
-                      ? user.local_po_name
-                      : getRoleLabel(user.role)}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Navigation Menu Sections */}
         <div
@@ -446,7 +406,7 @@ export default function ManagementSidebar({
           ))}
         </div>
 
-        {/* 5. Bottom Utility & Expand Toggle */}
+        {/* 5. Bottom Utility */}
         <div
           className={`border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20 ${isMini ? "p-2 space-y-1" : "p-3 space-y-1"}`}
         >
@@ -537,23 +497,6 @@ export default function ManagementSidebar({
               </div>
             )}
           </div>
-
-          {/* Expand/Collapse Toggle Button in Mini mode */}
-          {isMini && (
-            <div className="relative group pt-1">
-              <button
-                type="button"
-                onClick={onToggleCollapse}
-                className="w-10 h-10 mx-auto rounded-xl flex items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer"
-                title="ขยายแถบเมนู (Ctrl+B)"
-              >
-                <PanelLeftOpen size={16} strokeWidth={1.75} />
-              </button>
-              <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50">
-                ขยายแถบเมนู (Ctrl+B)
-              </div>
-            </div>
-          )}
         </div>
       </div>
     );

@@ -91,6 +91,18 @@ export default function ManagementLayout({
     });
   }, []);
 
+  // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        handleToggleCollapse();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleToggleCollapse]);
+
   return (
     <div
       className="min-h-screen w-full overflow-x-clip bg-[#f8fafc] dark:bg-slate-950 flex transition-colors"
@@ -100,7 +112,6 @@ export default function ManagementLayout({
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         collapsed={collapsed}
-        onToggleCollapse={handleToggleCollapse}
         adminBadges={adminBadges}
         onOpenChangePassword={
           canChangeOwnPassword ? handleOpenChangePassword : undefined
