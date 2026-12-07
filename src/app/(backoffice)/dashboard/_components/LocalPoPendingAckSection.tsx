@@ -8,6 +8,7 @@ import {
   Clock3,
   CheckCircle2,
   Eye,
+  FileUp,
   Paperclip,
   Link as LinkIcon,
   Pin,
@@ -19,6 +20,7 @@ import {
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
+import DueDateBadge from "@/components/shared/DueDateBadge";
 import { fadeUpVariants } from "@/lib/animations";
 
 export interface PendingAckDocument {
@@ -29,6 +31,7 @@ export interface PendingAckDocument {
   contact_phone?: string | null;
   priority?: doc_priority | null;
   doc_date?: Date | string | null;
+  due_date?: Date | string | null;
   is_pinned?: boolean | null;
   is_published?: boolean | null;
   department_id?: number | null;
@@ -181,7 +184,7 @@ export default function LocalPoPendingAckSection({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[15.5px] font-semibold text-[#0f172a] dark:text-white leading-[1.35]">
-                เอกสารที่ยังไม่กดรับทราบ
+                เอกสารที่รอส่งไฟล์ตอบกลับ
               </h2>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
                 ครบทุกรายการแล้ว
@@ -189,7 +192,7 @@ export default function LocalPoPendingAckSection({
             </div>
             <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
               {localPoName || "ที่ทำการของคุณ"}{" "}
-              ดำเนินการกดรับทราบคำสั่งและบันทึกข้อความทั้งหมดเรียบร้อยแล้ว
+              ดำเนินการส่งไฟล์ตอบกลับเอกสารทั้งหมดเรียบร้อยแล้ว
             </p>
           </div>
         </div>
@@ -215,10 +218,10 @@ export default function LocalPoPendingAckSection({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] sm:text-[18px] font-semibold text-[#0f172a] dark:text-white leading-[1.35]">
-                  เอกสารที่ยังไม่กดรับทราบ
+                  เอกสารที่รอส่งไฟล์ตอบกลับ
                 </h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#fffbeb] dark:bg-amber-950/60 text-[#b45309] dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 font-mono text-xs font-semibold leading-none">
-                  รอรับทราบ {documents.length} ฉบับ
+                  รอส่งไฟล์ {documents.length} ฉบับ
                 </span>
                 {urgentCount > 0 && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef2f2] dark:bg-rose-950/50 text-[#dc2626] dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/70 font-mono text-[11px] font-semibold leading-none">
@@ -232,7 +235,7 @@ export default function LocalPoPendingAckSection({
                 <strong className="font-medium text-[#334155] dark:text-slate-200">
                   {localPoName || "ที่ทำการของคุณ"}
                 </strong>{" "}
-                กรุณาเปิดตรวจสอบรายละเอียดและกดรับทราบ
+                กรุณาเปิดตรวจสอบรายละเอียดและแนบไฟล์ PDF ตอบกลับ
               </p>
             </div>
           </div>
@@ -277,7 +280,7 @@ export default function LocalPoPendingAckSection({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาในรายการค้างรับทราบ..."
+                  placeholder="ค้นหาในรายการรอส่งไฟล์ตอบกลับ..."
                   className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
                 {searchQuery && (
@@ -300,7 +303,7 @@ export default function LocalPoPendingAckSection({
       {filteredDocs.length === 0 ? (
         <div className="py-10 px-4 text-center space-y-2">
           <p className="text-[13.5px] font-medium text-[#334155] dark:text-slate-300">
-            ไม่พบเอกสารค้างรับทราบที่ตรงกับเงื่อนไข
+            ไม่พบเอกสารรอส่งไฟล์ตอบกลับที่ตรงกับเงื่อนไข
           </p>
           <button
             type="button"
@@ -310,7 +313,7 @@ export default function LocalPoPendingAckSection({
             }}
             className="text-xs font-medium text-[#0284c7] hover:text-[#0369a1] dark:text-sky-400 hover:underline cursor-pointer"
           >
-            แสดงเอกสารค้างรับทราบทั้งหมด ({documents.length} ฉบับ)
+            แสดงเอกสารรอส่งไฟล์ตอบกลับทั้งหมด ({documents.length} ฉบับ)
           </button>
         </div>
       ) : (
@@ -334,6 +337,9 @@ export default function LocalPoPendingAckSection({
                   </th>
                   <th scope="col" className="py-2.5 px-3.5 w-28 whitespace-nowrap">
                     ลงวันที่
+                  </th>
+                  <th scope="col" className="py-2.5 px-3.5 w-32 whitespace-nowrap">
+                    กำหนดส่งงาน
                   </th>
                   <th
                     scope="col"
@@ -410,6 +416,9 @@ export default function LocalPoPendingAckSection({
                           {formatThaiShortDate(doc.doc_date)}
                         </span>
                       </td>
+                      <td className="py-3 px-3.5 whitespace-nowrap">
+                        <DueDateBadge dueDate={doc.due_date} variant="table" />
+                      </td>
                       <td
                         className="py-3 px-4 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
@@ -436,9 +445,9 @@ export default function LocalPoPendingAckSection({
                             {isAckLoading ? (
                               <CircularProgress size={12} color="inherit" />
                             ) : (
-                              <CheckCircle2 size={13} strokeWidth={2} />
+                              <FileUp size={13} strokeWidth={2} />
                             )}
-                            <span>กดรับทราบ</span>
+                            <span>ส่งไฟล์ตอบกลับ</span>
                           </motion.button>
                         </div>
                       </td>
@@ -480,6 +489,15 @@ export default function LocalPoPendingAckSection({
                     <p className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 leading-snug line-clamp-2">
                       {doc.title}
                     </p>
+                    {doc.due_date && (
+                      <div className="pt-1">
+                        <DueDateBadge
+                          dueDate={doc.due_date}
+                          variant="compact"
+                          prefixLabel="กำหนดส่ง"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -517,9 +535,9 @@ export default function LocalPoPendingAckSection({
                         {isAckLoading ? (
                           <CircularProgress size={12} color="inherit" />
                         ) : (
-                          <CheckCircle2 size={13} strokeWidth={2} />
+                          <FileUp size={13} strokeWidth={2} />
                         )}
-                        <span>กดรับทราบ</span>
+                        <span>ส่งไฟล์ตอบกลับ</span>
                       </motion.button>
                     </div>
                   </div>
@@ -540,7 +558,7 @@ export default function LocalPoPendingAckSection({
                 <strong className="font-mono text-[#0f172a] dark:text-slate-200">
                   {filteredDocs.length}
                 </strong>{" "}
-                ฉบับที่รอรับทราบ
+                ฉบับที่รอส่งไฟล์ตอบกลับ
               </span>
               <button
                 type="button"

@@ -53,7 +53,7 @@ const ROLE_OPTIONS: SelectOption[] = [
   {
     value: "local_po_user",
     label: "เจ้าหน้าที่ ปณ. ปลายทาง (Local PO User)",
-    subLabel: "ลงนามรับทราบคำสั่งการและเปิดอ่านคู่มือ",
+    subLabel: "ส่งไฟล์ตอบกลับเอกสาร PDF และเปิดอ่านคู่มือ",
     dotColor: "#10b981",
     icon: <Mail size={14} className="text-emerald-600 dark:text-emerald-400" />,
     badge: (

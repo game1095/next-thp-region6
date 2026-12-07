@@ -4,7 +4,7 @@ import fsSync from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
 
-export const STORAGE_CATEGORIES = ['documents', 'news', 'manuals', 'popups', 'executives'] as const;
+export const STORAGE_CATEGORIES = ['documents', 'responses', 'news', 'manuals', 'popups', 'executives'] as const;
 export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
 
 export const DANGEROUS_EXTENSIONS = new Set([
@@ -154,7 +154,7 @@ export function parseStoredFileUrl(
 
   const withoutQueryOrHash = trimmed.split(/[?#]/)[0];
   const match = withoutQueryOrHash.match(
-    /^\/(?:api\/files|uploads)\/(documents|news|manuals|popups|executives)\/([^/]+)$/
+    /^\/(?:api\/files|uploads)\/(documents|responses|news|manuals|popups|executives)\/([^/]+)$/
   );
   if (!match) return null;
 
@@ -415,6 +415,123 @@ export function validateFileSignature(buffer: Buffer, ext: string): boolean {
   }
 }
 
+const DANGEROUS_PDF_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /\/JavaScript(?![A-Za-z0-9])/i, label: 'JavaScript' },
+  { pattern: /\/S\s*\/JS(?![A-Za-z0-9])/i, label: 'JS Action' },
+  { pattern: /\/JS\s*(?:\(|<|\d+\s+\d+\s+R)/i, label: 'JS Payload' },
+  { pattern: /\/Launch(?![A-Za-z0-9])/i, label: 'Launch Action' },
+  { pattern: /\/RichMedia(?![A-Za-z0-9])/i, label: 'RichMedia' },
+  { pattern: /\/SubmitForm(?![A-Za-z0-9])/i, label: 'SubmitForm' },
+  { pattern: /\/ImportData(?![A-Za-z0-9])/i, label: 'ImportData' },
+  { pattern: /\/XFA(?![A-Za-z0-9])/i, label: 'XFA Script' },
+  { pattern: /\/GoToR(?![A-Za-z0-9])/i, label: 'Remote GoToR' },
+  { pattern: /\/GoToE(?![A-Za-z0-9])/i, label: 'Embedded GoToE' },
+];
+
+/**
+ * Normalizes ISO 32000-1 PDF Name `#XX` hex escapes (e.g. `/J#61vaScript` -> `/JavaScript`)
+ * so obfuscated active-content tokens cannot bypass security scanning.
+ */
+function normalizePdfNameHexEscapes(chunk: string): string {
+  if (!chunk.includes('#')) return chunk;
+  return chunk.replace(/\/[A-Za-z0-9_#.-]{2,64}/g, (token) => {
+    if (!token.includes('#')) return token;
+    return token.replace(/#([0-9a-fA-F]{2})/g, (_, hex: string) => {
+      const code = parseInt(hex, 16);
+      return code >= 0x20 && code <= 0x7e ? String.fromCharCode(code) : '';
+    });
+  });
+}
+
+/**
+ * Deep security validation for uploaded PDF response files:
+ * 1. Minimum length & strict `%PDF-1.` / `%PDF-2.` header signature at byte 0 (blocks polyglots)
+ * 2. Valid `%%EOF` trailer near end of file (blocks truncated/appended payloads)
+ * 3. Memory-efficient 1 MB overlapping chunk scan with PDF `#XX` name hex-escape normalization
+ *    rejecting active/scriptable/remote PDF objects (/JavaScript, /JS, /Launch, /RichMedia,
+ *    /SubmitForm, /ImportData, /XFA, /GoToR, /GoToE)
+ */
+export function validateStrictPdfBuffer(
+  buffer: Buffer,
+): { valid: boolean; reason?: string } {
+  if (!buffer || buffer.length < 64) {
+    return {
+      valid: false,
+      reason: 'ไฟล์ PDF ไม่สมบูรณ์หรือมีขนาดเล็กผิดปกติ',
+    };
+  }
+
+  // Must start strictly at byte 0 with %PDF-1. or %PDF-2.
+  const header = buffer.subarray(0, 7).toString('ascii');
+  if (!/^%PDF-[12]\.$/.test(header)) {
+    return {
+      valid: false,
+      reason: 'โครงสร้างส่วนหัวของไฟล์ไม่ตรงกับมาตรฐานเอกสาร PDF',
+    };
+  }
+
+  // Must contain %%EOF trailer within last 2048 bytes
+  const tailStart = Math.max(0, buffer.length - 2048);
+  const tail = buffer.subarray(tailStart).toString('latin1');
+  if (!tail.includes('%%EOF')) {
+    return {
+      valid: false,
+      reason: 'ไฟล์ PDF ไม่สมบูรณ์ (ไม่พบจุดสิ้นสุดไฟล์ %%EOF) หรืออาจถูกดัดแปลง',
+    };
+  }
+
+  // Scan in 1 MB sliding windows (128-byte overlap) to keep V8 heap usage tiny on large PDFs
+  const CHUNK_SIZE = 1024 * 1024;
+  const OVERLAP = 128;
+  for (let offset = 0; offset < buffer.length; offset += CHUNK_SIZE) {
+    const start = Math.max(0, offset - OVERLAP);
+    const end = Math.min(buffer.length, offset + CHUNK_SIZE);
+    const normalized = normalizePdfNameHexEscapes(
+      buffer.subarray(start, end).toString('latin1'),
+    );
+
+    for (const rule of DANGEROUS_PDF_PATTERNS) {
+      if (rule.pattern.test(normalized)) {
+        return {
+          valid: false,
+          reason: `ตรวจพบคำสั่งหรือสคริปต์ที่ไม่ปลอดภัยภายในไฟล์ PDF (${rule.label}) กรุณาพิมพ์เป็น PDF ใหม่ (Print to PDF) แล้วอัปโหลดอีกครั้ง`,
+        };
+      }
+    }
+  }
+
+  return { valid: true };
+}
+
+export function computeSha256Hex(buffer: Buffer): string {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+/**
+ * Sanitizes a user-supplied display filename by removing path separators,
+ * control chars, and Unicode BiDi override characters (RTLO spoofing defense).
+ */
+export function sanitizeDisplayFileName(
+  rawName: string,
+  requiredExt = '.pdf',
+): string {
+  const base = path.basename(rawName || 'response.pdf');
+  const cleaned = base
+    .replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .trim();
+
+  const normalizedExt = requiredExt.toLowerCase();
+  const withoutExt = cleaned.toLowerCase().endsWith(normalizedExt)
+    ? cleaned.slice(0, -normalizedExt.length)
+    : cleaned;
+  const safeStem = (withoutExt.replace(/^\.+/, '').trim() || 'response').slice(
+    0,
+    200,
+  );
+  return `${safeStem}${normalizedExt}`;
+}
+
 /**
  * Saves an uploaded file into private storage using a cryptographically random
  * ASCII filename (preventing enumeration, traversal, and Unicode path bugs).
@@ -527,6 +644,12 @@ async function countDatabaseReferences(
   if (category === 'documents') {
     return prisma.document_files.count({
       where: { file_url: { in: candidates } },
+    });
+  }
+
+  if (category === 'responses') {
+    return prisma.document_acknowledgements.count({
+      where: { response_file_url: { in: candidates } },
     });
   }
 

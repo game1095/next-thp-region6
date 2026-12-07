@@ -7,6 +7,7 @@ import { useSession, signOut } from "next-auth/react";
 import {
   LayoutGrid,
   FileText,
+  CalendarClock,
   Megaphone,
   BookOpen,
   Phone,
@@ -71,7 +72,12 @@ export default function ManagementSidebar({
 
   const user = session?.user;
   const isAdmin = user?.role === "admin";
-  const canAccessNews = user?.role !== "local_po_user";
+  const isLocalPoUser = user?.role === "local_po_user";
+  const canAccessNews = !isLocalPoUser;
+  const canTrackDocuments =
+    user?.role === "admin" ||
+    user?.role === "department_user" ||
+    isLocalPoUser;
 
   const menuSections: MenuSection[] = [
     {
@@ -92,6 +98,17 @@ export default function ManagementSidebar({
           href: "/documents",
           icon: <FileText size={18} strokeWidth={1.75} />,
         },
+        ...(canTrackDocuments
+          ? [
+              {
+                label: isLocalPoUser
+                  ? "ปฏิทินงานที่ต้องส่ง"
+                  : "ปฏิทินติดตามกำหนดส่งงาน",
+                href: "/documents/tracking",
+                icon: <CalendarClock size={18} strokeWidth={1.75} />,
+              },
+            ]
+          : []),
       ],
     },
     {

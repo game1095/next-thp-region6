@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   UploadCloud,
   FileText,
+  FileUp,
   BookOpen,
   Megaphone,
   Sparkles,
@@ -44,6 +45,7 @@ interface UploadPolicySectionProps {
 
 const CATEGORY_CARD_ICONS: Record<UploadPolicyCategory, React.ReactNode> = {
   documents: <FileText size={18} strokeWidth={1.75} />,
+  responses: <FileUp size={18} strokeWidth={1.75} />,
   manuals: <BookOpen size={18} strokeWidth={1.75} />,
   news: <Megaphone size={18} strokeWidth={1.75} />,
   popups: <Sparkles size={18} strokeWidth={1.75} />,
@@ -54,6 +56,10 @@ function clonePolicies(policies: UploadPolicyMap): UploadPolicyMap {
     documents: {
       ...policies.documents,
       allowedExtensions: [...policies.documents.allowedExtensions],
+    },
+    responses: {
+      ...policies.responses,
+      allowedExtensions: [...policies.responses.allowedExtensions],
     },
     manuals: {
       ...policies.manuals,
@@ -134,7 +140,7 @@ export default function UploadPolicySection({
   const handleResetDefaults = async () => {
     const confirmed = await sweetAlertConfirm({
       title: "คืนค่ามาตรฐานการอัปโหลดทั้งหมด?",
-      text: "ขนาดไฟล์และประเภทไฟล์ที่อนุญาตของทั้ง 4 หมวดจะถูกปรับกลับเป็นค่ามาตรฐานความปลอดภัยของระบบ",
+      text: `ขนาดไฟล์และประเภทไฟล์ที่อนุญาตของทั้ง ${UPLOAD_POLICY_CATEGORIES.length} หมวดจะถูกปรับกลับเป็นค่ามาตรฐานความปลอดภัยของระบบ`,
       confirmButtonText: "ยืนยันคืนค่ามาตรฐาน",
       isDanger: true,
       icon: "warning",
@@ -148,7 +154,7 @@ export default function UploadPolicySection({
       setDraftPolicies(clonePolicies(res.policies));
       await sweetAlertSuccess(
         "คืนค่ามาตรฐานสำเร็จ",
-        "ปรับขนาดและประเภทไฟล์ของทั้ง 4 หมวดกลับเป็นค่ามาตรฐานเรียบร้อยแล้ว",
+        `ปรับขนาดและประเภทไฟล์ของทั้ง ${UPLOAD_POLICY_CATEGORIES.length} หมวดกลับเป็นค่ามาตรฐานเรียบร้อยแล้ว`,
       );
       router.refresh();
     } catch (err: unknown) {
@@ -172,11 +178,11 @@ export default function UploadPolicySection({
         icon={<UploadCloud size={20} strokeWidth={1.75} />}
         onRefresh={() => router.refresh()}
       >
-        {/* 4 Unified Interactive Category Selector Cards (design.md dashboard-widget) */}
+        {/* 5 Unified Interactive Category Selector Cards (design.md dashboard-widget) */}
         <div
           role="tablist"
           aria-label="เลือกหมวดการอัปโหลดไฟล์"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3"
         >
           {UPLOAD_POLICY_CATEGORIES.map((cat) => {
             const meta = UPLOAD_POLICY_DESCRIPTORS[cat];

@@ -11,6 +11,7 @@ import {
 
 export const UPLOAD_POLICY_CONFIG_KEYS = [
   'upload_policy_documents',
+  'upload_policy_responses',
   'upload_policy_manuals',
   'upload_policy_news',
   'upload_policy_popups',
@@ -18,6 +19,41 @@ export const UPLOAD_POLICY_CONFIG_KEYS = [
   'max_file_size_mb',
   'allowed_file_types',
 ] as const;
+
+const POLICY_CACHE_TTL_MS = 30_000;
+let cachedPolicies: { data: UploadPolicyMap; expiresAt: number } | null = null;
+
+function clonePolicyMap(policies: UploadPolicyMap): UploadPolicyMap {
+  return {
+    documents: {
+      ...policies.documents,
+      allowedExtensions: [...policies.documents.allowedExtensions],
+    },
+    responses: {
+      ...policies.responses,
+      allowedExtensions: [...policies.responses.allowedExtensions],
+    },
+    manuals: {
+      ...policies.manuals,
+      allowedExtensions: [...policies.manuals.allowedExtensions],
+    },
+    news: {
+      ...policies.news,
+      allowedExtensions: [...policies.news.allowedExtensions],
+    },
+    popups: {
+      ...policies.popups,
+      allowedExtensions: [...policies.popups.allowedExtensions],
+    },
+  };
+}
+
+/**
+ * Clears the in-process upload policy TTL cache immediately after Admin saves/resets policy.
+ */
+export function invalidateUploadPolicyCache(): void {
+  cachedPolicies = null;
+}
 
 function tryParseJsonPolicy(
   rawValue: string | undefined
@@ -40,6 +76,11 @@ function tryParseJsonPolicy(
  * to hardened defaults if any key is missing or corrupted.
  */
 export async function getUploadPolicies(): Promise<UploadPolicyMap> {
+  const now = Date.now();
+  if (cachedPolicies && cachedPolicies.expiresAt > now) {
+    return clonePolicyMap(cachedPolicies.data);
+  }
+
   try {
     const rows = await prisma.system_configs.findMany({
       where: {
@@ -86,6 +127,11 @@ export async function getUploadPolicies(): Promise<UploadPolicyMap> {
       result[category] = sanitizeCategoryPolicy(category, descriptor.defaults);
     }
 
+    cachedPolicies = {
+      data: clonePolicyMap(result),
+      expiresAt: Date.now() + POLICY_CACHE_TTL_MS,
+    };
+
     return result;
   } catch (err) {
     console.error('[upload-policy] Failed to load policies from DB, using safe defaults:', err);
@@ -93,6 +139,10 @@ export async function getUploadPolicies(): Promise<UploadPolicyMap> {
       documents: {
         ...DEFAULT_UPLOAD_POLICIES.documents,
         allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.documents.allowedExtensions],
+      },
+      responses: {
+        ...DEFAULT_UPLOAD_POLICIES.responses,
+        allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.responses.allowedExtensions],
       },
       manuals: {
         ...DEFAULT_UPLOAD_POLICIES.manuals,
@@ -116,52 +166,9 @@ export async function getUploadPolicies(): Promise<UploadPolicyMap> {
 export async function getCategoryUploadPolicy(
   category: UploadPolicyCategory
 ): Promise<CategoryUploadPolicy> {
-  const keysToFetch =
-    category === 'documents'
-      ? [UPLOAD_POLICY_DESCRIPTORS.documents.configKey, 'max_file_size_mb', 'allowed_file_types']
-      : [UPLOAD_POLICY_DESCRIPTORS[category].configKey];
-
-  try {
-    const rows = await prisma.system_configs.findMany({
-      where: { config_key: { in: keysToFetch } },
-    });
-    const configMap = new Map<string, string>(
-      rows.map((row) => [row.config_key, row.config_value])
-    );
-
-    const parsedJson = tryParseJsonPolicy(
-      configMap.get(UPLOAD_POLICY_DESCRIPTORS[category].configKey)
-    );
-    if (parsedJson) {
-      return sanitizeCategoryPolicy(category, parsedJson);
-    }
-
-    if (category === 'documents') {
-      const legacyMaxMb = configMap.get('max_file_size_mb');
-      const legacyTypes = configMap.get('allowed_file_types');
-      if (legacyMaxMb || legacyTypes) {
-        const parsedExts = legacyTypes
-          ? legacyTypes
-              .split(',')
-              .map((s) => s.trim().toLowerCase().replace(/^\./, ''))
-              .filter(Boolean)
-          : undefined;
-        return sanitizeCategoryPolicy('documents', {
-          maxFileSizeMb: legacyMaxMb ? parseInt(legacyMaxMb, 10) : undefined,
-          allowedExtensions: parsedExts,
-        });
-      }
-    }
-
-    return sanitizeCategoryPolicy(
-      category,
-      UPLOAD_POLICY_DESCRIPTORS[category].defaults
-    );
-  } catch (err) {
-    console.error(`[upload-policy] Failed to load policy for ${category}:`, err);
-    return sanitizeCategoryPolicy(
-      category,
-      UPLOAD_POLICY_DESCRIPTORS[category].defaults
-    );
-  }
+  const all = await getUploadPolicies();
+  return {
+    ...all[category],
+    allowedExtensions: [...all[category].allowedExtensions],
+  };
 }

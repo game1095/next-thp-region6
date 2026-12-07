@@ -23,6 +23,7 @@ import DepartmentBadge, {
   departmentColors,
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
+import DueDateBadge from "@/components/shared/DueDateBadge";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import CustomMultiSelect, {
   type MultiSelectOption,
@@ -30,13 +31,13 @@ import CustomMultiSelect, {
 import { type GetDocumentsFilter } from "@/actions/documents";
 import {
   useDocuments,
-  useAcknowledgeDocumentMutation,
   useSoftDeleteDocumentMutation,
   useBulkPublishDocumentsMutation,
   useBulkSoftDeleteDocumentsMutation,
   documentsQueryKey,
   fetchDocumentsQuery,
   DOCUMENTS_QUERY_KEY,
+  TRACKING_DOCUMENTS_QUERY_KEY,
   type DocumentItem,
 } from "@/hooks/useDocuments";
 import { DocumentTableSkeletonRows } from "@/components/ui/Skeleton";
@@ -45,9 +46,9 @@ import {
   Eye,
   EyeOff,
   FileEdit,
+  FileUp,
   Trash2,
   CheckCircle2,
-  Clock3,
   Paperclip,
   Link as LinkIcon,
   Pin,
@@ -73,6 +74,9 @@ import {
 import CircularProgress from "@/components/ui/Spinner";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
+import DocumentResponseModal, {
+  type ResponseModalDocument,
+} from "@/components/documents/DocumentResponseModal";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   modalBackdropVariants,
@@ -80,7 +84,6 @@ import {
   dropdownPopVariants,
 } from "@/lib/animations";
 import {
-  sweetAlertSuccess,
   sweetAlertError,
   sweetAlertConfirm,
   sweetAlertToast,
@@ -271,14 +274,14 @@ export default function DocumentTable({
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
   // Modal & action states
-  const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
+  const [responseModalDoc, setResponseModalDoc] =
+    useState<ResponseModalDocument | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<DocumentItem | null>(null);
   const [activePdfIndex, setActivePdfIndex] = useState<number>(0);
 
   // TanStack Query v5 Mutations
-  const acknowledgeMutation = useAcknowledgeDocumentMutation();
   const softDeleteMutation = useSoftDeleteDocumentMutation();
   const bulkPublishMutation = useBulkPublishDocumentsMutation();
   const bulkDeleteMutation = useBulkSoftDeleteDocumentsMutation();
@@ -708,27 +711,28 @@ export default function DocumentTable({
     [softDeleteMutation, router],
   );
 
-  // Acknowledge Document (TanStack Query Mutation)
-  const handleAcknowledge = useCallback(
-    async (docId: number) => {
-      try {
-        setAcknowledgingId(docId);
-        await acknowledgeMutation.mutateAsync(docId);
-        router.refresh();
-        await sweetAlertSuccess(
-          "รับทราบเอกสารแล้ว",
-          "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-        );
-      } catch (err: unknown) {
-        await sweetAlertError(
-          "เกิดข้อผิดพลาด",
-          err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการกดรับทราบ",
-        );
-      } finally {
-        setAcknowledgingId(null);
-      }
+  // Open PDF Response Modal (Local PO)
+  const handleOpenResponseModal = useCallback(
+    (doc: DocumentItem) => {
+      const userAck = userPoId
+        ? doc.document_acknowledgements.find((a) => a.local_po_id === userPoId)
+        : null;
+      setResponseModalDoc({
+        id: doc.id,
+        doc_no: doc.doc_no,
+        title: doc.title,
+        due_date: doc.due_date,
+        existingResponse: userAck?.response_file_url
+          ? {
+              file_name: userAck.response_file_name,
+              file_url: userAck.response_file_url,
+              file_size_kb: userAck.response_file_size_kb,
+              note: userAck.response_note,
+            }
+          : null,
+      });
     },
-    [acknowledgeMutation, router],
+    [userPoId],
   );
 
   // TanStack Table v9 Column Definitions (createColumnHelper)
@@ -990,6 +994,43 @@ export default function DocumentTable({
       ),
 
       columnHelper.accessor(
+        (row) => (row.due_date ? new Date(row.due_date).getTime() : 0),
+        {
+          id: "due_date",
+          header: "กำหนดส่งงาน",
+          cell: ({ row }) => {
+            const doc = row.original;
+            const userAck = userPoId
+              ? doc.document_acknowledgements.find(
+                  (a) => a.local_po_id === userPoId,
+                )
+              : null;
+            const totalTarget = doc.document_acknowledgements.length;
+            const ackCount = doc.document_acknowledgements.filter(
+              (a) => a.is_acknowledged,
+            ).length;
+            const isCompleted =
+              userPoId && userAck
+                ? Boolean(userAck.is_acknowledged)
+                : totalTarget > 0 && ackCount === totalTarget;
+
+            return (
+              <DueDateBadge
+                dueDate={doc.due_date}
+                variant="table"
+                isCompleted={isCompleted}
+                completedLabel={userPoId ? "ส่งไฟล์แล้ว" : "ส่งครบแล้ว"}
+              />
+            );
+          },
+          meta: {
+            headerClassName: "py-2.5 px-3.5 w-32 whitespace-nowrap",
+            cellClassName: "py-3.5 px-3.5 whitespace-nowrap",
+          } satisfies DocumentColumnMeta,
+        },
+      ),
+
+      columnHelper.accessor(
         (row) => {
           const userAck = userPoId
             ? row.document_acknowledgements.find(
@@ -1002,7 +1043,7 @@ export default function DocumentTable({
         },
         {
           id: "acknowledgement",
-          header: () => <div className="text-center">การรับทราบ</div>,
+          header: () => <div className="text-center">การส่งตอบกลับ</div>,
           cell: ({ row }) => {
             const doc = row.original;
             const userAck = userPoId
@@ -1021,7 +1062,9 @@ export default function DocumentTable({
                   userAck.is_acknowledged ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                       <CheckCircle2 size={12} strokeWidth={2} />
-                      <span>รับทราบแล้ว</span>
+                      <span>
+                        {userAck.response_file_url ? "ส่งไฟล์แล้ว" : "ยืนยันแล้ว (เดิม)"}
+                      </span>
                     </span>
                   ) : (
                     <motion.button
@@ -1029,17 +1072,12 @@ export default function DocumentTable({
                       whileTap={{ scale: 0.96 }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleAcknowledge(doc.id);
+                        handleOpenResponseModal(doc);
                       }}
-                      disabled={acknowledgingId === doc.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#0284c7] hover:bg-[#0369a1] text-white transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#0284c7] hover:bg-[#0369a1] text-white transition-colors shadow-xs cursor-pointer"
                     >
-                      {acknowledgingId === doc.id ? (
-                        <CircularProgress size={12} color="inherit" />
-                      ) : (
-                        <Clock3 size={12} strokeWidth={2} />
-                      )}
-                      <span>กดรับทราบ</span>
+                      <FileUp size={12} strokeWidth={2} />
+                      <span>ส่งไฟล์ตอบกลับ</span>
                     </motion.button>
                   )
                 ) : totalTarget > 0 ? (
@@ -1166,8 +1204,7 @@ export default function DocumentTable({
     pagination.pageIndex,
     pagination.pageSize,
     userPoId,
-    acknowledgingId,
-    handleAcknowledge,
+    handleOpenResponseModal,
     handleSoftDelete,
     handleOpenPdf,
   ]);
@@ -1311,7 +1348,7 @@ export default function DocumentTable({
               <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
                 {canBulkManage
                   ? "คลิกแถวเพื่อดูรายละเอียด หรือทำเครื่องหมายหลายรายการ เพื่อเผยแพร่ ยกเลิกเผยแพร่ หรือลบพร้อมกัน"
-                  : "ติดตามสถานะเอกสาร การสั่งการ และการรับทราบของที่ทำการไปรษณีย์"}
+                  : "ติดตามสถานะเอกสาร การสั่งการ และการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์"}
               </p>
             </div>
 
@@ -1986,7 +2023,11 @@ export default function DocumentTable({
 
       {/* Document Detail In-App Modal */}
       <DocumentDetailModal
-        document={selectedDoc}
+        document={
+          selectedDoc
+            ? (documentsList.find((d) => d.id === selectedDoc.id) ?? selectedDoc)
+            : null
+        }
         isOpen={!!selectedDoc}
         onClose={() => setSelectedDoc(null)}
         currentUser={session?.user}
@@ -2021,6 +2062,21 @@ export default function DocumentTable({
           currentUser={session?.user}
         />
       )}
+
+      {/* PO Response PDF Upload Modal */}
+      <DocumentResponseModal
+        document={responseModalDoc}
+        isOpen={!!responseModalDoc}
+        onClose={() => setResponseModalDoc(null)}
+        onSuccess={() => {
+          setResponseModalDoc(null);
+          queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+          queryClient.invalidateQueries({
+            queryKey: [TRACKING_DOCUMENTS_QUERY_KEY],
+          });
+          router.refresh();
+        }}
+      />
 
       {/* Full-Screen In-App PDF Viewer Modal (design.md v2.0) */}
       <AnimatePresence>

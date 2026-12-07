@@ -110,6 +110,72 @@ async function authorizeDocumentFile(
   return { allowed: false, status: 403 };
 }
 
+async function authorizeResponseFile(
+  filename: string
+): Promise<AuthorizedFileResult> {
+  // Response PDFs are NEVER public; always require authenticated session
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return { allowed: false, status: 401 };
+  }
+
+  const isPureAscii = !/[^\x00-\x7F]/.test(filename);
+
+  // Only serve response files attached to active (non-soft-deleted) documents
+  const ackRecord = await prisma.document_acknowledgements.findFirst({
+    where: {
+      response_file_url: isPureAscii
+        ? `/api/files/responses/${filename}`
+        : { in: getCandidateDbUrls('responses', filename) },
+      documents: { is: { deleted_at: null } },
+    },
+    select: {
+      local_po_id: true,
+      response_file_name: true,
+      documents: {
+        select: {
+          department_id: true,
+          is_published: true,
+          deleted_at: true,
+        },
+      },
+    },
+  });
+
+  if (!ackRecord || !ackRecord.documents || ackRecord.documents.deleted_at !== null) {
+    return { allowed: false, status: 404 };
+  }
+
+  const downloadName = ackRecord.response_file_name || filename;
+
+  if (session.user.role === user_role.admin) {
+    return { allowed: true, status: 200, isPublic: false, downloadName };
+  }
+
+  if (session.user.role === user_role.department_user) {
+    if (
+      session.user.department_id &&
+      ackRecord.documents.department_id === session.user.department_id
+    ) {
+      return { allowed: true, status: 200, isPublic: false, downloadName };
+    }
+    return { allowed: false, status: 403 };
+  }
+
+  if (session.user.role === user_role.local_po_user) {
+    if (
+      session.user.local_po_id &&
+      ackRecord.local_po_id === session.user.local_po_id &&
+      ackRecord.documents.is_published === true
+    ) {
+      return { allowed: true, status: 200, isPublic: false, downloadName };
+    }
+    return { allowed: false, status: 403 };
+  }
+
+  return { allowed: false, status: 403 };
+}
+
 async function authorizeNewsFile(
   filename: string
 ): Promise<AuthorizedFileResult> {
@@ -385,6 +451,8 @@ export async function serveStoredFile(
   let authResult: AuthorizedFileResult;
   if (rawCategory === 'documents') {
     authResult = await authorizeDocumentFile(filename);
+  } else if (rawCategory === 'responses') {
+    authResult = await authorizeResponseFile(filename);
   } else if (rawCategory === 'news') {
     authResult = await authorizeNewsFile(filename);
   } else if (rawCategory === 'popups') {
@@ -454,15 +522,31 @@ export async function serveStoredFile(
     return new Response(null, { status: 200, headers });
   }
 
-  // Handle single HTTP Range requests via streaming (no full-chunk Buffer.alloc in RAM)
+  // Handle single HTTP Range requests via streaming (RFC 9110 compliant incl. suffix ranges like bytes=-65536 for PDF xref)
   const rangeHeader = request.headers.get('range');
-  if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+  if (rangeHeader && rangeHeader.startsWith('bytes=') && fileSize > 0) {
     const rangeMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
-    if (rangeMatch) {
-      const start = rangeMatch[1] ? parseInt(rangeMatch[1], 10) : 0;
-      const end = rangeMatch[2]
-        ? Math.min(parseInt(rangeMatch[2], 10), fileSize - 1)
-        : fileSize - 1;
+    if (rangeMatch && (rangeMatch[1] || rangeMatch[2])) {
+      let start: number;
+      let end: number;
+
+      if (!rangeMatch[1] && rangeMatch[2]) {
+        // Suffix-byte-range-spec: e.g. bytes=-65536 (last N bytes)
+        const suffixLength = parseInt(rangeMatch[2], 10);
+        if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
+          return new Response('Range Not Satisfiable', {
+            status: 416,
+            headers: { 'Content-Range': `bytes */${fileSize}` },
+          });
+        }
+        start = Math.max(0, fileSize - suffixLength);
+        end = fileSize - 1;
+      } else {
+        start = parseInt(rangeMatch[1], 10);
+        end = rangeMatch[2]
+          ? Math.min(parseInt(rangeMatch[2], 10), fileSize - 1)
+          : fileSize - 1;
+      }
 
       if (start >= 0 && end >= start && start < fileSize) {
         const chunkLength = end - start + 1;

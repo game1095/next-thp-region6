@@ -26,7 +26,10 @@ import {
   DEFAULT_UPLOAD_POLICIES,
   validateCategoryPolicyInput,
 } from '@/lib/upload-policy';
-import { getUploadPolicies } from '@/lib/upload-policy-server';
+import {
+  getUploadPolicies,
+  invalidateUploadPolicyCache,
+} from '@/lib/upload-policy-server';
 
 async function checkAdmin() {
   const session = await getServerSession(authOptions);
@@ -658,6 +661,8 @@ export async function updateUploadPoliciesAdmin(
     }),
   ]);
 
+  invalidateUploadPolicyCache();
+
   await logAudit({
     userId: adminId,
     action: 'UPDATE_UPLOAD_POLICY',
@@ -690,6 +695,10 @@ export async function resetUploadPoliciesAdmin(): Promise<{
     documents: {
       ...DEFAULT_UPLOAD_POLICIES.documents,
       allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.documents.allowedExtensions],
+    },
+    responses: {
+      ...DEFAULT_UPLOAD_POLICIES.responses,
+      allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.responses.allowedExtensions],
     },
     manuals: {
       ...DEFAULT_UPLOAD_POLICIES.manuals,
@@ -747,6 +756,8 @@ export async function resetUploadPoliciesAdmin(): Promise<{
       },
     }),
   ]);
+
+  invalidateUploadPolicyCache();
 
   await logAudit({
     userId: adminId,
@@ -1103,7 +1114,10 @@ export async function bulkHardDeleteDocumentsAdmin(ids: number[]) {
       id: { in: validIds },
       deleted_at: { not: null },
     },
-    include: { document_files: true },
+    include: {
+      document_files: true,
+      document_acknowledgements: { select: { response_file_url: true } },
+    },
   });
 
   if (targetDocs.length === 0) {
@@ -1115,6 +1129,11 @@ export async function bulkHardDeleteDocumentsAdmin(ids: number[]) {
   for (const doc of targetDocs) {
     for (const file of doc.document_files) {
       urlsToDelete.push(file.file_url);
+    }
+    for (const ack of doc.document_acknowledgements) {
+      if (ack.response_file_url) {
+        urlsToDelete.push(ack.response_file_url);
+      }
     }
   }
 
@@ -1262,7 +1281,10 @@ export async function emptyTrashAdmin() {
   const [deletedDocs, deletedNews] = await Promise.all([
     prisma.documents.findMany({
       where: { deleted_at: { not: null } },
-      include: { document_files: true },
+      include: {
+        document_files: true,
+        document_acknowledgements: { select: { response_file_url: true } },
+      },
     }),
     prisma.news.findMany({
       where: { deleted_at: { not: null } },
@@ -1274,6 +1296,11 @@ export async function emptyTrashAdmin() {
   for (const doc of deletedDocs) {
     for (const f of doc.document_files) {
       urlsToDelete.push(f.file_url);
+    }
+    for (const ack of doc.document_acknowledgements) {
+      if (ack.response_file_url) {
+        urlsToDelete.push(ack.response_file_url);
+      }
     }
   }
   for (const n of deletedNews) {
@@ -1326,6 +1353,7 @@ export async function scanOrphanFilesAdmin() {
   // Query all active and soft-deleted file URLs across all tables
   const [
     dbDocFiles,
+    dbResponseFiles,
     dbNewsCovers,
     dbNewsImages,
     dbManuals,
@@ -1333,6 +1361,10 @@ export async function scanOrphanFilesAdmin() {
     dbExecutiveImages,
   ] = await Promise.all([
     prisma.document_files.findMany({ select: { file_url: true } }),
+    prisma.document_acknowledgements.findMany({
+      where: { response_file_url: { not: null } },
+      select: { response_file_url: true },
+    }),
     prisma.news.findMany({
       where: { cover_image_url: { not: null } },
       select: { cover_image_url: true },
@@ -1358,6 +1390,7 @@ export async function scanOrphanFilesAdmin() {
   };
 
   for (const f of dbDocFiles) addRef(f.file_url);
+  for (const r of dbResponseFiles) addRef(r.response_file_url);
   for (const n of dbNewsCovers) addRef(n.cover_image_url);
   for (const img of dbNewsImages) addRef(img.image_url);
   for (const m of dbManuals) addRef(m.manual_file_url);
@@ -1474,6 +1507,9 @@ export async function getAcknowledgementExportDataAdmin() {
       doc_no: doc.doc_no || '-',
       title: doc.title,
       doc_date: doc.doc_date ? new Date(doc.doc_date).toLocaleDateString('th-TH') : '-',
+      due_date: doc.due_date
+        ? new Date(doc.due_date).toLocaleDateString('th-TH', { timeZone: 'UTC' })
+        : '-',
       department: doc.departments ? `${doc.departments.code} (${doc.departments.name})` : '-',
       doc_type: doc.document_types?.name || '-',
       creator: doc.users?.full_name || '-',

@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import {
   Search,
   FileText,
+  CalendarClock,
   Megaphone,
   BookOpen,
   Users,
@@ -39,7 +40,12 @@ export default function OmniSearch({
   const router = useRouter();
 
   const isAdmin = session?.user?.role === "admin";
-  const canAccessNews = session?.user?.role !== "local_po_user";
+  const isLocalPoUser = session?.user?.role === "local_po_user";
+  const canAccessNews = !isLocalPoUser;
+  const canTrackDocuments =
+    session?.user?.role === "admin" ||
+    session?.user?.role === "department_user" ||
+    isLocalPoUser;
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setIsOpen = onOpenChange || setInternalOpen;
@@ -152,6 +158,23 @@ export default function OmniSearch({
                     />
                     <span>บันทึกข้อความและคำสั่ง (Documents)</span>
                   </Command.Item>
+                  {canTrackDocuments && (
+                    <Command.Item
+                      onSelect={() => navigate("/documents/tracking")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <CalendarClock
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>
+                        {isLocalPoUser
+                          ? "ปฏิทินงานที่ต้องส่ง (Due Date Calendar)"
+                          : "ปฏิทินติดตามกำหนดส่งงาน (Due Date Tracking)"}
+                      </span>
+                    </Command.Item>
+                  )}
                   {canAccessNews && (
                     <Command.Item
                       onSelect={() => navigate("/news")}

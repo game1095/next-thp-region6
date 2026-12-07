@@ -51,6 +51,7 @@ id SERIAL PRIMARY KEY,
 doc_no VARCHAR(50), -- 3.1 เลขที่เอกสาร
 title TEXT NOT NULL, -- 3.2 ชื่อเรื่อง
 doc_date DATE DEFAULT CURRENT_DATE, -- 3.3 ลงวันที่ (Default ปัจจุบัน)
+due_date DATE, -- วันที่กำหนดส่งงาน (ถ้ามี)
 department_id INT REFERENCES departments(id), -- 3.4 แผนก
 doc_type_id INT REFERENCES document_types(id), -- 3.5 ประเภทบันทึก
 content TEXT, -- 3.6 รายละเอียด
@@ -91,6 +92,11 @@ local_po_id INT REFERENCES local_pos(id) ON DELETE CASCADE, -- ระบุว�
 acknowledged_by INT REFERENCES users(id) ON DELETE SET NULL, -- ใครเป็นคนกดรับทราบ
 acknowledged_at TIMESTAMP,
 is_acknowledged BOOLEAN DEFAULT false,
+response_file_name VARCHAR(255), -- ชื่อไฟล์ PDF ตอบกลับจาก ปณ. ปลายทาง
+response_file_url TEXT, -- URL ไฟล์ตอบกลับใน private storage (/api/files/responses/...)
+response_file_size_kb INT,
+response_file_sha256 VARCHAR(64), -- SHA-256 checksum สำหรับตรวจสอบความถูกต้องของไฟล์
+response_note VARCHAR(500), -- หมายเหตุประกอบการส่งไฟล์ตอบกลับ (ถ้ามี)
 UNIQUE(document_id, local_po_id)
 );
 

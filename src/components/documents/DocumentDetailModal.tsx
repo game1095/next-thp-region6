@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { sanitizeHref } from "@/lib/sanitize";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
-import { acknowledgeDocument } from "@/actions/documents";
+import DueDateBadge from "@/components/shared/DueDateBadge";
 import {
   X,
-  CheckCircle2,
-  Clock3,
   Paperclip,
   Link as LinkIcon,
   Phone,
@@ -21,14 +19,12 @@ import {
   FileEdit,
   Trash2,
   RotateCcw,
-  Search,
   Pin,
 } from "lucide-react";
-import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
-import { sweetAlertSuccess, sweetAlertError } from "@/lib/sweetalert";
 import LocalPoAckViewer from "@/components/documents/LocalPoAckViewer";
+import DocumentResponseModal from "@/components/documents/DocumentResponseModal";
 
 interface DocumentDetailModalProps {
   document: any | null;
@@ -53,13 +49,40 @@ export default function DocumentDetailModal({
   onRestore,
   onHardDelete,
 }: DocumentDetailModalProps) {
-  const [acknowledging, setAcknowledging] = useState(false);
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [responseModalDocId, setResponseModalDocId] = useState<number | null>(
+    null,
+  );
+  const [pdfPreviewState, setPdfPreviewState] = useState<{
+    docId: number;
+    url: string;
+  } | null>(null);
+
+  const responseModalOpen = Boolean(
+    isOpen && doc && responseModalDocId === doc.id,
+  );
+  const setResponseModalOpen = useCallback(
+    (open: boolean) => {
+      setResponseModalDocId(open && doc ? doc.id : null);
+    },
+    [doc],
+  );
+
+  const pdfPreviewUrl =
+    isOpen && doc && pdfPreviewState && pdfPreviewState.docId === doc.id
+      ? pdfPreviewState.url
+      : null;
+  const setPdfPreviewUrl = useCallback(
+    (url: string | null) => {
+      setPdfPreviewState(url && doc ? { docId: doc.id, url } : null);
+    },
+    [doc],
+  );
 
   // Close on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (responseModalOpen) return;
         if (pdfPreviewUrl) {
           setPdfPreviewUrl(null);
         } else {
@@ -71,14 +94,7 @@ export default function DocumentDetailModal({
       window.addEventListener("keydown", handleKeyDown);
     }
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, pdfPreviewUrl, onClose]);
-
-  // Reset state when modal opens or document changes
-  useEffect(() => {
-    if (isOpen) {
-      setPdfPreviewUrl(null);
-    }
-  }, [isOpen, doc]);
+  }, [isOpen, pdfPreviewUrl, responseModalOpen, onClose, setPdfPreviewUrl]);
 
   const userPoId = currentUser?.local_po_id;
   const acks = doc?.document_acknowledgements || [];
@@ -91,27 +107,6 @@ export default function DocumentDetailModal({
     currentUser?.role === "admin" ||
     (currentUser?.role === "department_user" &&
       doc?.department_id === currentUser?.department_id);
-
-  const handleAcknowledge = async () => {
-    try {
-      setAcknowledging(true);
-      await acknowledgeDocument(doc.id);
-      await sweetAlertSuccess(
-        "รับทราบเอกสารแล้ว",
-        "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-      );
-      if (onAcknowledgeSuccess) {
-        onAcknowledgeSuccess();
-      }
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "เกิดข้อผิดพลาดในการกดรับทราบ",
-      );
-    } finally {
-      setAcknowledging(false);
-    }
-  };
 
   return (
     <AnimatePresence>
@@ -155,7 +150,7 @@ export default function DocumentDetailModal({
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     {doc.doc_no ? `${doc.doc_no} • ` : ""}ตรวจสอบข้อมูลสารบรรณ
-                    ไฟล์แนบ ลิงก์ และสถานะการรับทราบคำสั่งการ
+                    ไฟล์แนบ ลิงก์ และสถานะการส่งไฟล์ตอบกลับของที่ทำการ
                   </p>
                 </div>
               </div>
@@ -289,6 +284,9 @@ export default function DocumentDetailModal({
                       </div>
                     </div>
                   </div>
+
+                  {/* Grid 2.5: วันที่กำหนดส่งงาน */}
+                  <DueDateBadge dueDate={doc.due_date} variant="card" />
 
                   {/* Row 3: ชื่อเรื่องบันทึกข้อความ / คำสั่ง */}
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
@@ -498,13 +496,17 @@ export default function DocumentDetailModal({
                   )}
                 </div>
 
-                {/* 3. สถานะการรับทราบของที่ทำการไปรษณีย์ (Acknowledgement) */}
+                {/* 3. สถานะการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์ */}
                 <LocalPoAckViewer
                   acknowledgements={acks}
                   userPoId={userPoId}
                   userAck={userAck}
-                  onAcknowledge={handleAcknowledge}
-                  acknowledging={acknowledging}
+                  onAcknowledge={
+                    userPoId && userAck
+                      ? () => setResponseModalOpen(true)
+                      : undefined
+                  }
+                  onPreviewPdf={(url) => setPdfPreviewUrl(url)}
                 />
               </div>
             </div>
@@ -536,7 +538,7 @@ export default function DocumentDetailModal({
                   แห่ง
                   {totalTarget > 0 && (
                     <span className="text-emerald-600 dark:text-emerald-400 font-semibold ml-1">
-                      (รับทราบแล้ว {ackCount})
+                      (ส่งไฟล์แล้ว {ackCount})
                     </span>
                   )}
                 </span>
@@ -645,17 +647,56 @@ export default function DocumentDetailModal({
                       <X size={18} strokeWidth={1.75} />
                     </button>
                   </div>
-                  <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0">
-                    <iframe
-                      src={pdfPreviewUrl}
-                      className="w-full h-full border-0"
-                      title="PDF Preview"
-                    />
+                  <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0 flex items-center justify-center overflow-auto">
+                    {/\.(jpg|jpeg|png|webp|gif)(?:$|\?)/i.test(pdfPreviewUrl) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={pdfPreviewUrl}
+                        alt="ตัวอย่างไฟล์แนบ"
+                        className="max-h-full max-w-full object-contain p-4"
+                      />
+                    ) : (
+                      <iframe
+                        src={pdfPreviewUrl}
+                        className="w-full h-full border-0"
+                        title="PDF Preview"
+                      />
+                    )}
                   </div>
                 </motion.div>
               </div>
             )}
           </AnimatePresence>
+
+          {/* PO Response PDF Upload Modal */}
+          <DocumentResponseModal
+            document={
+              doc
+                ? {
+                    id: doc.id,
+                    doc_no: doc.doc_no,
+                    title: doc.title,
+                    due_date: doc.due_date,
+                    existingResponse: userAck?.response_file_url
+                      ? {
+                          file_name: userAck.response_file_name,
+                          file_url: userAck.response_file_url,
+                          file_size_kb: userAck.response_file_size_kb,
+                          note: userAck.response_note,
+                        }
+                      : null,
+                  }
+                : null
+            }
+            isOpen={responseModalOpen}
+            onClose={() => setResponseModalOpen(false)}
+            onSuccess={() => {
+              setResponseModalOpen(false);
+              if (onAcknowledgeSuccess) {
+                onAcknowledgeSuccess();
+              }
+            }}
+          />
         </div>
       )}
     </AnimatePresence>

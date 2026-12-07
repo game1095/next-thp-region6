@@ -121,7 +121,7 @@ export default function DocumentHardDeleteModal({
 
               <div className="w-full mt-3 p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-1.5 text-left leading-snug">
                 <AlertTriangle size={15} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <span>ข้อมูลการรับทราบและไฟล์แนบทั้งหมดจะถูกทำลายทิ้งทันที</span>
+                <span>ข้อมูลการส่งไฟล์ตอบกลับและไฟล์แนบทั้งหมดจะถูกทำลายทิ้งทันที</span>
               </div>
 
               {error && (

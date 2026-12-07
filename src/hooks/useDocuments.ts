@@ -9,14 +9,17 @@ import {
 import { doc_priority } from "@prisma/client";
 import {
   getDocuments,
-  acknowledgeDocument,
+  getTrackingDocuments,
+  submitDocumentResponse,
   softDeleteDocument,
   bulkUpdateDocumentPublishStatus,
   bulkSoftDeleteDocuments,
   type GetDocumentsFilter,
+  type GetTrackingDocumentsFilter,
 } from "@/actions/documents";
 
 export const DOCUMENTS_QUERY_KEY = "documents" as const;
+export const TRACKING_DOCUMENTS_QUERY_KEY = "tracking-documents" as const;
 
 export interface DocumentDepartment {
   id: number;
@@ -37,6 +40,7 @@ export interface DocumentItem {
   title: string;
   content?: string | null;
   doc_date: Date | string | null;
+  due_date?: Date | string | null;
   department_id: number | null;
   doc_type_id?: number | null;
   priority: doc_priority | null;
@@ -62,7 +66,17 @@ export interface DocumentItem {
     local_po_id: number | null;
     is_acknowledged: boolean | null;
     acknowledged_at?: Date | string | null;
-    local_pos: { name: string } | null;
+    response_file_name?: string | null;
+    response_file_url?: string | null;
+    response_file_size_kb?: number | null;
+    response_note?: string | null;
+    local_pos: {
+      id?: number;
+      po_code?: string;
+      name: string;
+      province?: string | null;
+      postcode?: string | null;
+    } | null;
     users?: { id: number; full_name: string } | null;
   }[];
 }
@@ -75,6 +89,46 @@ export interface DocumentsQueryResult {
     total: number;
     totalPages: number;
   };
+}
+
+export interface TrackingDocumentsQueryResult {
+  year: number;
+  month: number;
+  calendarDocuments: DocumentItem[];
+  urgentDocuments: DocumentItem[];
+  isTruncated?: boolean;
+  summary: {
+    totalWithDueDate: number;
+    overdueCount: number;
+    dueSoonCount: number;
+    thisMonthCount: number;
+  };
+}
+
+export function trackingDocumentsQueryKey(
+  filters: GetTrackingDocumentsFilter = {},
+) {
+  return [TRACKING_DOCUMENTS_QUERY_KEY, filters] as const;
+}
+
+export function fetchTrackingDocumentsQuery(
+  filters: GetTrackingDocumentsFilter = {},
+): Promise<TrackingDocumentsQueryResult> {
+  return getTrackingDocuments(filters) as Promise<TrackingDocumentsQueryResult>;
+}
+
+export function useTrackingDocuments(
+  filters: GetTrackingDocumentsFilter = {},
+  initialData?: TrackingDocumentsQueryResult,
+) {
+  return useQuery({
+    queryKey: trackingDocumentsQueryKey(filters),
+    queryFn: () => fetchTrackingDocumentsQuery(filters),
+    initialData,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 30,
+    gcTime: 1000 * 60 * 5,
+  });
 }
 
 export function documentsQueryKey(filters: GetDocumentsFilter = {}) {
@@ -106,14 +160,15 @@ export function useDocuments(
 }
 
 /**
- * TanStack Query mutation: Acknowledge a document (Local PO)
+ * TanStack Query mutation: Submit or replace a PDF response file (Local PO)
  */
-export function useAcknowledgeDocumentMutation() {
+export function useSubmitDocumentResponseMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (docId: number) => acknowledgeDocument(docId),
+    mutationFn: (formData: FormData) => submitDocumentResponse(formData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -127,6 +182,7 @@ export function useSoftDeleteDocumentMutation() {
     mutationFn: (docId: number) => softDeleteDocument(docId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -146,6 +202,7 @@ export function useBulkPublishDocumentsMutation() {
     }) => bulkUpdateDocumentPublishStatus(ids, isPublished),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -159,6 +216,7 @@ export function useBulkSoftDeleteDocumentsMutation() {
     mutationFn: (ids: number[]) => bulkSoftDeleteDocuments(ids),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
     },
   });
 }

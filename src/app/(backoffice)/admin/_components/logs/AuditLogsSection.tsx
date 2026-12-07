@@ -252,7 +252,7 @@ export default function AuditLogsSection({ auditLogs }: AuditLogsSectionProps) {
           >
             <div>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
-                สร้าง / กู้คืน / รับทราบ
+                สร้าง / กู้คืน / ส่งไฟล์ตอบกลับ
               </span>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tracking-tight">

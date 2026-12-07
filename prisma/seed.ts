@@ -168,6 +168,16 @@ async function main() {
       description: "นโยบายอัปโหลดไฟล์หมวดไฟล์แนบเอกสาร",
     },
     {
+      config_key: "upload_policy_responses",
+      config_value: JSON.stringify({
+        maxFileSizeMb: 20,
+        maxBatchSizeMb: 20,
+        maxFilesPerUpload: 1,
+        allowedExtensions: ["pdf"],
+      }),
+      description: "นโยบายอัปโหลดไฟล์หมวดไฟล์ตอบกลับจากที่ทำการ (ปณ.)",
+    },
+    {
       config_key: "upload_policy_manuals",
       config_value: JSON.stringify({
         maxFileSizeMb: 20,

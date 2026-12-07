@@ -314,7 +314,7 @@ export default function LocalPosPanel({
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               ฐานข้อมูลที่ทำการไปรษณีย์ปลายทางในเขต 6
-              สำหรับส่งต่อบันทึกคำสั่งและติดตามสถานะการรับทราบ
+              สำหรับส่งต่อบันทึกคำสั่งและติดตามสถานะการส่งไฟล์ตอบกลับ
             </p>
           </div>
         </div>

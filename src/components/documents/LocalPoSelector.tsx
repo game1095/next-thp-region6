@@ -51,8 +51,8 @@ export default function LocalPoSelector({
   localPos,
   selectedPos,
   onChange,
-  title = "4. ที่ทำการไปรษณีย์รับทราบ",
-  subtitle = "เลือกที่ทำการที่ต้องเปิดอ่านและรับทราบ",
+  title = "4. ที่ทำการไปรษณีย์ปลายทาง (ส่งไฟล์ตอบกลับ PDF)",
+  subtitle = "เลือกที่ทำการที่ต้องดำเนินการและส่งไฟล์ตอบกลับรูปแบบ PDF",
   disabled = false,
 }: LocalPoSelectorProps) {
   const [poSearch, setPoSearch] = useState("");

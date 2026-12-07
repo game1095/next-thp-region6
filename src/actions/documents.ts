@@ -8,12 +8,15 @@ import path from 'path';
 import { logAudit } from '@/lib/audit';
 import {
   DANGEROUS_EXTENSIONS,
+  computeSha256Hex,
   deleteStoredFileDirectly,
   deleteUnreferencedStoredFiles,
   getCandidateDbUrls,
   parseStoredFileUrl,
+  sanitizeDisplayFileName,
   saveStoredFile,
   validateFileSignature,
+  validateStrictPdfBuffer,
 } from '@/lib/storage';
 import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
@@ -408,6 +411,7 @@ export interface CreateDocumentInput {
   doc_no?: string;
   title: string;
   doc_date?: string;
+  due_date?: string | null;
   department_id: number;
   doc_type_id: number;
   content?: string;
@@ -418,6 +422,38 @@ export interface CreateDocumentInput {
   files?: { file_name: string; file_url: string; file_size_kb?: number }[];
   links?: { link_title?: string; link_url: string }[];
   target_local_pos?: number[];
+}
+
+function parseOptionalDateOnly(value?: string | null): Date | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (
+      parsed.getUTCFullYear() === year &&
+      parsed.getUTCMonth() === month - 1 &&
+      parsed.getUTCDate() === day
+    ) {
+      return parsed;
+    }
+    throw new Error('รูปแบบวันที่กำหนดส่งงานไม่ถูกต้อง');
+  }
+  const fallback = new Date(trimmed);
+  if (Number.isNaN(fallback.getTime())) {
+    throw new Error('รูปแบบวันที่กำหนดส่งงานไม่ถูกต้อง');
+  }
+  return new Date(
+    Date.UTC(
+      fallback.getUTCFullYear(),
+      fallback.getUTCMonth(),
+      fallback.getUTCDate(),
+    ),
+  );
 }
 
 export async function uploadDocumentFiles(formData: FormData) {
@@ -581,6 +617,7 @@ export async function createDocument(input: CreateDocumentInput) {
 
   const sanitizedContent =
     input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
+  const parsedDueDate = parseOptionalDateOnly(input.due_date);
 
   let document;
   try {
@@ -589,6 +626,7 @@ export async function createDocument(input: CreateDocumentInput) {
         doc_no: input.doc_no,
         title: input.title,
         doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
+        due_date: parsedDueDate,
         department_id: targetDeptId,
         doc_type_id: input.doc_type_id,
         content: sanitizedContent,
@@ -637,12 +675,19 @@ export async function createDocument(input: CreateDocumentInput) {
     action: 'CREATE',
     tableName: 'documents',
     recordId: document.id,
-    details: { title: document.title, doc_no: document.doc_no },
+    details: {
+      title: document.title,
+      doc_no: document.doc_no,
+      ...(document.due_date
+        ? { due_date: document.due_date.toISOString().slice(0, 10) }
+        : {}),
+    },
   });
 
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   return { success: true, documentId: document.id };
 }
 
@@ -651,6 +696,7 @@ export interface UpdateDocumentInput {
   doc_no?: string;
   title: string;
   doc_date?: string;
+  due_date?: string | null;
   department_id: number;
   doc_type_id?: number;
   content?: string;
@@ -734,6 +780,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
 
   const sanitizedContent =
     input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
+  const parsedDueDate =
+    input.due_date === undefined
+      ? undefined
+      : parseOptionalDateOnly(input.due_date);
 
   // Update primary document record
   await prisma.documents.update({
@@ -742,6 +792,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
       doc_no: input.doc_no,
       title: input.title,
       doc_date: input.doc_date ? new Date(input.doc_date) : undefined,
+      due_date: parsedDueDate,
       department_id: targetDeptId,
       doc_type_id: input.doc_type_id,
       content: sanitizedContent,
@@ -840,12 +891,23 @@ export async function updateDocument(input: UpdateDocumentInput) {
     action: 'UPDATE',
     tableName: 'documents',
     recordId: input.id,
-    details: { title: input.title, doc_no: input.doc_no },
+    details: {
+      title: input.title,
+      doc_no: input.doc_no,
+      ...(parsedDueDate !== undefined
+        ? {
+            due_date: parsedDueDate
+              ? parsedDueDate.toISOString().slice(0, 10)
+              : null,
+          }
+        : {}),
+    },
   });
 
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   revalidatePath(`/documents/${input.id}`);
   return { success: true, documentId: input.id };
 }
@@ -889,6 +951,7 @@ export async function softDeleteDocument(id: number) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   revalidatePath(`/documents/${id}`);
   return { success: true };
 }
@@ -1025,6 +1088,7 @@ export async function bulkUpdateDocumentPublishStatus(
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   return { success: true, count: allowedIds.length };
 }
 
@@ -1088,6 +1152,7 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   revalidatePath('/admin/trash');
   return { success: true, count: allowedIds.length };
 }
@@ -1143,6 +1208,7 @@ export async function restoreDocument(id: number) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   revalidatePath('/admin', 'layout');
   revalidatePath(`/documents/${id}`);
   return { success: true };
@@ -1165,6 +1231,7 @@ export async function hardDeleteDocument(id: number) {
     include: {
       departments: true,
       document_files: true,
+      document_acknowledgements: { select: { response_file_url: true } },
     },
   });
   if (!doc) throw new Error('ไม่พบเอกสาร');
@@ -1177,7 +1244,12 @@ export async function hardDeleteDocument(id: number) {
     throw new Error('ท่านไม่มีสิทธิ์ลบเอกสารของส่วนงานอื่น');
   }
 
-  const fileUrlsToDelete = doc.document_files.map((f) => f.file_url);
+  const fileUrlsToDelete: Array<string | null | undefined> = [
+    ...doc.document_files.map((f) => f.file_url),
+    ...doc.document_acknowledgements
+      .map((a) => a.response_file_url)
+      .filter((u): u is string => Boolean(u)),
+  ];
 
   // Permanent Delete (Hard Delete from DB first so DB failure never orphans records)
   await prisma.documents.delete({
@@ -1205,6 +1277,7 @@ export async function hardDeleteDocument(id: number) {
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
   revalidatePath('/admin', 'layout');
   return { success: true };
 }
@@ -1227,19 +1300,64 @@ export async function getTrashDocumentsCount() {
   return prisma.documents.count({ where });
 }
 
-export async function acknowledgeDocument(documentId: number) {
+/**
+ * Direct click-only acknowledgement is disabled to enforce PDF response submission.
+ * Always use `submitDocumentResponse(formData)` instead.
+ */
+export async function acknowledgeDocument(_documentId: number) {
+  void _documentId;
+  throw new Error('กรุณาส่งไฟล์ตอบกลับตามนโยบายที่ระบบกำหนดเพื่อยืนยันการดำเนินการเอกสาร');
+}
+
+const BLOCKED_RESPONSE_MIMES = new Set<string>([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-javascript',
+  'application/x-httpd-php',
+  'application/x-msdownload',
+  'application/x-sh',
+  'application/x-csh',
+]);
+
+/**
+ * Secure atomic Server Action for `local_po_user` to submit (or replace) a response file.
+ * Strictly enforces the Admin-configured `'responses'` upload policy (`upload_policy_responses`):
+ * 1. Action Guard (Same-Origin, Anti-Bot, Rate Limit)
+ * 2. Strict RBAC (`local_po_user` with valid `local_po_id`) & assignment check BEFORE reading bytes
+ * 3. Admin-configured allowed extension allowlist + dangerous MIME/extension blocklist + size limit
+ * 4. Deep binary validation:
+ *    - `.pdf`: strict `%PDF-1./2.`, `%%EOF`, blocks `/JavaScript`, `/JS`, `/Launch`, `/RichMedia`, `/SubmitForm`, `/ImportData`, `/XFA`
+ *    - All other allowed types: strict magic-byte signature validation (`validateFileSignature`)
+ * 5. Private storage (`storage/responses/`), random filename, SHA-256 digest, transactional cleanup
+ */
+export async function submitDocumentResponse(formData: FormData) {
   const session = await getCachedSession();
   if (!session?.user?.id) {
-    throw new Error('กรุณาเข้าสู่ระบบก่อนกดรับทราบ');
+    throw new Error('กรุณาเข้าสู่ระบบก่อนส่งไฟล์ตอบกลับ');
   }
+
+  if (session.user.role !== user_role.local_po_user || !session.user.local_po_id) {
+    throw new Error('เฉพาะเจ้าหน้าที่ประจำที่ทำการไปรษณีย์เท่านั้นที่สามารถส่งไฟล์ตอบกลับได้');
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
 
   const userId = parseInt(session.user.id, 10);
   const localPoId = session.user.local_po_id;
 
-  if (!localPoId) {
-    throw new Error('เฉพาะเจ้าหน้าที่ประจำที่ทำการไปรษณีย์เท่านั้นที่สามารถกดรับทราบได้');
+  const rawDocId = formData.get('documentId');
+  const documentId = Number(rawDocId);
+  if (!Number.isInteger(documentId) || documentId <= 0) {
+    throw new Error('ไม่พบรหัสเอกสารที่ต้องการส่งไฟล์ตอบกลับ');
   }
 
+  // Authorize assignment BEFORE reading any uploaded file bytes into RAM
   const ack = await prisma.document_acknowledgements.findFirst({
     where: {
       document_id: documentId,
@@ -1249,34 +1367,161 @@ export async function acknowledgeDocument(documentId: number) {
         is_published: true,
       },
     },
+    select: {
+      id: true,
+      local_po_id: true,
+      response_file_url: true,
+    },
   });
 
   if (!ack) {
     throw new Error('เอกสารฉบับนี้ไม่ได้ส่งถึงที่ทำการของท่าน หรือยังไม่ได้เผยแพร่');
   }
 
-  await prisma.document_acknowledgements.update({
-    where: { id: ack.id },
-    data: {
-      is_acknowledged: true,
-      acknowledged_by: userId,
-      acknowledged_at: new Date(),
-    },
+  const file = formData.get('file') as File | null;
+  if (!file || typeof file.arrayBuffer !== 'function' || file.size <= 0) {
+    throw new Error('กรุณาเลือกไฟล์ที่ต้องการส่งตอบกลับ');
+  }
+
+  // Load Admin-configured 'responses' upload policy
+  const policy = await getCategoryUploadPolicy('responses');
+  const allowedLabel = formatAllowedExtensionsLabel(policy.allowedExtensions);
+  const { maxFileBytes } = getPolicyBytes(policy);
+
+  // Pre-pass extension & dangerous MIME check
+  const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+  if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !policy.allowedExtensions.includes(ext)) {
+    throw new Error(
+      `ไม่รองรับไฟล์ประเภท .${ext || 'ไม่ระบุนามสกุล'} (ระบบอนุญาตเฉพาะ: ${allowedLabel})`,
+    );
+  }
+
+  const declaredMime = (file.type || '').toLowerCase().trim();
+  if (declaredMime && BLOCKED_RESPONSE_MIMES.has(declaredMime)) {
+    throw new Error('ประเภทไฟล์ไม่ปลอดภัย ไม่อนุญาตให้อัปโหลดไฟล์ชนิดนี้');
+  }
+  if (
+    ext === 'pdf' &&
+    declaredMime !== '' &&
+    declaredMime !== 'application/pdf' &&
+    declaredMime !== 'application/octet-stream'
+  ) {
+    throw new Error('ประเภทไฟล์ไม่ถูกต้อง รองรับเฉพาะเอกสาร PDF (application/pdf) สำหรับไฟล์ .pdf');
+  }
+
+  if (file.size > maxFileBytes) {
+    throw new Error(
+      `ไฟล์มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามนโยบายที่ระบบกำหนด กรุณาลดขนาดไฟล์แล้วลองใหม่`,
+    );
+  }
+
+  // Read & verify actual decoded byte length + binary signature / deep PDF scan
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const minBytes = ext === 'txt' || ext === 'csv' ? 1 : ext === 'pdf' ? 64 : 8;
+  if (buffer.length < minBytes || buffer.length > maxFileBytes) {
+    throw new Error(
+      `ขนาดไฟล์ไม่ถูกต้อง (ต้องมีขนาดไม่เกิน ${policy.maxFileSizeMb} MB และเป็นไฟล์ที่สมบูรณ์)`,
+    );
+  }
+
+  if (ext === 'pdf') {
+    const pdfCheck = validateStrictPdfBuffer(buffer);
+    if (!pdfCheck.valid) {
+      throw new Error(pdfCheck.reason || 'ไฟล์ PDF ไม่ผ่านการตรวจสอบความปลอดภัย');
+    }
+  } else if (!validateFileSignature(buffer, ext)) {
+    throw new Error(
+      `เนื้อหาของไฟล์ไม่ตรงกับนามสกุล .${ext} จริง กรุณาตรวจสอบไฟล์ก่อนอัปโหลด`,
+    );
+  }
+
+  const safeDisplayName = sanitizeDisplayFileName(file.name, `.${ext}`);
+  const fileSizeKb = Math.max(1, Math.round(buffer.length / 1024));
+  const sha256 = computeSha256Hex(buffer);
+
+  const rawNote = formData.get('note');
+  const sanitizedNote =
+    typeof rawNote === 'string'
+      ? rawNote
+          .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+          .trim()
+          .slice(0, 500) || null
+      : null;
+
+  // Save to isolated private `responses` storage
+  const saved = await saveStoredFile({
+    category: 'responses',
+    extension: ext,
+    buffer,
+    prefix: 'resp',
   });
 
-  // Audit Log
+  // Atomically read the current response_file_url & swap inside a transaction
+  // so concurrent submissions for the same PO never leak orphaned files.
+  let previousFileUrl: string | null = null;
+  try {
+    previousFileUrl = await prisma.$transaction(async (tx) => {
+      const current = await tx.document_acknowledgements.findUnique({
+        where: { id: ack.id },
+        select: { response_file_url: true },
+      });
+      await tx.document_acknowledgements.update({
+        where: { id: ack.id },
+        data: {
+          is_acknowledged: true,
+          acknowledged_by: userId,
+          acknowledged_at: new Date(),
+          response_file_name: safeDisplayName,
+          response_file_url: saved.url,
+          response_file_size_kb: fileSizeKb,
+          response_file_sha256: sha256,
+          response_note: sanitizedNote,
+        },
+      });
+      return current?.response_file_url ?? null;
+    });
+  } catch (err) {
+    // Roll back newly saved physical file if DB transaction fails
+    await deleteStoredFileDirectly(saved.url);
+    throw err;
+  }
+
+  // Delete replaced previous response file only AFTER DB commit succeeded
+  if (previousFileUrl && previousFileUrl !== saved.url) {
+    await deleteUnreferencedStoredFiles([previousFileUrl]);
+  }
+
+  // Tamper-evident Audit Log
   await logAudit({
     userId,
-    action: 'ACKNOWLEDGE',
+    action: previousFileUrl ? 'UPDATE_RESPONSE_FILE' : 'SUBMIT_RESPONSE_FILE',
     tableName: 'document_acknowledgements',
     recordId: ack.id,
-    details: { document_id: documentId, local_po_id: ack.local_po_id },
+    details: {
+      document_id: documentId,
+      local_po_id: ack.local_po_id,
+      file_name: safeDisplayName,
+      file_ext: ext,
+      file_size_kb: fileSizeKb,
+      sha256,
+    },
   });
 
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
-  return { success: true };
+  revalidatePath('/documents/tracking');
+  revalidatePath(`/documents/${documentId}`);
+
+  return {
+    success: true,
+    response: {
+      file_name: safeDisplayName,
+      file_url: saved.url,
+      file_size_kb: fileSizeKb,
+      note: sanitizedNote,
+    },
+  };
 }
 
 // =========================================================================
@@ -1661,6 +1906,369 @@ export async function getPublicDocumentFilterOptions() {
     console.error('Error fetching public document filter options:', error);
     return { departments: [], docTypes: [] };
   }
+}
+
+export interface GetTrackingDocumentsFilter {
+  year?: number;
+  month?: number; // 1-12
+  departmentId?: number;
+  departmentIds?: number[];
+  priority?: doc_priority;
+  priorities?: doc_priority[];
+  publishStatus?: 'all' | 'published' | 'draft';
+  publishStatuses?: ('published' | 'draft')[];
+  keyword?: string;
+}
+
+function getBangkokDateParts() {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const [y, m, d] = formatted.split('-').map(Number);
+    return { year: y, month: m, day: d };
+  } catch {
+    const now = new Date();
+    return {
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+    };
+  }
+}
+
+/**
+ * Fetches documents with due_date for the Backoffice Due-Date Tracking Calendar.
+ * - admin: all active documents with due_date (optional department filter)
+ * - department_user: strictly isolated to own department_id
+ * - local_po_user: strictly scoped to published documents assigned to own local_po_id (DTO minimized)
+ */
+export async function getTrackingDocuments(
+  filter: GetTrackingDocumentsFilter = {},
+) {
+  const todayParts = getBangkokDateParts();
+  const safeYear =
+    filter.year && Number.isInteger(filter.year) && filter.year >= 2000 && filter.year <= 2100
+      ? filter.year
+      : todayParts.year;
+  const safeMonth =
+    filter.month && Number.isInteger(filter.month) && filter.month >= 1 && filter.month <= 12
+      ? filter.month
+      : todayParts.month;
+
+  const emptyResult = {
+    year: safeYear,
+    month: safeMonth,
+    calendarDocuments: [],
+    urgentDocuments: [],
+    isTruncated: false,
+    summary: {
+      totalWithDueDate: 0,
+      overdueCount: 0,
+      dueSoonCount: 0,
+      thisMonthCount: 0,
+    },
+  };
+
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return emptyResult;
+  }
+
+  const userRole = session.user.role;
+  const isLocalPoViewer = userRole === user_role.local_po_user;
+
+  // Fail-closed for unknown/null roles
+  if (
+    userRole !== user_role.admin &&
+    userRole !== user_role.department_user &&
+    userRole !== user_role.local_po_user
+  ) {
+    return emptyResult;
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const baseWhere: Prisma.documentsWhereInput = {
+    deleted_at: null,
+    due_date: { not: null },
+  };
+
+  const MAX_TRACKING_CALENDAR_DOCS = 300;
+  const MAX_TRACKING_KEYWORD_LEN = 100;
+  const MAX_TRACKING_DEPT_IDS = 50;
+
+  const validDeptIds = Array.from(
+    new Set(
+      (filter.departmentIds || []).filter((id) => Number.isInteger(id) && id > 0),
+    ),
+  ).slice(0, MAX_TRACKING_DEPT_IDS);
+  const validPriorities = Array.from(
+    new Set(
+      (filter.priorities || []).filter((p): p is doc_priority =>
+        ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(String(p)),
+      ),
+    ),
+  );
+  const validPublishStatuses = Array.from(
+    new Set(
+      (filter.publishStatuses || []).filter(
+        (s): s is 'published' | 'draft' => s === 'published' || s === 'draft',
+      ),
+    ),
+  );
+
+  // RBAC Scoping & Isolation
+  if (userRole === user_role.department_user) {
+    if (!session.user.department_id) {
+      return emptyResult;
+    }
+    baseWhere.department_id = session.user.department_id;
+  } else if (userRole === user_role.local_po_user) {
+    if (!session.user.local_po_id) {
+      return emptyResult;
+    }
+    // Local PO users ONLY see published documents assigned to their own post office
+    baseWhere.is_published = true;
+    baseWhere.document_acknowledgements = {
+      some: { local_po_id: session.user.local_po_id },
+    };
+    // Allow local_po_user to filter by sending department
+    if (validDeptIds.length > 0) {
+      baseWhere.department_id = { in: validDeptIds };
+    } else if (
+      filter.departmentId &&
+      Number.isInteger(filter.departmentId) &&
+      filter.departmentId > 0
+    ) {
+      baseWhere.department_id = filter.departmentId;
+    }
+  } else if (validDeptIds.length > 0) {
+    baseWhere.department_id = { in: validDeptIds };
+  } else if (
+    filter.departmentId &&
+    Number.isInteger(filter.departmentId) &&
+    filter.departmentId > 0
+  ) {
+    baseWhere.department_id = filter.departmentId;
+  }
+
+  if (validPriorities.length > 0) {
+    baseWhere.priority = { in: validPriorities };
+  } else if (
+    filter.priority &&
+    ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(
+      String(filter.priority),
+    )
+  ) {
+    baseWhere.priority = filter.priority;
+  }
+
+  if (isLocalPoViewer) {
+    baseWhere.is_published = true;
+  } else if (validPublishStatuses.length === 1) {
+    baseWhere.is_published = validPublishStatuses[0] === 'published';
+  } else if (validPublishStatuses.length === 0) {
+    if (filter.publishStatus === 'published') {
+      baseWhere.is_published = true;
+    } else if (filter.publishStatus === 'draft') {
+      baseWhere.is_published = false;
+    }
+  }
+
+  if (filter.keyword && filter.keyword.trim() !== '') {
+    const q = filter.keyword.trim().slice(0, MAX_TRACKING_KEYWORD_LEN);
+    const orConditions: Prisma.documentsWhereInput[] = [
+      { doc_no: { contains: q, mode: 'insensitive' } },
+      { title: { contains: q, mode: 'insensitive' } },
+      { content: { contains: q, mode: 'insensitive' } },
+      { contact_phone: { contains: q, mode: 'insensitive' } },
+      { departments: { code: { contains: q, mode: 'insensitive' } } },
+      { departments: { name: { contains: q, mode: 'insensitive' } } },
+      { document_types: { name: { contains: q, mode: 'insensitive' } } },
+      { users: { full_name: { contains: q, mode: 'insensitive' } } },
+      {
+        document_files: {
+          some: { file_name: { contains: q, mode: 'insensitive' } },
+        },
+      },
+      {
+        document_links: {
+          some: {
+            OR: [
+              { link_title: { contains: q, mode: 'insensitive' } },
+              { link_url: { contains: q, mode: 'insensitive' } },
+            ],
+          },
+        },
+      },
+    ];
+    // Prevent local_po_user from inferring other recipient POs via search
+    if (!isLocalPoViewer) {
+      orConditions.push({
+        document_acknowledgements: {
+          some: {
+            local_pos: {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { po_code: { contains: q, mode: 'insensitive' } },
+                { province: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
+      });
+    }
+    baseWhere.OR = orConditions;
+  }
+
+  const todayDate = new Date(
+    Date.UTC(todayParts.year, todayParts.month - 1, todayParts.day),
+  );
+  const soonEnd = new Date(
+    Date.UTC(todayParts.year, todayParts.month - 1, todayParts.day + 3),
+  );
+  const monthStart = new Date(Date.UTC(safeYear, safeMonth - 1, 1));
+  const monthEnd = new Date(Date.UTC(safeYear, safeMonth, 0));
+  const gridStart = new Date(Date.UTC(safeYear, safeMonth - 1, 1 - 7));
+  const gridEnd = new Date(Date.UTC(safeYear, safeMonth, 7));
+
+  const documentInclude = {
+    departments: {
+      select: {
+        id: true,
+        code: true,
+        name: true,
+      },
+    },
+    document_types: {
+      select: {
+        id: true,
+        name: true,
+      },
+    },
+    document_files: {
+      select: {
+        id: true,
+        file_name: true,
+        file_url: true,
+        file_size_kb: true,
+      },
+    },
+    document_links: {
+      select: {
+        id: true,
+        link_title: true,
+        link_url: true,
+      },
+    },
+    users: {
+      select: {
+        id: true,
+        full_name: true,
+        ...(!isLocalPoViewer ? { username: true } : {}),
+      },
+    },
+    document_acknowledgements: {
+      ...(isLocalPoViewer && session.user.local_po_id
+        ? { where: { local_po_id: session.user.local_po_id } }
+        : {}),
+      select: {
+        id: true,
+        local_po_id: true,
+        is_acknowledged: true,
+        acknowledged_at: true,
+        response_file_name: true,
+        response_file_url: true,
+        response_file_size_kb: true,
+        response_note: true,
+        local_pos: {
+          select: {
+            id: true,
+            po_code: true,
+            name: true,
+            province: true,
+            postcode: true,
+          },
+        },
+        users: {
+          select: {
+            id: true,
+            full_name: true,
+          },
+        },
+      },
+    },
+  } satisfies Prisma.documentsInclude;
+
+  const [
+    rawCalendarDocuments,
+    urgentDocuments,
+    totalWithDueDate,
+    overdueCount,
+    dueSoonCount,
+  ] = await Promise.all([
+    prisma.documents.findMany({
+      where: {
+        AND: [baseWhere, { due_date: { gte: gridStart, lte: gridEnd } }],
+      },
+      take: MAX_TRACKING_CALENDAR_DOCS + 1,
+      orderBy: [{ due_date: 'asc' }, { is_pinned: 'desc' }, { id: 'desc' }],
+      include: documentInclude,
+    }),
+    prisma.documents.findMany({
+      where: {
+        AND: [baseWhere, { due_date: { lte: soonEnd } }],
+      },
+      take: 60,
+      orderBy: [{ due_date: 'asc' }, { id: 'desc' }],
+      include: documentInclude,
+    }),
+    prisma.documents.count({ where: baseWhere }),
+    prisma.documents.count({
+      where: { AND: [baseWhere, { due_date: { lt: todayDate } }] },
+    }),
+    prisma.documents.count({
+      where: {
+        AND: [baseWhere, { due_date: { gte: todayDate, lte: soonEnd } }],
+      },
+    }),
+  ]);
+
+  const isTruncated = rawCalendarDocuments.length > MAX_TRACKING_CALENDAR_DOCS;
+  const calendarDocuments = isTruncated
+    ? rawCalendarDocuments.slice(0, MAX_TRACKING_CALENDAR_DOCS)
+    : rawCalendarDocuments;
+
+  const thisMonthCount = isTruncated
+    ? await prisma.documents.count({
+        where: {
+          AND: [baseWhere, { due_date: { gte: monthStart, lte: monthEnd } }],
+        },
+      })
+    : calendarDocuments.filter(
+        (d) => d.due_date && d.due_date >= monthStart && d.due_date <= monthEnd,
+      ).length;
+
+  return {
+    year: safeYear,
+    month: safeMonth,
+    calendarDocuments,
+    urgentDocuments,
+    isTruncated,
+    summary: {
+      totalWithDueDate,
+      overdueCount,
+      dueSoonCount,
+      thisMonthCount,
+    },
+  };
 }
 
 

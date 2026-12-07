@@ -59,16 +59,17 @@ export default function ExportSection({
       "เลขที่เอกสาร",
       "ชื่อเรื่อง",
       "ลงวันที่",
+      "วันที่กำหนดส่งงาน",
       "ส่วน",
       "ประเภทบันทึก",
       "ผู้จัดทำ",
       "ชั้นความเร็ว",
       "จำนวน ปณ. ปลายทาง",
-      "รับทราบแล้ว (แห่ง)",
-      "ยังค้างรับทราบ (แห่ง)",
-      "เปอร์เซ็นต์รับทราบ",
-      "รายชื่อ ปณ. ที่รับทราบแล้ว",
-      "รายชื่อ ปณ. ที่ยังค้างรับทราบ",
+      "ส่งไฟล์แล้ว (แห่ง)",
+      "รอส่งไฟล์ (แห่ง)",
+      "เปอร์เซ็นต์ส่งไฟล์",
+      "รายชื่อ ปณ. ที่ส่งไฟล์แล้ว",
+      "รายชื่อ ปณ. ที่รอส่งไฟล์",
     ];
 
     const rows = exportData.map((d) => [
@@ -76,6 +77,7 @@ export default function ExportSection({
       escapeCsvCell(d.doc_no),
       escapeCsvCell(d.title),
       escapeCsvCell(d.doc_date),
+      escapeCsvCell(d.due_date),
       escapeCsvCell(d.department),
       escapeCsvCell(d.doc_type),
       escapeCsvCell(d.creator),
@@ -98,7 +100,7 @@ export default function ExportSection({
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `รายงานสรุปการรับทราบคำสั่งการ_ปณภ6_${new Date().toISOString().slice(0, 10)}.csv`,
+      `รายงานสรุปการส่งไฟล์ตอบกลับ_ปณภ6_${new Date().toISOString().slice(0, 10)}.csv`,
     );
     document.body.appendChild(link);
     link.click();
@@ -125,7 +127,7 @@ export default function ExportSection({
     <>
       <AdminSectionHeader
         title="รายงานและส่งออก (Export)"
-        subtitle="สรุปและส่งออกข้อมูลการรับทราบคำสั่งการของ ปณ. ปลายทางเป็นไฟล์ Excel (.csv)"
+        subtitle="สรุปและส่งออกข้อมูลการส่งไฟล์ตอบกลับของ ปณ. ปลายทางเป็นไฟล์ Excel (.csv)"
         badge="Excel (.csv)"
         badgeClass="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800"
         iconBgClass="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/60"
@@ -144,11 +146,11 @@ export default function ExportSection({
                   className="text-emerald-600 dark:text-emerald-400 shrink-0"
                 />
                 <span>
-                  ส่งออกรายงานการรับทราบเอกสารสั่งการ (Acknowledgement Export)
+                  ส่งออกรายงานการส่งไฟล์ตอบกลับเอกสาร (Response Export)
                 </span>
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                ส่งออกรายงานสรุปการรับทราบคำสั่งการของ ปณ. ปลายทางทุกแห่งเป็นไฟล์
+                ส่งออกรายงานสรุปการส่งไฟล์ตอบกลับ PDF ของ ปณ. ปลายทางทุกแห่งเป็นไฟล์
                 Excel (.csv) สำหรับนำเสนอผู้บริหาร
               </p>
             </div>
@@ -204,9 +206,10 @@ export default function ExportSection({
                   <th className="py-2.5 px-3.5">เลขที่ / เรื่อง</th>
                   <th className="py-2.5 px-3.5">ส่วนงาน</th>
                   <th className="py-2.5 px-3.5">ลงวันที่</th>
+                  <th className="py-2.5 px-3.5">กำหนดส่งงาน</th>
                   <th className="py-2.5 px-3.5 text-center">เป้าหมาย (ปณ.)</th>
-                  <th className="py-2.5 px-3.5 text-center">รับทราบแล้ว</th>
-                  <th className="py-2.5 px-3.5 text-center">ค้างรับทราบ</th>
+                  <th className="py-2.5 px-3.5 text-center">ส่งไฟล์แล้ว</th>
+                  <th className="py-2.5 px-3.5 text-center">รอส่งไฟล์</th>
                   <th className="py-2.5 px-3.5">ความคืบหน้า</th>
                 </tr>
               </thead>
@@ -214,7 +217,7 @@ export default function ExportSection({
                 {exportLoading ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="py-8 text-center text-slate-400"
                     >
                       <CircularProgress size={20} className="mb-2" />
@@ -224,7 +227,7 @@ export default function ExportSection({
                 ) : filteredExportRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="py-8 text-center text-slate-400"
                     >
                       ไม่พบข้อมูลสำหรับส่งออกรายงาน
@@ -251,6 +254,9 @@ export default function ExportSection({
                         </td>
                         <td className="py-2.5 px-3.5 text-slate-500 whitespace-nowrap font-mono text-[11px]">
                           {r.doc_date}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-slate-500 whitespace-nowrap font-mono text-[11px]">
+                          {r.due_date || "-"}
                         </td>
                         <td className="py-2.5 px-3.5 text-center font-semibold text-slate-700 dark:text-slate-300">
                           {r.target_count}

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   UploadCloud,
   FileText,
+  FileUp,
   FileSpreadsheet,
   Presentation,
   Image as ImageIcon,
@@ -59,6 +60,7 @@ export interface UploadPolicyPanelProps {
 
 const CATEGORY_ICONS: Record<UploadPolicyCategory, React.ReactNode> = {
   documents: <FileText size={18} strokeWidth={1.75} />,
+  responses: <FileUp size={18} strokeWidth={1.75} />,
   manuals: <BookOpen size={18} strokeWidth={1.75} />,
   news: <Megaphone size={18} strokeWidth={1.75} />,
   popups: <Sparkles size={18} strokeWidth={1.75} />,
@@ -201,6 +203,13 @@ function getFriendlySizeHint(
     if (mb <= 8) return "เหมาะกับภาพถ่ายจากมือถือทั่วไปและโปสเตอร์";
     if (mb <= 12) return "เหมาะกับภาพความละเอียดสูงจากกล้องหรือแบนเนอร์ (แนะนำ)";
     return "รองรับภาพความละเอียดสูงมาก แต่อาจใช้เวลาอัปโหลดนานขึ้น";
+  }
+  if (category === "responses") {
+    if (mb <= 5) return "เหมาะกับไฟล์ตอบกลับหรือหนังสือราชการทั่วไป 5–20 หน้า";
+    if (mb <= 15) return "เหมาะกับไฟล์รายงานตอบกลับ PDF หรือภาพหลักฐานหลายหน้า";
+    if (mb <= 25)
+      return "เหมาะกับเอกสารสแกนละเอียด รายงานผลการปฏิบัติงาน หรือหลักฐานประกอบ (แนะนำ)";
+    return "รองรับไฟล์ตอบกลับขนาดใหญ่มาก (อาจใช้เวลาอัปโหลดนานขึ้นในบางที่ทำการ)";
   }
   if (mb <= 5) return "เหมาะกับหนังสือราชการทั่วไป 5–20 หน้า";
   if (mb <= 15) return "เหมาะกับไฟล์ PDF หรือเอกสารที่มีรูปประกอบหลายหน้า";
@@ -886,7 +895,11 @@ export default function UploadPolicyPanel({
                     className="text-[#0284c7] shrink-0"
                   />
                   <span>
-                    หมวดคู่มือระบบงานอัปโหลดได้ทีละ 1 ไฟล์ต่อ 1 คู่มือ
+                    {selectedCategory === "responses"
+                      ? "หมวดไฟล์ตอบกลับ ปณ. อัปโหลดได้ทีละ 1 ไฟล์ต่อ 1 เอกสาร (การส่งไฟล์ใหม่จะแทนที่ไฟล์เดิมอัตโนมัติ)"
+                      : selectedCategory === "manuals"
+                        ? "หมวดคู่มือระบบงานอัปโหลดได้ทีละ 1 ไฟล์ต่อ 1 คู่มือ"
+                        : "หมวดนี้อัปโหลดได้ทีละ 1 ไฟล์ต่อรายการ"}
                   </span>
                 </div>
               )}
@@ -1230,6 +1243,18 @@ export default function UploadPolicyPanel({
                     บล็อกไฟล์โปรแกรมและสคริปต์อันตรายถาวร ผู้ดูแลไม่สามารถเผลอเปิดได้
                   </span>
                 </li>
+                {selectedCategory === "responses" && (
+                  <li className="flex items-start gap-2">
+                    <Check
+                      size={14}
+                      strokeWidth={2.5}
+                      className="text-[#10b981] mt-0.5 shrink-0"
+                    />
+                    <span>
+                      สแกนสคริปต์อันตรายใน PDF อัตโนมัติ และเก็บในพื้นที่ส่วนตัวที่เข้าถึงได้เฉพาะที่ทำการผู้ส่งและส่วนงานเจ้าของเรื่อง
+                    </span>
+                  </li>
+                )}
                 <li className="flex items-start gap-2">
                   <Check
                     size={14}

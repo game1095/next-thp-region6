@@ -17,7 +17,7 @@ import DepartmentBadge, {
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
-import { acknowledgeDocument, softDeleteDocument } from "@/actions/documents";
+import { softDeleteDocument } from "@/actions/documents";
 import { searchDashboardDocuments } from "@/actions/dashboard";
 import {
   LayoutGrid,
@@ -37,6 +37,7 @@ import {
   ChevronRight,
   Eye,
   FileEdit,
+  FileUp,
   Trash2,
   Calendar,
   ArrowUpDown,
@@ -54,12 +55,14 @@ import { DashboardTableSkeletonRows } from "@/components/ui/Skeleton";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import DocumentCreateModal from "@/components/documents/DocumentCreateModal";
+import DocumentResponseModal, {
+  type ResponseModalDocument,
+} from "@/components/documents/DocumentResponseModal";
+import DueDateBadge from "@/components/shared/DueDateBadge";
 import LocalPoPendingAckSection from "./_components/LocalPoPendingAckSection";
 import { motion } from "framer-motion";
 import { fadeUpVariants, smoothTransition } from "@/lib/animations";
 import {
-  sweetAlertSuccess,
-  sweetAlertError,
   sweetAlertConfirm,
   sweetAlertToast,
 } from "@/lib/sweetalert";
@@ -88,6 +91,10 @@ interface DocumentAckItem {
   id?: number;
   is_acknowledged: boolean | null;
   local_po_id?: number | null;
+  response_file_name?: string | null;
+  response_file_url?: string | null;
+  response_file_size_kb?: number | null;
+  response_note?: string | null;
   local_pos?: LocalPoItem | null;
   users?: { id: number; full_name: string } | null;
 }
@@ -98,6 +105,7 @@ interface DashboardDocument {
   title: string;
   priority?: doc_priority | null;
   doc_date?: Date | string | null;
+  due_date?: Date | string | null;
   is_pinned?: boolean | null;
   department_id?: number | null;
   departments?: DepartmentItem | null;
@@ -184,12 +192,14 @@ const getAuditBadgeStyle = (action: string) => {
       label: upper.includes("SOFT") ? "ย้ายลงถังขยะ" : "ลบข้อมูล",
     };
   }
-  if (upper.includes("ACKNOWLEDGE")) {
+  if (upper.includes("RESPONSE_") || upper.includes("ACKNOWLEDGE")) {
     return {
       dot: "bg-[#0284c7]",
       badge:
         "bg-[#e0f2fe] text-[#0369a1] border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60",
-      label: "รับทราบคำสั่ง",
+      label: upper.includes("UPDATE_RESPONSE")
+        ? "อัปเดตไฟล์ตอบกลับ"
+        : "ส่งไฟล์ตอบกลับ",
     };
   }
   if (
@@ -243,7 +253,8 @@ export default function DashboardClient({
   localPos = [],
 }: DashboardClientProps) {
   const router = useRouter();
-  const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
+  const [responseModalDoc, setResponseModalDoc] =
+    useState<ResponseModalDocument | null>(null);
   const [locallyAcknowledgedIds, setLocallyAcknowledgedIds] = useState<
     number[]
   >([]);
@@ -319,32 +330,6 @@ export default function DashboardClient({
     [router],
   );
 
-  const handleQuickAcknowledge = useCallback(
-    async (docId: number) => {
-      try {
-        setAcknowledgingId(docId);
-        await acknowledgeDocument(docId);
-        setLocallyAcknowledgedIds((prev) =>
-          prev.includes(docId) ? prev : [...prev, docId],
-        );
-        await sweetAlertSuccess(
-          "รับทราบเอกสารแล้ว",
-          "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-        );
-        router.refresh();
-      } catch (err: unknown) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : "เกิดข้อผิดพลาดในการรับทราบ";
-        await sweetAlertError("เกิดข้อผิดพลาด", message);
-      } finally {
-        setAcknowledgingId(null);
-      }
-    },
-    [router],
-  );
-
   const pendingAckDocuments = useMemo(() => {
     if (data.role !== "local_po_user" || !data.pendingAcks) return [];
     const ackedSet = new Set(locallyAcknowledgedIds);
@@ -358,6 +343,33 @@ export default function DashboardClient({
     }
     return list;
   }, [data.role, data.pendingAcks, locallyAcknowledgedIds]);
+
+  const handleQuickAcknowledge = useCallback(
+    (docId: number) => {
+      const targetDoc =
+        pendingAckDocuments.find((d) => d.id === docId) ||
+        (data.assignedDocs || []).find((d) => d.id === docId) ||
+        (searchResults || []).find((d) => d.id === docId);
+
+      if (!targetDoc) return;
+      const userAck = targetDoc.document_acknowledgements?.[0];
+      setResponseModalDoc({
+        id: targetDoc.id,
+        doc_no: targetDoc.doc_no,
+        title: targetDoc.title,
+        due_date: targetDoc.due_date,
+        existingResponse: userAck?.response_file_url
+          ? {
+              file_name: userAck.response_file_name,
+              file_url: userAck.response_file_url,
+              file_size_kb: userAck.response_file_size_kb,
+              note: userAck.response_note,
+            }
+          : null,
+      });
+    },
+    [pendingAckDocuments, data.assignedDocs, searchResults],
+  );
 
   const scrollToPendingAckSection = useCallback(() => {
     if (typeof document === "undefined") return;
@@ -643,8 +655,41 @@ export default function DashboardClient({
         } satisfies DashboardColumnMeta,
       },
       {
+        id: "due_date",
+        header: "กำหนดส่งงาน",
+        accessorFn: (row) =>
+          row.due_date ? new Date(row.due_date).getTime() : 0,
+        cell: ({ row }) => {
+          const doc = row.original;
+          const acks = doc.document_acknowledgements || [];
+          const userAck =
+            data.role === "local_po_user" ? acks[0] ?? null : null;
+          const totalTarget = acks.length;
+          const ackCount = acks.filter((a) => a.is_acknowledged).length;
+          const isCompleted =
+            data.role === "local_po_user" && userAck
+              ? Boolean(userAck.is_acknowledged)
+              : totalTarget > 0 && ackCount === totalTarget;
+
+          return (
+            <DueDateBadge
+              dueDate={doc.due_date}
+              variant="table"
+              isCompleted={isCompleted}
+              completedLabel={
+                data.role === "local_po_user" ? "ส่งไฟล์แล้ว" : "ส่งครบแล้ว"
+              }
+            />
+          );
+        },
+        meta: {
+          headerClassName: "py-2.5 px-3.5 w-32 whitespace-nowrap text-left",
+          cellClassName: "py-3 px-3.5 whitespace-nowrap",
+        } satisfies DashboardColumnMeta,
+      },
+      {
         id: "acknowledgement",
-        header: () => <div className="text-center">การรับทราบ</div>,
+        header: () => <div className="text-center">การส่งไฟล์ตอบกลับ</div>,
         accessorFn: (row) => {
           const userAck =
             data.role === "local_po_user" && row.document_acknowledgements
@@ -676,7 +721,7 @@ export default function DashboardClient({
                 userAck.is_acknowledged ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
                     <CheckCircle2 size={12} strokeWidth={2} />
-                    <span>รับทราบแล้ว</span>
+                    <span>ส่งไฟล์แล้ว</span>
                   </span>
                 ) : (
                   <motion.button
@@ -686,17 +731,10 @@ export default function DashboardClient({
                       e.stopPropagation();
                       handleQuickAcknowledge(doc.id);
                     }}
-                    disabled={acknowledgingId === doc.id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white shadow-[0_1px_2px_0_rgba(2,132,199,0.28)] transition-colors cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white shadow-[0_1px_2px_0_rgba(2,132,199,0.28)] transition-colors cursor-pointer"
                   >
-                    {acknowledgingId === doc.id ? (
-                      <CircularProgress size={11} color="inherit" />
-                    ) : (
-                      <>
-                        <CheckCircle2 size={12} strokeWidth={2} />
-                        <span>กดรับทราบ</span>
-                      </>
-                    )}
+                    <FileUp size={12} strokeWidth={2} />
+                    <span>ส่งไฟล์ตอบกลับ</span>
                   </motion.button>
                 )
               ) : totalTarget > 0 ? (
@@ -792,7 +830,6 @@ export default function DashboardClient({
     [
       data.role,
       user?.department_id,
-      acknowledgingId,
       handleQuickAcknowledge,
       handleSoftDelete,
     ],
@@ -859,7 +896,7 @@ export default function DashboardClient({
               </div>
               <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
                 ติดตามสถานะบันทึกข้อความ คำสั่งการ
-                และการรับทราบของที่ทำการไปรษณีย์ในสังกัด
+                และการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์ในสังกัด
               </p>
             </div>
           </div>
@@ -915,7 +952,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  อัตราการรับทราบ
+                  อัตราการส่งไฟล์ตอบกลับ
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 size={17} strokeWidth={1.75} />
@@ -953,7 +990,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  รอ ปณ. รับทราบ
+                  รอ ปณ. ส่งไฟล์
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Clock3 size={17} strokeWidth={1.75} />
@@ -968,7 +1005,7 @@ export default function DashboardClient({
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {adminPendingAcks > 0
                   ? "คลิกเพื่อกรองรายการรอดำเนินการ"
-                  : "รับทราบครบทุกรายการแล้ว"}
+                  : "ส่งไฟล์ตอบกลับครบทุกรายการแล้ว"}
               </span>
             </motion.div>
 
@@ -1039,7 +1076,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  ที่ทำการรับทราบแล้ว
+                  ที่ทำการส่งไฟล์แล้ว
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 size={17} strokeWidth={1.75} />
@@ -1074,7 +1111,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  รอที่ทำการรับทราบ
+                  รอที่ทำการส่งไฟล์
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Clock3 size={17} strokeWidth={1.75} />
@@ -1088,8 +1125,8 @@ export default function DashboardClient({
               </div>
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {deptPendingAcks > 0
-                  ? "คลิกเพื่อดูรายการที่รอรับทราบ"
-                  : "รับทราบครบทุกรายการแล้ว"}
+                  ? "คลิกเพื่อดูรายการที่รอส่งไฟล์"
+                  : "ส่งไฟล์ตอบกลับครบทุกรายการแล้ว"}
               </span>
             </motion.div>
           </div>
@@ -1129,7 +1166,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  รับทราบแล้ว
+                  ส่งไฟล์แล้ว
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 size={17} strokeWidth={1.75} />
@@ -1164,7 +1201,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  ค้างการรับทราบ
+                  ค้างส่งไฟล์ตอบกลับ
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Clock3 size={17} strokeWidth={1.75} />
@@ -1178,8 +1215,8 @@ export default function DashboardClient({
               </div>
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {poPendingAcks > 0
-                  ? "คลิกเพื่อไปยังรายการที่ยังไม่กดรับทราบ"
-                  : "ดำเนินการรับทราบครบทั้งหมดแล้ว"}
+                  ? "คลิกเพื่อไปยังรายการที่ยังไม่ส่งไฟล์ตอบกลับ"
+                  : "ดำเนินการส่งไฟล์ตอบกลับครบทั้งหมดแล้ว"}
               </span>
             </motion.div>
           </div>
@@ -1191,7 +1228,7 @@ export default function DashboardClient({
         <LocalPoPendingAckSection
           documents={pendingAckDocuments}
           localPoName={data.localPo?.name}
-          acknowledgingId={acknowledgingId}
+          acknowledgingId={null}
           onViewDocument={(doc) => setSelectedDoc(doc)}
           onAcknowledge={handleQuickAcknowledge}
         />
@@ -1590,6 +1627,25 @@ export default function DashboardClient({
                         )}
                         <span className="line-clamp-2">{doc.title}</span>
                       </p>
+                      {doc.due_date && (
+                        <div className="pt-1">
+                          <DueDateBadge
+                            dueDate={doc.due_date}
+                            variant="compact"
+                            prefixLabel="กำหนดส่ง"
+                            isCompleted={
+                              data.role === "local_po_user" && userAck
+                                ? Boolean(userAck.is_acknowledged)
+                                : totalTarget > 0 && ackCount === totalTarget
+                            }
+                            completedLabel={
+                              data.role === "local_po_user"
+                                ? "ส่งไฟล์แล้ว"
+                                : "ส่งครบแล้ว"
+                            }
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div
@@ -1601,28 +1657,21 @@ export default function DashboardClient({
                           userAck.is_acknowledged ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] border border-emerald-200/80">
                               <CheckCircle2 size={12} strokeWidth={2} />
-                              <span>รับทราบแล้ว</span>
+                              <span>ส่งไฟล์แล้ว</span>
                             </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleQuickAcknowledge(doc.id)}
-                              disabled={acknowledgingId === doc.id}
                               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] text-white cursor-pointer"
                             >
-                              {acknowledgingId === doc.id ? (
-                                <CircularProgress size={11} color="inherit" />
-                              ) : (
-                                <>
-                                  <CheckCircle2 size={12} strokeWidth={2} />
-                                  <span>กดรับทราบ</span>
-                                </>
-                              )}
+                              <FileUp size={12} strokeWidth={2} />
+                              <span>ส่งไฟล์ตอบกลับ</span>
                             </button>
                           )
                         ) : totalTarget > 0 ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#f1f5f9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
-                            รับทราบ {ackCount}/{totalTarget} ปณ.
+                            ส่งไฟล์แล้ว {ackCount}/{totalTarget} ปณ.
                           </span>
                         ) : null}
                       </div>
@@ -1917,7 +1966,7 @@ export default function DashboardClient({
               <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
-                    ความคืบหน้าการรับทราบ
+                    ความคืบหน้าการส่งไฟล์ตอบกลับ
                   </h3>
                   <span className="font-mono text-xs font-semibold text-[#059669] dark:text-emerald-400">
                     {deptAckPercentage}%
@@ -1932,7 +1981,7 @@ export default function DashboardClient({
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <div className="p-3 rounded-[10px] bg-[#ecfdf5]/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50">
                     <span className="text-[11px] text-[#059669] dark:text-emerald-400 block">
-                      รับทราบแล้ว
+                      ส่งไฟล์แล้ว
                     </span>
                     <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
                       {deptCompletedAcks}
@@ -1940,7 +1989,7 @@ export default function DashboardClient({
                   </div>
                   <div className="p-3 rounded-[10px] bg-[#fffbeb]/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50">
                     <span className="text-[11px] text-[#d97706] dark:text-amber-400 block">
-                      รอรับทราบ
+                      รอส่งไฟล์
                     </span>
                     <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
                       {deptPendingAcks}
@@ -1978,7 +2027,7 @@ export default function DashboardClient({
                         strokeWidth={1.75}
                         className="text-[#f59e0b]"
                       />
-                      <span>คำสั่งค้างรับทราบ</span>
+                      <span>คำสั่งรอส่งไฟล์ตอบกลับ</span>
                     </span>
                     <span
                       className={`font-mono font-semibold ${poPendingAcks > 0
@@ -1996,7 +2045,7 @@ export default function DashboardClient({
                         strokeWidth={1.75}
                         className="text-[#10b981]"
                       />
-                      <span>รับทราบเรียบร้อยแล้ว</span>
+                      <span>ส่งไฟล์ตอบกลับแล้ว</span>
                     </span>
                     <span className="font-mono font-semibold text-[#059669] dark:text-emerald-400">
                       {poCompletedAcks} ฉบับ
@@ -2012,7 +2061,7 @@ export default function DashboardClient({
                     className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-[10px] bg-[#fffbeb] hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-[#b45309] dark:text-amber-300 font-semibold text-xs transition-colors border border-amber-200/80 dark:border-amber-800/70 cursor-pointer"
                   >
                     <Clock3 size={14} strokeWidth={1.75} />
-                    <span>ดูรายการที่ยังไม่กดรับทราบ</span>
+                    <span>ดูรายการที่ยังไม่ส่งไฟล์ตอบกลับ</span>
                   </motion.button>
                 )}
               </div>
@@ -2170,7 +2219,14 @@ export default function DashboardClient({
 
       {/* Document Detail In-App Modal */}
       <DocumentDetailModal
-        document={selectedDoc}
+        document={
+          selectedDoc
+            ? (displayDocs.find((d) => d.id === selectedDoc.id) ??
+              data.recentDocs?.find((d) => d.id === selectedDoc.id) ??
+              pendingAckDocuments.find((d) => d.id === selectedDoc.id) ??
+              selectedDoc)
+            : null
+        }
         isOpen={!!selectedDoc}
         onClose={() => setSelectedDoc(null)}
         currentUser={user}
@@ -2223,6 +2279,25 @@ export default function DashboardClient({
           docTypes={docTypes}
           localPos={localPos}
           currentUser={user}
+        />
+      )}
+      {/* PO Response PDF Upload Modal (Local PO only) */}
+      {data.role === "local_po_user" && (
+        <DocumentResponseModal
+          document={responseModalDoc}
+          isOpen={!!responseModalDoc}
+          onClose={() => setResponseModalDoc(null)}
+          onSuccess={() => {
+            if (responseModalDoc?.id) {
+              setLocallyAcknowledgedIds((prev) =>
+                prev.includes(responseModalDoc.id)
+                  ? prev
+                  : [...prev, responseModalDoc.id],
+              );
+            }
+            setResponseModalDoc(null);
+            router.refresh();
+          }}
         />
       )}
     </motion.div>

@@ -86,7 +86,12 @@ export function DocumentTableSkeletonRows({
             <Skeleton className="w-16 h-3.5 mx-auto rounded" />
           </td>
 
-          {/* 7. การรับทราบ */}
+          {/* 6.5. กำหนดส่งงาน */}
+          <td className="py-3.5 px-3.5 text-center">
+            <Skeleton className="w-20 h-5 mx-auto rounded-md" />
+          </td>
+
+          {/* 7. การส่งไฟล์ตอบกลับ */}
           <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-14 h-4 mx-auto rounded-full" />
           </td>
@@ -137,6 +142,10 @@ export function DashboardTableSkeletonRows({ rows = 5 }: { rows?: number }) {
           {/* Date */}
           <td className="py-3.5 px-3.5 text-center">
             <Skeleton className="w-16 h-3.5 mx-auto rounded" />
+          </td>
+          {/* Due Date */}
+          <td className="py-3.5 px-3.5 text-center">
+            <Skeleton className="w-20 h-5 mx-auto rounded-md" />
           </td>
           {/* Acknowledgement Status */}
           <td className="py-3.5 px-4 text-center">
@@ -215,7 +224,8 @@ export function DocumentsPageSkeleton() {
                 <th className="py-2.5 px-4">เลขที่ / ชื่อเรื่อง</th>
                 <th className="py-2.5 px-3 w-28 text-center">สถานะ</th>
                 <th className="py-2.5 px-3.5 w-24">ลงวันที่</th>
-                <th className="py-2.5 px-3.5 w-28 text-center">การรับทราบ</th>
+                <th className="py-2.5 px-3.5 w-32">กำหนดส่งงาน</th>
+                <th className="py-2.5 px-3.5 w-28 text-center">การส่งไฟล์ตอบกลับ</th>
                 <th className="py-2.5 px-4 w-32 text-center">จัดการ</th>
               </tr>
             </thead>
@@ -311,7 +321,7 @@ export function DashboardPageSkeleton() {
                   <th className="py-2.5 px-3 w-28">ประเภทเอกสาร</th>
                   <th className="py-2.5 px-4">ชื่อเรื่อง / เลขที่คำสั่ง</th>
                   <th className="py-2.5 px-3.5 w-24">ลงวันที่</th>
-                  <th className="py-2.5 px-3.5 w-28 text-center">การรับทราบ</th>
+                  <th className="py-2.5 px-3.5 w-28 text-center">การส่งไฟล์ตอบกลับ</th>
                   <th className="py-2.5 px-4 w-28 text-center">จัดการ</th>
                 </tr>
               </thead>

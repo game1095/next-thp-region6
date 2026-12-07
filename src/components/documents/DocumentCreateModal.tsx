@@ -21,6 +21,7 @@ import {
   Search,
   Paperclip,
   CheckCircle2,
+  CalendarClock,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -36,6 +37,10 @@ import {
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
+import DueDateField from "@/components/documents/DueDateField";
+import DueDateBadge, {
+  formatThaiDueDate,
+} from "@/components/shared/DueDateBadge";
 
 interface Department {
   id: number;
@@ -65,6 +70,7 @@ interface DocumentCreateModalProps {
   docTypes: DocType[];
   localPos: LocalPo[];
   currentUser: any;
+  initialDueDate?: string;
 }
 
 export default function DocumentCreateModal({
@@ -75,8 +81,11 @@ export default function DocumentCreateModal({
   docTypes,
   localPos,
   currentUser,
+  initialDueDate = "",
 }: DocumentCreateModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dueDateSectionRef = useRef<HTMLDivElement>(null);
+  const prevSelectedPosCountRef = useRef<number>(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -87,6 +96,7 @@ export default function DocumentCreateModal({
   const [docDate, setDocDate] = useState(
     new Date().toISOString().substring(0, 10),
   );
+  const [dueDate, setDueDate] = useState(initialDueDate);
   const [deptId, setDeptId] = useState<number>(
     currentUser?.department_id || departments[0]?.id || 1,
   );
@@ -118,6 +128,7 @@ export default function DocumentCreateModal({
       setDocNo("");
       setTitle("");
       setDocDate(new Date().toISOString().substring(0, 10));
+      setDueDate(initialDueDate);
       setDeptId(currentUser?.department_id || departments[0]?.id || 1);
       setDocTypeId(docTypes[0]?.id || 1);
       setContent("");
@@ -130,9 +141,25 @@ export default function DocumentCreateModal({
       setLinkTitleInput("");
       setLinkUrlInput("");
       setSelectedPos([]);
+      prevSelectedPosCountRef.current = 0;
       setError(null);
     }
-  }, [isOpen, currentUser, departments, docTypes]);
+  }, [isOpen, currentUser, departments, docTypes, initialDueDate]);
+
+  // Smoothly reveal the contextual due-date card when user selects their first target PO
+  useEffect(() => {
+    const prevCount = prevSelectedPosCountRef.current;
+    prevSelectedPosCountRef.current = selectedPos.length;
+    if (prevCount === 0 && selectedPos.length > 0) {
+      const timer = setTimeout(() => {
+        dueDateSectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedPos.length]);
 
   // Handle ESC key
   useEffect(() => {
@@ -361,6 +388,8 @@ export default function DocumentCreateModal({
         doc_no: docNo.trim() || undefined,
         title: title.trim(),
         doc_date: docDate || undefined,
+        due_date:
+          selectedPos.length > 0 && dueDate.trim() ? dueDate.trim() : null,
         department_id: Number(deptId),
         doc_type_id: Number(docTypeId),
         content: content.trim() || undefined,
@@ -435,7 +464,7 @@ export default function DocumentCreateModal({
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     กรอกข้อมูลสารบรรณ แนบไฟล์เอกสารหลายรายการ
-                    และกำหนดที่ทำการปลายทางที่ต้องรับทราบ
+                    และกำหนดที่ทำการปลายทางที่ต้องส่งไฟล์ตอบกลับ
                   </p>
                 </div>
               </div>
@@ -864,13 +893,76 @@ export default function DocumentCreateModal({
                   </div>
                 </div>
 
-                {/* 3. กำหนดที่ทำการไปรษณีย์ปลายทางที่ต้องรับทราบ (Acknowledgement) */}
+                {/* 3. กำหนดที่ทำการไปรษณีย์ปลายทางที่ต้องส่งไฟล์ตอบกลับ */}
                 <LocalPoSelector
                   localPos={localPos}
                   selectedPos={selectedPos}
                   onChange={setSelectedPos}
                   disabled={submitting}
                 />
+
+                {/* 4. วันที่กำหนดส่งงาน (Contextual: แสดงเมื่อมีการเลือกที่ทำการปลายทาง) */}
+                <div ref={dueDateSectionRef}>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {selectedPos.length > 0 ? (
+                      <motion.div
+                        key="due-date-active"
+                        initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <DueDateField
+                          id="create-doc-due-date"
+                          title="5. วันที่กำหนดส่งงาน"
+                          value={dueDate}
+                          onChange={setDueDate}
+                          docDate={docDate}
+                          recipientCount={selectedPos.length}
+                          disabled={submitting}
+                          compact
+                        />
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="due-date-hint"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.15 }}
+                        className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed text-[11px] transition-colors ${
+                          initialDueDate
+                            ? "bg-[#eff6ff]/80 dark:bg-sky-950/30 border-sky-300/80 dark:border-sky-800/80 text-[#0369a1] dark:text-sky-300"
+                            : "bg-white/60 dark:bg-slate-800/30 border-[#cbd5e1]/80 dark:border-slate-700/70 text-[#64748b] dark:text-slate-400"
+                        }`}
+                      >
+                        <div
+                          className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
+                            initialDueDate
+                              ? "bg-[#e0f2fe] dark:bg-sky-900/60 text-[#0284c7] dark:text-sky-400"
+                              : "bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8]"
+                          }`}
+                        >
+                          <CalendarClock size={13} strokeWidth={1.75} />
+                        </div>
+                        <span className="leading-snug">
+                          {initialDueDate ? (
+                            <>
+                              เตรียมวันที่กำหนดส่งจากปฏิทินไว้ที่{" "}
+                              <strong className="font-semibold">
+                                {formatThaiDueDate(initialDueDate, "short")}
+                              </strong>{" "}
+                              — เลือกที่ทำการปลายทางด้านบนอย่างน้อย 1 แห่ง
+                              เพื่อเปิดกำหนดวันส่งงาน
+                            </>
+                          ) : (
+                            "เลือกที่ทำการไปรษณีย์ปลายทางด้านบน เพื่อเปิดกำหนดวันที่ส่งงานสำหรับติดตามผล (ถ้ามี)"
+                          )}
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             </form>
 
@@ -900,6 +992,17 @@ export default function DocumentCreateModal({
                   </strong>{" "}
                   แห่ง
                 </span>
+                {selectedPos.length > 0 && dueDate && (
+                  <>
+                    <span>•</span>
+                    <DueDateBadge
+                      dueDate={dueDate}
+                      variant="compact"
+                      prefixLabel="กำหนดส่ง"
+                      showRelative={false}
+                    />
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">

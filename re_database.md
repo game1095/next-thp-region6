@@ -72,6 +72,7 @@ id SERIAL PRIMARY KEY,
 doc_no VARCHAR(50),
 title TEXT NOT NULL,
 doc_date DATE DEFAULT CURRENT_DATE,
+due_date DATE,
 department_id INT REFERENCES public.departments(id),
 doc_type_id INT REFERENCES public.document_types(id),
 content TEXT,
@@ -112,6 +113,11 @@ local_po_id INT REFERENCES public.local_pos(id) ON DELETE CASCADE,
 acknowledged_by INT REFERENCES public.users(id) ON DELETE SET NULL,
 acknowledged_at TIMESTAMP,
 is_acknowledged BOOLEAN DEFAULT false,
+response_file_name VARCHAR(255),
+response_file_url TEXT,
+response_file_size_kb INT,
+response_file_sha256 VARCHAR(64),
+response_note VARCHAR(500),
 UNIQUE(document_id, local_po_id)
 );
 
@@ -254,6 +260,18 @@ ON public.welcome_popup_images (popup_id, display_order ASC);
 
 CREATE INDEX IF NOT EXISTS idx_welcome_popup_images_url
 ON public.welcome_popup_images (image_url);
+
+CREATE INDEX IF NOT EXISTS idx_documents_deleted_due_date
+ON public.documents (deleted_at, due_date);
+
+CREATE INDEX IF NOT EXISTS idx_documents_dept_deleted_due_date
+ON public.documents (department_id, deleted_at, due_date);
+
+CREATE INDEX IF NOT EXISTS idx_doc_ack_po_status
+ON public.document_acknowledgements (local_po_id, is_acknowledged);
+
+CREATE INDEX IF NOT EXISTS idx_doc_ack_response_url
+ON public.document_acknowledgements (response_file_url);
 
 -- ==========================================
 -- 5. SEED DATA (ทำงานเฉพาะเมื่อตารางยังว่าง)

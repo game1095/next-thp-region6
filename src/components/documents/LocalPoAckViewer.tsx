@@ -2,16 +2,18 @@
 
 import React, { useState, useMemo } from "react";
 import {
-  Building2,
   CheckCircle2,
   Clock3,
   Search,
   X,
   Maximize2,
-  MapPin,
   RotateCcw,
-  Check,
-  Filter,
+  FileText,
+  FileUp,
+  Eye,
+  ArrowDownToLine,
+  MessageSquareText,
+  RefreshCw,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -22,6 +24,10 @@ export interface DocumentAcknowledgement {
   local_po_id: number | null;
   is_acknowledged: boolean | null;
   acknowledged_at?: Date | string | null;
+  response_file_name?: string | null;
+  response_file_url?: string | null;
+  response_file_size_kb?: number | null;
+  response_note?: string | null;
   users?: {
     full_name?: string | null;
   } | null;
@@ -41,6 +47,7 @@ interface LocalPoAckViewerProps {
   userAck?: DocumentAcknowledgement | null;
   onAcknowledge?: () => void;
   acknowledging?: boolean;
+  onPreviewPdf?: (url: string, label?: string) => void;
 }
 
 const PROVINCE_ORDER: readonly string[] = [
@@ -60,6 +67,7 @@ export default function LocalPoAckViewer({
   userAck,
   onAcknowledge,
   acknowledging = false,
+  onPreviewPdf,
 }: LocalPoAckViewerProps) {
   const [search, setSearch] = useState("");
   const [activeProvince, setActiveProvince] = useState<string>("ALL");
@@ -67,6 +75,18 @@ export default function LocalPoAckViewer({
     "all" | "acknowledged" | "pending"
   >("all");
   const [isExpanded, setIsExpanded] = useState(false);
+  const [internalPdfPreview, setInternalPdfPreview] = useState<{
+    url: string;
+    label: string;
+  } | null>(null);
+
+  const handleOpenResponsePdf = (url: string, label: string) => {
+    if (onPreviewPdf && !isExpanded) {
+      onPreviewPdf(url, label);
+    } else {
+      setInternalPdfPreview({ url, label });
+    }
+  };
 
   const totalTarget = acknowledgements.length;
   const ackCount = useMemo(
@@ -147,7 +167,7 @@ export default function LocalPoAckViewer({
     });
   }, [acknowledgements, activeProvince, statusFilter, search]);
 
-  const renderCards = (isModalView = false) => {
+  const renderCards = () => {
     if (filteredAcks.length === 0) {
       return (
         <div className="col-span-full py-10 px-4 text-center">
@@ -210,39 +230,114 @@ export default function LocalPoAckViewer({
               {isAck ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 size={11} strokeWidth={2.2} />
-                  <span>รับทราบแล้ว</span>
+                  <span>
+                    {ack.response_file_url ? "ส่งไฟล์แล้ว" : "ยืนยันแล้ว (เดิม)"}
+                  </span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
                   <Clock3 size={11} strokeWidth={2} />
-                  <span>รอรับทราบ</span>
+                  <span>รอส่งไฟล์</span>
                 </span>
               )}
             </div>
           </div>
 
-          {/* Acknowledgement Metadata */}
+          {/* Acknowledgement & Response PDF Metadata */}
           {isAck ? (
-            <div className="pt-2 border-t border-emerald-100 dark:border-emerald-900/40 text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
-              <span className="truncate">
-                โดย:{" "}
-                <strong className="font-semibold">
-                  {ack.users?.full_name || "เจ้าหน้าที่"}
-                </strong>
-              </span>
-              {ack.acknowledged_at && (
-                <span className="text-[10px] text-slate-400 shrink-0 font-mono">
-                  {new Date(ack.acknowledged_at).toLocaleDateString("th-TH", {
-                    day: "numeric",
-                    month: "short",
-                    year: "2-digit",
-                  })}
-                </span>
+            <div className="pt-2 border-t border-emerald-100 dark:border-emerald-900/40 space-y-2">
+              {ack.response_file_url && (() => {
+                const respSource = (ack.response_file_name || ack.response_file_url).split(/[?#]/)[0];
+                const respExt = respSource.includes(".")
+                  ? respSource.slice(respSource.lastIndexOf(".") + 1).toLowerCase()
+                  : "";
+                const canInlinePreview =
+                  respExt === "pdf" ||
+                  ["jpg", "jpeg", "png", "webp", "gif"].includes(respExt);
+                return (
+                <div className="p-2 rounded-md bg-white/90 dark:bg-slate-900/60 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-6 h-6 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <FileText size={12} strokeWidth={1.9} />
+                    </div>
+                    <div className="min-w-0">
+                      <p
+                        className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate"
+                        title={ack.response_file_name || "ไฟล์ตอบกลับ"}
+                      >
+                        {ack.response_file_name || "ไฟล์ตอบกลับ"}
+                      </p>
+                      {ack.response_file_size_kb && (
+                        <span className="text-[9.5px] font-mono text-slate-400 block">
+                          {ack.response_file_size_kb} KB • {(respExt || "FILE").toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canInlinePreview && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenResponsePdf(
+                            ack.response_file_url!,
+                            `${ack.local_pos?.name || "ปณ."} — ${ack.response_file_name || "ไฟล์ตอบกลับ"}`,
+                          )
+                        }
+                        title="เปิดดูไฟล์ตอบกลับ"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800 text-[10px] font-semibold transition-colors cursor-pointer"
+                      >
+                        <Eye size={11} strokeWidth={1.9} />
+                        <span>ดู</span>
+                      </button>
+                    )}
+                    <a
+                      href={`${ack.response_file_url}?download=1`}
+                      download={ack.response_file_name || "response"}
+                      title="ดาวน์โหลดไฟล์ตอบกลับ"
+                      className="inline-flex items-center justify-center w-6 h-6 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-300 transition-colors"
+                    >
+                      <ArrowDownToLine size={11} strokeWidth={1.9} />
+                    </a>
+                  </div>
+                </div>
+                );
+              })()}
+
+              {ack.response_note && (
+                <div className="flex items-start gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-slate-900/40 px-2 py-1.5 rounded border border-emerald-100 dark:border-emerald-900/40">
+                  <MessageSquareText
+                    size={11}
+                    strokeWidth={1.75}
+                    className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                  />
+                  <span className="line-clamp-2 leading-snug">
+                    {ack.response_note}
+                  </span>
+                </div>
               )}
+
+              <div className="text-[10.5px] text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+                <span className="truncate">
+                  โดย:{" "}
+                  <strong className="font-semibold">
+                    {ack.users?.full_name || "เจ้าหน้าที่"}
+                  </strong>
+                </span>
+                {ack.acknowledged_at && (
+                  <span className="text-[10px] text-slate-400 shrink-0 font-mono">
+                    {new Date(ack.acknowledged_at).toLocaleDateString("th-TH", {
+                      day: "numeric",
+                      month: "short",
+                      year: "2-digit",
+                    })}
+                  </span>
+                )}
+              </div>
             </div>
           ) : (
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 italic">
-              ยังไม่มีการเปิดอ่านหรือรับทราบ
+              ยังไม่ได้ส่งไฟล์ตอบกลับ (PDF)
             </div>
           )}
         </div>
@@ -261,14 +356,14 @@ export default function LocalPoAckViewer({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                4. ที่ทำการไปรษณีย์รับทราบ
+                4. การส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์
               </span>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
                 {ackCount} / {totalTarget} แห่ง ({ackPercentage}%)
               </span>
             </div>
             <span className="text-[11px] text-slate-400 block mt-0.5">
-              ตรวจสอบสถานะการเปิดอ่านและรับทราบคำสั่งการ
+              ตรวจสอบสถานะและเปิดดูไฟล์ PDF ตอบกลับจากที่ทำการปลายทาง
             </span>
           </div>
         </div>
@@ -296,40 +391,102 @@ export default function LocalPoAckViewer({
           />
         </div>
         <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-          <span>รับทราบแล้ว {ackCount} แห่ง</span>
-          <span>รอรับทราบ {pendingCount} แห่ง</span>
+          <span>ส่งไฟล์ตอบกลับแล้ว {ackCount} แห่ง</span>
+          <span>รอส่งไฟล์ {pendingCount} แห่ง</span>
         </div>
       </div>
 
       {/* Action Banner for logged in Local PO User */}
       {userPoId && userAck && !userAck.is_acknowledged && onAcknowledge && (
-        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 flex items-center justify-between gap-2">
-          <div className="text-xs text-amber-800 dark:text-amber-300">
-            <span className="font-bold block">รอการรับทราบคำสั่ง</span>
-            <span className="text-[10px] text-amber-600 dark:text-amber-400">
-              ที่ทำการของท่านยังไม่ได้กดรับทราบ
+        <div className="p-3 rounded-xl bg-[#fffbeb] dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+          <div className="text-xs text-amber-900 dark:text-amber-200">
+            <span className="font-bold block">รอการส่งไฟล์ตอบกลับ</span>
+            <span className="text-[11px] text-amber-700/90 dark:text-amber-400">
+              กรุณาอัปโหลดไฟล์ตอบกลับตามประเภทที่ระบบกำหนดเพื่อยืนยันการดำเนินงานของที่ทำการท่าน
             </span>
           </div>
           <button
             type="button"
             onClick={onAcknowledge}
             disabled={acknowledging}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
           >
             {acknowledging ? (
               <CircularProgress size={12} color="inherit" />
             ) : (
-              <CheckCircle2 size={13} strokeWidth={2} />
+              <FileUp size={14} strokeWidth={2} />
             )}
-            <span>{acknowledging ? "กำลังบันทึก..." : "กดรับทราบ"}</span>
+            <span>{acknowledging ? "กำลังอัปโหลด..." : "ส่งไฟล์ตอบกลับ"}</span>
           </button>
         </div>
       )}
 
       {userPoId && userAck && userAck.is_acknowledged && (
-        <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-          <CheckCircle2 size={15} strokeWidth={2} className="shrink-0" />
-          <span>ที่ทำการของท่านรับทราบคำสั่งการนี้แล้ว</span>
+        <div className="p-3 rounded-xl bg-[#ecfdf5] dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 size={15} strokeWidth={2} className="shrink-0 text-[#10b981]" />
+              <span>
+                {userAck.response_file_url
+                  ? "ที่ทำการของท่านส่งไฟล์ตอบกลับเรียบร้อยแล้ว"
+                  : "ที่ทำการของท่านยืนยันรายการนี้ไว้แล้ว (ก่อนเริ่มระบบแนบไฟล์)"}
+              </span>
+            </div>
+            {onAcknowledge && (
+              <button
+                type="button"
+                onClick={onAcknowledge}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                <RefreshCw size={11} strokeWidth={2} />
+                <span>{userAck.response_file_url ? "ส่งไฟล์ใหม่" : "แนบไฟล์ตอบกลับ"}</span>
+              </button>
+            )}
+          </div>
+          {userAck.response_file_url && (() => {
+            const ownSrc = (userAck.response_file_name || userAck.response_file_url).split(/[?#]/)[0];
+            const ownExt = ownSrc.includes(".")
+              ? ownSrc.slice(ownSrc.lastIndexOf(".") + 1).toLowerCase()
+              : "";
+            const ownPreviewable =
+              ownExt === "pdf" ||
+              ["jpg", "jpeg", "png", "webp", "gif"].includes(ownExt);
+            return (
+            <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white/90 dark:bg-slate-900/60 border border-emerald-200/70 dark:border-emerald-800/60">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText size={14} strokeWidth={1.9} className="text-rose-500 shrink-0" />
+                <span className="text-[11.5px] font-medium text-slate-800 dark:text-slate-100 truncate">
+                  {userAck.response_file_name || "ไฟล์ตอบกลับ"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {ownPreviewable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenResponsePdf(
+                        userAck.response_file_url!,
+                        userAck.response_file_name || "ไฟล์ตอบกลับ",
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <Eye size={12} strokeWidth={1.75} />
+                    <span>ดูไฟล์</span>
+                  </button>
+                )}
+                <a
+                  href={`${userAck.response_file_url}?download=1`}
+                  download={userAck.response_file_name || "response"}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-medium hover:bg-slate-50 transition-colors"
+                >
+                  <ArrowDownToLine size={12} strokeWidth={1.75} />
+                  <span>โหลด</span>
+                </a>
+              </div>
+            </div>
+            );
+          })()}
         </div>
       )}
 
@@ -395,7 +552,7 @@ export default function LocalPoAckViewer({
           />
           <input
             type="text"
-            placeholder="ค้นหาชื่อ ปณ., จังหวัด หรือผู้รับทราบ..."
+            placeholder="ค้นหาชื่อ ปณ., จังหวัด หรือผู้ส่งไฟล์..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-8 pr-8 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500 placeholder:text-slate-400"
@@ -432,7 +589,7 @@ export default function LocalPoAckViewer({
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
             }`}
           >
-            รับทราบ ({ackCount})
+            ส่งแล้ว ({ackCount})
           </button>
           <button
             type="button"
@@ -443,14 +600,14 @@ export default function LocalPoAckViewer({
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
             }`}
           >
-            รอรับทราบ ({pendingCount})
+            รอส่ง ({pendingCount})
           </button>
         </div>
       </div>
 
       {/* 4. Acknowledgement Cards Container */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-2 gap-2 max-h-72 overflow-y-auto p-1.5 border border-slate-200/80 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-900/40 scrollbar-thin">
-        {renderCards(false)}
+        {renderCards()}
       </div>
 
       {/* 5. Footer */}
@@ -494,14 +651,14 @@ export default function LocalPoAckViewer({
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <span>ตรวจสอบสถานะการรับทราบคำสั่ง (150 ที่ทำการ)</span>
+                      <span>ตรวจสอบสถานะการส่งไฟล์ตอบกลับ ({totalTarget} ที่ทำการ)</span>
                       <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                        รับทราบแล้ว {ackCount} / {totalTarget} แห่ง (
+                        ส่งไฟล์แล้ว {ackCount} / {totalTarget} แห่ง (
                         {ackPercentage}%)
                       </span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      ตรวจสอบรายชื่อที่ทำการที่เปิดอ่านและรับทราบคำสั่งการเรียบร้อยแล้ว
+                      ตรวจสอบรายชื่อที่ทำการและเปิดดูไฟล์ PDF ตอบกลับที่ส่งเข้ามาในระบบ
                     </p>
                   </div>
                 </div>
@@ -525,7 +682,7 @@ export default function LocalPoAckViewer({
                   />
                   <input
                     type="text"
-                    placeholder="ค้นหาชื่อ ปณ., รหัสไปรษณีย์, ผู้รับทราบ..."
+                    placeholder="ค้นหาชื่อ ปณ., รหัสไปรษณีย์, ผู้ส่งไฟล์..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500"
@@ -579,15 +736,15 @@ export default function LocalPoAckViewer({
               {/* Modal Body: 3-4 Columns Grid */}
               <div className="flex-1 p-6 overflow-y-auto bg-slate-50/50 dark:bg-slate-900/40">
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                  {renderCards(true)}
+                  {renderCards()}
                 </div>
               </div>
 
               {/* Footer */}
               <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between shrink-0">
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  รับทราบแล้ว {ackCount} แห่ง จากทั้งหมด {totalTarget} แห่ง (
-                  {ackPercentage}%)
+                  ส่งไฟล์ตอบกลับแล้ว {ackCount} แห่ง จากทั้งหมด {totalTarget}{" "}
+                  แห่ง ({ackPercentage}%)
                 </div>
                 <button
                   type="button"
@@ -596,6 +753,74 @@ export default function LocalPoAckViewer({
                 >
                   ปิดหน้าต่าง
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Built-in Full-Screen PDF Preview Modal for PO Response Files */}
+      <AnimatePresence>
+        {internalPdfPreview && (
+          <div className="fixed inset-0 z-70 flex">
+            <motion.div
+              variants={modalBackdropVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="fixed inset-0 bg-slate-950/90"
+              onClick={() => setInternalPdfPreview(null)}
+            />
+            <motion.div
+              variants={modalDialogVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="relative w-screen h-dvh bg-white dark:bg-slate-900 overflow-hidden flex flex-col z-10"
+            >
+              <div className="px-5 py-3 bg-[#0f172a] text-white flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+                <span className="text-xs sm:text-sm font-semibold flex items-center gap-2 truncate">
+                  <FileText
+                    size={16}
+                    strokeWidth={1.75}
+                    className="text-rose-400 shrink-0"
+                  />
+                  <span className="truncate">{internalPdfPreview.label}</span>
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={`${internalPdfPreview.url}?download=1`}
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-medium transition-colors"
+                  >
+                    <ArrowDownToLine size={13} strokeWidth={1.75} />
+                    <span>ดาวน์โหลด</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setInternalPdfPreview(null)}
+                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                    title="ปิดหน้าต่าง"
+                  >
+                    <X size={18} strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 min-h-0 flex items-center justify-center overflow-auto">
+                {/\.(jpg|jpeg|png|webp|gif)(?:$|\?)/i.test(internalPdfPreview.url) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={internalPdfPreview.url}
+                    alt={internalPdfPreview.label}
+                    className="max-h-full max-w-full object-contain p-4"
+                  />
+                ) : (
+                  <iframe
+                    src={internalPdfPreview.url}
+                    className="w-full h-full border-0"
+                    title={internalPdfPreview.label}
+                  />
+                )}
               </div>
             </motion.div>
           </div>

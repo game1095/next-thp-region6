@@ -19,7 +19,9 @@ import {
   FileText,
   AlertTriangle,
   Pin,
+  CalendarClock,
 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import CircularProgress from "@/components/ui/Spinner";
 import Link from "next/link";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
@@ -33,6 +35,7 @@ import {
   getPolicyBytes,
 } from "@/lib/upload-policy";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
+import DueDateField from "@/components/documents/DueDateField";
 
 interface Department {
   id: number;
@@ -78,6 +81,7 @@ export default function DocumentForm({
   const [docDate, setDocDate] = useState(
     new Date().toISOString().substring(0, 10),
   );
+  const [dueDate, setDueDate] = useState("");
   const [deptId, setDeptId] = useState<number>(
     session?.user?.department_id || departments[0]?.id || 1,
   );
@@ -309,6 +313,8 @@ export default function DocumentForm({
         doc_no: docNo.trim() || undefined,
         title: title.trim(),
         doc_date: docDate,
+        due_date:
+          selectedPos.length > 0 && dueDate.trim() ? dueDate.trim() : null,
         department_id: Number(deptId),
         doc_type_id: Number(docTypeId),
         content: content.trim() || undefined,
@@ -362,7 +368,7 @@ export default function DocumentForm({
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             กรอกข้อมูลรายละเอียดเอกสาร แนบไฟล์ ลิงก์
-            และเลือกที่ทำการไปรษณีย์ปลายทางที่ต้องรับทราบ
+            และเลือกที่ทำการไปรษณีย์ปลายทางที่ต้องส่งไฟล์ตอบกลับ
           </p>
         </div>
 
@@ -699,15 +705,55 @@ export default function DocumentForm({
           </div>
 
           {/* Section: Target Local POs for Acknowledgement */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
             <LocalPoSelector
               localPos={localPos}
               selectedPos={selectedPos}
               onChange={setSelectedPos}
-              title="ส่งถึงที่ทำการไปรษณีย์เพื่อรับทราบ (Acknowledgement)"
-              subtitle="เลือกที่ทำการที่ต้องกดรับทราบเอกสารฉบับนี้"
+              title="ส่งถึงที่ทำการไปรษณีย์เพื่อส่งไฟล์ตอบกลับ (PDF)"
+              subtitle="เลือกที่ทำการที่ต้องส่งไฟล์ตอบกลับ PDF สำหรับเอกสารฉบับนี้"
               disabled={loading}
             />
+
+            {/* Contextual Due Date Field: appears once at least 1 target PO is selected */}
+            <AnimatePresence mode="wait" initial={false}>
+              {selectedPos.length > 0 ? (
+                <motion.div
+                  key="form-due-date-active"
+                  initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <DueDateField
+                    id="new-doc-due-date"
+                    title="วันที่กำหนดส่งงาน"
+                    value={dueDate}
+                    onChange={setDueDate}
+                    docDate={docDate}
+                    recipientCount={selectedPos.length}
+                    disabled={loading}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="form-due-date-hint"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed border-[#cbd5e1]/80 dark:border-slate-700/70 bg-[#f8fafc] dark:bg-slate-800/30 text-[11px] text-[#64748b] dark:text-slate-400"
+                >
+                  <div className="w-6 h-6 rounded-md bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center shrink-0">
+                    <CalendarClock size={13} strokeWidth={1.75} />
+                  </div>
+                  <span>
+                    เลือกที่ทำการไปรษณีย์ปลายทางด้านบน
+                    เพื่อเปิดกำหนดวันที่ส่งงานสำหรับติดตามผล (ถ้ามี)
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Form Actions */}

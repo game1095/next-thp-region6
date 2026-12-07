@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
-import { acknowledgeDocument, softDeleteDocument } from "@/actions/documents";
+import DueDateBadge from "@/components/shared/DueDateBadge";
+import { softDeleteDocument } from "@/actions/documents";
 import {
   ArrowLeft,
   FileEdit,
@@ -21,16 +22,12 @@ import {
   ArrowDownToLine,
   Link as LinkIcon,
   ExternalLink,
-  CheckCircle2,
-  Clock3,
   X,
 } from "lucide-react";
-import CircularProgress from "@/components/ui/Spinner";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import LocalPoAckViewer from "@/components/documents/LocalPoAckViewer";
+import DocumentResponseModal from "@/components/documents/DocumentResponseModal";
 import {
-  sweetAlertSuccess,
-  sweetAlertError,
   sweetAlertConfirm,
   sweetAlertToast,
 } from "@/lib/sweetalert";
@@ -50,7 +47,7 @@ export default function DocumentDetailsClient({
 }: DocumentDetailsClientProps) {
   const router = useRouter();
   const { data: session } = useSession();
-  const [acknowledging, setAcknowledging] = useState(false);
+  const [responseModalOpen, setResponseModalOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
@@ -94,29 +91,7 @@ export default function DocumentDetailsClient({
     ? doc.document_acknowledgements.find((a: any) => a.local_po_id === userPoId)
     : null;
 
-  const ackCount = doc.document_acknowledgements.filter(
-    (a: any) => a.is_acknowledged,
-  ).length;
   const totalTarget = doc.document_acknowledgements.length;
-
-  const handleAcknowledge = async () => {
-    try {
-      setAcknowledging(true);
-      await acknowledgeDocument(doc.id);
-      await sweetAlertSuccess(
-        "รับทราบเอกสารแล้ว",
-        "ระบบได้บันทึกการรับทราบคำสั่งการเรียบร้อยแล้ว",
-      );
-      router.refresh();
-    } catch (err: any) {
-      await sweetAlertError(
-        "เกิดข้อผิดพลาด",
-        err.message || "เกิดข้อผิดพลาดในการกดรับทราบ",
-      );
-    } finally {
-      setAcknowledging(false);
-    }
-  };
 
   return (
     <div className="max-w-5xl xl:max-w-6xl mx-auto space-y-6">
@@ -233,6 +208,10 @@ export default function DocumentDetailsClient({
                 <span>ผู้ออกเอกสาร: {doc.users.full_name}</span>
               </div>
             )}
+          </div>
+
+          <div className="pt-1">
+            <DueDateBadge dueDate={doc.due_date} variant="card" />
           </div>
         </div>
 
@@ -371,8 +350,12 @@ export default function DocumentDetailsClient({
               acknowledgements={doc.document_acknowledgements || []}
               userPoId={userPoId}
               userAck={userAck}
-              onAcknowledge={handleAcknowledge}
-              acknowledging={acknowledging}
+              onAcknowledge={
+                userPoId && userAck
+                  ? () => setResponseModalOpen(true)
+                  : undefined
+              }
+              onPreviewPdf={(url) => setPdfPreviewUrl(url)}
             />
           </div>
         )}
@@ -401,12 +384,21 @@ export default function DocumentDetailsClient({
               <X size={20} strokeWidth={1.75} />
             </button>
           </div>
-          <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 overflow-hidden min-h-0">
-            <iframe
-              src={pdfPreviewUrl}
-              className="w-full h-full border-0"
-              title="PDF Viewer"
-            />
+          <div className="flex-1 w-full bg-slate-100 dark:bg-slate-950 overflow-auto min-h-0 flex items-center justify-center">
+            {/\.(jpg|jpeg|png|webp|gif)(?:$|\?)/i.test(pdfPreviewUrl) ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={pdfPreviewUrl}
+                alt="ตัวอย่างไฟล์แนบ"
+                className="max-h-full max-w-full object-contain p-4"
+              />
+            ) : (
+              <iframe
+                src={pdfPreviewUrl}
+                className="w-full h-full border-0"
+                title="PDF Viewer"
+              />
+            )}
           </div>
         </div>
       )}
@@ -427,6 +419,30 @@ export default function DocumentDetailsClient({
           currentUser={session?.user}
         />
       )}
+
+      {/* PO Response PDF Upload Modal */}
+      <DocumentResponseModal
+        document={{
+          id: doc.id,
+          doc_no: doc.doc_no,
+          title: doc.title,
+          due_date: doc.due_date,
+          existingResponse: userAck?.response_file_url
+            ? {
+                file_name: userAck.response_file_name,
+                file_url: userAck.response_file_url,
+                file_size_kb: userAck.response_file_size_kb,
+                note: userAck.response_note,
+              }
+            : null,
+        }}
+        isOpen={responseModalOpen}
+        onClose={() => setResponseModalOpen(false)}
+        onSuccess={() => {
+          setResponseModalOpen(false);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 export const UPLOAD_POLICY_CATEGORIES = [
   "documents",
+  "responses",
   "manuals",
   "news",
   "popups",
@@ -412,6 +413,79 @@ export const UPLOAD_POLICY_DESCRIPTORS: Record<
       },
     ],
   },
+  responses: {
+    id: "responses",
+    title: "ไฟล์ตอบกลับจากที่ทำการ (ปณ.)",
+    shortTitle: "ไฟล์ตอบกลับ ปณ.",
+    description:
+      "ไฟล์ที่เจ้าหน้าที่ที่ทำการไปรษณีย์อัปโหลดส่งกลับมาเพื่อยืนยันการดำเนินการตามบันทึกข้อความ (เก็บในพื้นที่ส่วนตัว)",
+    whereUsed: "หน้าส่งไฟล์ตอบกลับของที่ทำการ (ปณ.)",
+    configKey: "upload_policy_responses",
+    bounds: {
+      minFileSizeMb: 1,
+      maxFileSizeMb: SAFE_HARD_MAX_BATCH_MB,
+      minBatchSizeMb: 1,
+      maxBatchSizeMb: SAFE_HARD_MAX_BATCH_MB,
+      minFilesPerUpload: 1,
+      maxFilesPerUpload: 1,
+      supportsMultiple: false,
+      selectableExtensions: DOCUMENT_SELECTABLE_EXTENSIONS,
+      quickSizeOptionsMb: [5, 10, 15, 20, 30],
+      quickBatchOptionsMb: [20],
+      quickCountOptions: [1],
+    },
+    defaults: {
+      maxFileSizeMb: 20,
+      maxBatchSizeMb: 20,
+      maxFilesPerUpload: 1,
+      allowedExtensions: ["pdf"],
+    },
+    presets: [
+      {
+        id: "response-pdf-strict",
+        label: "เฉพาะ PDF (แนะนำ · ปลอดภัยสูงสุด)",
+        description: "20 MB/ไฟล์ · เปิดตรวจบนเว็บได้ทันที พร้อมสแกนสคริปต์ PDF",
+        policy: {
+          maxFileSizeMb: 20,
+          maxBatchSizeMb: 20,
+          maxFilesPerUpload: 1,
+          allowedExtensions: ["pdf"],
+        },
+      },
+      {
+        id: "response-pdf-images",
+        label: "PDF + รูปภาพหลักฐาน",
+        description: "20 MB/ไฟล์ · PDF, JPG, PNG, WebP (เปิดดูตัวอย่างบนเว็บได้ทั้งหมด)",
+        policy: {
+          maxFileSizeMb: 20,
+          maxBatchSizeMb: 20,
+          maxFilesPerUpload: 1,
+          allowedExtensions: ["pdf", "jpg", "jpeg", "png", "webp"],
+        },
+      },
+      {
+        id: "response-office-standard",
+        label: "เอกสารสำนักงานครบชุด",
+        description: "25 MB/ไฟล์ · PDF, Word, Excel, รูปภาพ และ ZIP",
+        policy: {
+          maxFileSizeMb: 25,
+          maxBatchSizeMb: 25,
+          maxFilesPerUpload: 1,
+          allowedExtensions: [
+            "pdf",
+            "doc",
+            "docx",
+            "xls",
+            "xlsx",
+            "zip",
+            "jpg",
+            "jpeg",
+            "png",
+          ],
+        },
+      },
+    ],
+  },
   manuals: {
     id: "manuals",
     title: "ไฟล์คู่มือระบบงาน",
@@ -584,6 +658,12 @@ export const DEFAULT_UPLOAD_POLICIES: UploadPolicyMap = {
     ...UPLOAD_POLICY_DESCRIPTORS.documents.defaults,
     allowedExtensions: [
       ...UPLOAD_POLICY_DESCRIPTORS.documents.defaults.allowedExtensions,
+    ],
+  },
+  responses: {
+    ...UPLOAD_POLICY_DESCRIPTORS.responses.defaults,
+    allowedExtensions: [
+      ...UPLOAD_POLICY_DESCRIPTORS.responses.defaults.allowedExtensions,
     ],
   },
   manuals: {

@@ -36,6 +36,7 @@ export const getLogSeverity = (action: string): LogSeverity => {
   if (
     action.includes("CREATE") ||
     action.includes("RESTORE") ||
+    action.includes("SUBMIT_RESPONSE") ||
     action.includes("ACKNOWLEDGE") ||
     action.includes("ENABLE")
   ) {

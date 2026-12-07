@@ -109,6 +109,7 @@ export interface ExportAcknowledgementRow {
   doc_no: string;
   title: string;
   doc_date: string;
+  due_date: string;
   department: string;
   doc_type: string;
   creator: string;
