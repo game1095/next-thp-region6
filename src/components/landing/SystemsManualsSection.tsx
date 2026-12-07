@@ -8,6 +8,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { sanitizeHref } from "@/lib/sanitize";
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -626,7 +627,7 @@ export default function SystemsManualsSection({
                             className="inline-flex items-center overflow-hidden rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
                           >
                             <a
-                              href={fav.link_url}
+                              href={sanitizeHref(fav.link_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#FAF8F5]"
@@ -1154,7 +1155,7 @@ export default function SystemsManualsSection({
                               <div className="flex shrink-0 items-center justify-end gap-1.5">
                                 {hasLink && item.link_url && (
                                   <a
-                                    href={item.link_url}
+                                    href={sanitizeHref(item.link_url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     title="เปิดระบบงาน"
@@ -1184,7 +1185,7 @@ export default function SystemsManualsSection({
                                       </button>
                                     ) : (
                                       <a
-                                        href={item.manual_file_url}
+                                        href={sanitizeHref(item.manual_file_url)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         title="ดาวน์โหลดคู่มือ"
@@ -1200,7 +1201,7 @@ export default function SystemsManualsSection({
 
                                     {manualIsPdf && (
                                       <a
-                                        href={item.manual_file_url}
+                                        href={sanitizeHref(item.manual_file_url)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         title="ดาวน์โหลดไฟล์ PDF"
@@ -1397,7 +1398,7 @@ export default function SystemsManualsSection({
                                         </button>
                                       ) : (
                                         <a
-                                          href={item.manual_file_url}
+                                          href={sanitizeHref(item.manual_file_url)}
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           className="tactile-btn-xs inline-flex items-center gap-1 rounded-xl bg-[#34D399] px-2.5 py-1.5 text-[11.5px] font-bold text-[#18181B]"
@@ -1414,7 +1415,7 @@ export default function SystemsManualsSection({
 
                                   {hasLink && item.link_url && (
                                     <a
-                                      href={item.link_url}
+                                      href={sanitizeHref(item.link_url)}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="tactile-btn-xs inline-flex items-center gap-1 rounded-xl bg-[#18181B] px-3 py-1.5 font-display-prompt text-[11.5px] font-bold text-white hover:bg-[#FF3B30]"

@@ -43,5 +43,7 @@ declare module 'next-auth/jwt' {
     department_code?: string | null;
     department_name?: string | null;
     local_po_name?: string | null;
+    revoked?: boolean;
+    lastCheckedAt?: number;
   }
 }

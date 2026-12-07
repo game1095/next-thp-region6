@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useThemeMode } from "@/providers/AppThemeProvider";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import { sanitizeCallbackUrl } from "@/lib/sanitize";
 import {
   fadeUpVariants,
   dropdownPopVariants,
@@ -82,9 +83,11 @@ export default function LoginClient() {
   const { mode, toggleTheme } = useThemeMode();
   const submitBtnRef = useRef<HTMLButtonElement>(null);
 
-  const rawCallback = searchParams.get("callbackUrl");
-  const callbackUrl =
-    rawCallback && rawCallback !== "/" ? rawCallback : "/dashboard";
+  const callbackUrl = sanitizeCallbackUrl(
+    searchParams.get("callbackUrl"),
+    "/dashboard",
+  );
+  const showQuickLogin = process.env.NODE_ENV === "development";
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -401,7 +404,8 @@ export default function LoginClient() {
               </div>
             </form>
 
-            {/* Quick Test Accounts Section (3-Column Compact Notion Cards) */}
+            {/* Quick Test Accounts Section (Development Only — never exposed in production) */}
+            {showQuickLogin && (
             <div className="mt-5 pt-5 border-t border-[#f1f5f9] dark:border-slate-800">
               <div className="flex items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#334155] dark:text-slate-300">
@@ -470,6 +474,7 @@ export default function LoginClient() {
                 })}
               </div>
             </div>
+            )}
           </div>
         </motion.div>
       </main>

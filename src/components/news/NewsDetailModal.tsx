@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 import {
   X,
   Calendar,
@@ -290,7 +291,7 @@ export default function NewsDetailModal({
               {/* News Content (Render HTML with rich text typography) */}
               <div
                 className="rich-text-content p-4 sm:p-5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed max-w-none"
-                dangerouslySetInnerHTML={{ __html: news.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(news.content) }}
               />
             </div>
 

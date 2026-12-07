@@ -7,15 +7,16 @@ import { useSession, signOut } from "next-auth/react";
 import { useThemeMode } from "@/providers/AppThemeProvider";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import LocalPoBadge from "@/components/shared/LocalPoBadge";
-import { LayoutDashboard } from "lucide-react";
+import {
+  LayoutDashboard,
+  Moon,
+  Sun,
+  Search,
+  LogOut,
+  Menu,
+  X,
+} from "lucide-react";
 import OmniSearch from "@/components/shared/OmniSearch";
-import DarkModeIcon from "@mui/icons-material/DarkMode";
-import LightModeIcon from "@mui/icons-material/LightMode";
-import SearchIcon from "@mui/icons-material/Search";
-import AccountCircleIcon from "@mui/icons-material/AccountCircle";
-import LogoutIcon from "@mui/icons-material/Logout";
-import MenuIcon from "@mui/icons-material/Menu";
-import CloseIcon from "@mui/icons-material/Close";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -97,7 +98,7 @@ export default function Navbar() {
               onClick={() => setSearchOpen(true)}
               className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md border border-slate-200 dark:border-slate-700 transition-colors"
             >
-              <SearchIcon fontSize="small" className="text-slate-400" />
+              <Search size={16} className="text-slate-400" />
               <span>ค้นหาด่วน...</span>
               <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">
                 Ctrl K
@@ -109,7 +110,7 @@ export default function Navbar() {
               className="sm:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md"
               aria-label="Search"
             >
-              <SearchIcon fontSize="small" />
+              <Search size={18} />
             </button>
 
             {/* Theme Toggle Button */}
@@ -120,9 +121,9 @@ export default function Navbar() {
               aria-label="Toggle Theme"
             >
               {mode === "dark" ? (
-                <LightModeIcon fontSize="small" className="text-amber-400" />
+                <Sun size={18} className="text-amber-400" />
               ) : (
-                <DarkModeIcon fontSize="small" className="text-slate-600" />
+                <Moon size={18} className="text-slate-600" />
               )}
             </button>
 
@@ -197,7 +198,7 @@ export default function Navbar() {
                       onClick={() => signOut({ callbackUrl: "/login" })}
                       className="w-full text-left px-4 py-2 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2 mt-1 transition-colors"
                     >
-                      <LogoutIcon fontSize="small" />
+                      <LogOut size={15} />
                       <span>ออกจากระบบ</span>
                     </button>
                   </div>
@@ -217,7 +218,7 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="md:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md"
             >
-              {mobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         </div>

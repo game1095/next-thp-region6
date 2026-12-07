@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
 import {
   Bold,
   Italic,
@@ -82,8 +83,11 @@ export default function RichTextEditor({
   useEffect(() => {
     if (editorRef.current && !isCodeMode) {
       const isFocused = document.activeElement === editorRef.current;
-      if (!isFocused && editorRef.current.innerHTML !== (value || '')) {
-        editorRef.current.innerHTML = value || '';
+      if (!isFocused) {
+        const cleanHtml = sanitizeRichHtml(value || '');
+        if (editorRef.current.innerHTML !== cleanHtml) {
+          editorRef.current.innerHTML = cleanHtml;
+        }
       }
     }
     setHtmlCode(value || '');
@@ -181,6 +185,9 @@ export default function RichTextEditor({
       let finalUrl = url.trim();
       if (!/^https?:\/\//i.test(finalUrl)) {
         finalUrl = `https://${finalUrl}`;
+      }
+      if (!isSafeHttpUrl(finalUrl, { allowRelative: false })) {
+        return;
       }
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {

@@ -10,18 +10,23 @@ import { logAudit } from '@/lib/audit';
 import {
   deleteStoredFileDirectly,
   deleteUnreferencedStoredFiles,
+  getCandidateDbUrls,
   parseStoredFileUrl,
   saveStoredFile,
   validateFileSignature,
 } from '@/lib/storage';
+import { sanitizeRichHtml } from '@/lib/sanitize';
+import { assertServerActionGuard } from '@/lib/action-guard';
 
 export async function getLatestNews(limit: number = 3) {
+  // Note: Client RPC calls are protected by src/proxy.ts; avoiding headers() keeps `/` ISR-cacheable.
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(Number(limit)) || 3));
   return prisma.news.findMany({
     where: {
       deleted_at: null,
       is_published: true,
     },
-    take: limit,
+    take: safeLimit,
     orderBy: {
       created_at: 'desc',
     },
@@ -55,15 +60,38 @@ export async function getAllNews(departmentId?: number) {
     return [];
   }
 
-  // Local PO users cannot access news
-  if (session.user.role === user_role.local_po_user) {
+  // Only admin and department_user can access backoffice news
+  if (
+    session.user.role !== user_role.admin &&
+    session.user.role !== user_role.department_user
+  ) {
     return [];
   }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const userId = parseInt(session.user.id, 10);
+  const visibilityWhere =
+    session.user.role === user_role.department_user
+      ? {
+          OR: [
+            { is_published: true },
+            { created_by: userId },
+            ...(session.user.department_id
+              ? [{ department_id: session.user.department_id }]
+              : []),
+          ],
+        }
+      : {};
 
   return prisma.news.findMany({
     where: {
       deleted_at: null,
       ...(departmentId ? { department_id: departmentId } : {}),
+      ...visibilityWhere,
     },
     orderBy: {
       created_at: 'desc',
@@ -190,25 +218,50 @@ export async function createNews(input: CreateNewsInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : session.user.department_id;
 
-  // Determine cover image URL for fast shortcut caching
-  let coverUrl = input.cover_image_url || null;
+  // Determine cover image URL for fast shortcut caching & validate all managed URLs
+  let coverUrl: string | null = null;
+  if (input.cover_image_url) {
+    const parsedCover = parseStoredFileUrl(input.cover_image_url);
+    if (!parsedCover || parsedCover.category !== 'news') {
+      throw new Error('พบ URL รูปภาพปกข่าวสารที่ไม่ถูกต้อง');
+    }
+    coverUrl = input.cover_image_url;
+  }
+
   if (input.images && input.images.length > 0) {
     for (const img of input.images) {
       const parsed = parseStoredFileUrl(img.file_url);
       if (!parsed || parsed.category !== 'news') {
         throw new Error('พบ URL รูปภาพข่าวสารที่ไม่ถูกต้อง');
       }
+      if (userRole === user_role.department_user) {
+        const candidates = getCandidateDbUrls('news', parsed.filename);
+        const ownedByOther = await prisma.news_images.findFirst({
+          where: {
+            image_url: { in: candidates },
+            news: {
+              department_id: { not: session.user.department_id ?? -1 },
+            },
+          },
+          select: { id: true },
+        });
+        if (ownedByOther) {
+          throw new Error('ไม่สามารถอ้างอิงรูปภาพของส่วนงานอื่นได้');
+        }
+      }
     }
     const coverImg = input.images.find((img) => img.is_cover) || input.images[0];
     coverUrl = coverImg.file_url;
   }
+
+  const sanitizedContent = sanitizeRichHtml(input.content);
 
   let news;
   try {
     news = await prisma.news.create({
       data: {
         title: input.title,
-        content: input.content,
+        content: sanitizedContent,
         cover_image_url: coverUrl,
         department_id: targetDeptId,
         is_published: input.is_published ?? true,
@@ -309,10 +362,28 @@ export async function updateNews(input: UpdateNewsInput) {
       if (!parsed || parsed.category !== 'news') {
         throw new Error('พบ URL รูปภาพข่าวสารที่ไม่ถูกต้อง');
       }
+      if (userRole === user_role.department_user) {
+        const candidates = getCandidateDbUrls('news', parsed.filename);
+        const ownedByOther = await prisma.news_images.findFirst({
+          where: {
+            news_id: { not: input.id },
+            image_url: { in: candidates },
+            news: {
+              department_id: { not: session.user.department_id ?? -1 },
+            },
+          },
+          select: { id: true },
+        });
+        if (ownedByOther) {
+          throw new Error('ไม่สามารถอ้างอิงรูปภาพของส่วนงานอื่นได้');
+        }
+      }
     }
     const coverImg = input.images.find((img) => img.is_cover) || input.images[0];
     coverUrl = coverImg.file_url;
   }
+
+  const sanitizedContent = sanitizeRichHtml(input.content);
 
   const previousImageUrls = [
     existingNews.cover_image_url,
@@ -355,7 +426,7 @@ export async function updateNews(input: UpdateNewsInput) {
       where: { id: input.id },
       data: {
         title: input.title,
-        content: input.content,
+        content: sanitizedContent,
         cover_image_url: coverUrl,
         department_id: input.department_id ?? existingNews.department_id,
         is_published: input.is_published ?? existingNews.is_published,

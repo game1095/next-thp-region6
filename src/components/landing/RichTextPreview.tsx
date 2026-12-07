@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { stripHtml } from "@/lib/html-utils";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 
 interface RichTextPreviewProps {
   html: string | null | undefined;
@@ -70,7 +71,7 @@ export default function RichTextPreview({
           className={`rich-text-content rich-text-preview pointer-events-none overflow-hidden ${
             compact ? "rich-text-preview-compact" : ""
           } ${maxHeightClass} ${contentClassName}`}
-          dangerouslySetInnerHTML={{ __html: html || "" }}
+          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(html) }}
         />
         {isOverflowing && (
           <div

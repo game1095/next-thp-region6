@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { Key, X } from "lucide-react";
 import { resetUserPasswordAdmin } from "@/actions/admin";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";

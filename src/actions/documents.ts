@@ -1,7 +1,6 @@
 'use server';
 
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { doc_priority, user_role, Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
@@ -11,10 +10,13 @@ import {
   DANGEROUS_EXTENSIONS,
   deleteStoredFileDirectly,
   deleteUnreferencedStoredFiles,
+  getCandidateDbUrls,
   parseStoredFileUrl,
   saveStoredFile,
   validateFileSignature,
 } from '@/lib/storage';
+import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
+import { assertServerActionGuard } from '@/lib/action-guard';
 
 export interface GetDocumentsFilter {
   keyword?: string;
@@ -57,14 +59,22 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     status = 'active',
   } = filter;
 
-  const session = await getServerSession(authOptions);
+  const safePage = Math.max(1, Math.floor(Number(page)) || 1);
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit)) || 10));
+
+  const session = await getCachedSession();
 
   if (!session?.user?.id) {
     return {
       documents: [],
-      pagination: { page, limit, total: 0, totalPages: 0 },
+      pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
     };
   }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
 
   const validDeptIds = Array.from(
     new Set(
@@ -116,24 +126,34 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
 
   // RBAC & Department Isolation for Recycle Bin (Trash)
   if (status === 'trash') {
-    // Local PO users cannot access soft-deleted documents
-    if (session.user.role === user_role.local_po_user) {
-      return {
-        documents: [],
-        pagination: { page, limit, total: 0, totalPages: 0 },
-      };
-    }
-    // Department users can only see their department's soft-deleted documents
     if (session.user.role === user_role.department_user) {
-      where.department_id = session.user.department_id || -1;
+      if (!session.user.department_id) {
+        return {
+          documents: [],
+          pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+        };
+      }
+      where.department_id = session.user.department_id;
     } else if (session.user.role === user_role.admin) {
       applyUnrestrictedDeptFilter();
+    } else {
+      // Local PO users and any unknown/null roles cannot access soft-deleted documents
+      return {
+        documents: [],
+        pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+      };
     }
   } else {
-    // Active documents RBAC:
+    // Active documents RBAC (fail-closed):
     // Department user: can only see their own department's documents
     if (session.user.role === user_role.department_user) {
-      const userDeptId = session.user.department_id || -1;
+      const userDeptId = session.user.department_id;
+      if (!userDeptId) {
+        return {
+          documents: [],
+          pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+        };
+      }
       where.department_id = userDeptId;
       if (validDeptIds.length > 0) {
         if (!validDeptIds.includes(userDeptId)) {
@@ -147,7 +167,7 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
         where.departments = { code: departmentCode };
       }
     }
-    // Local PO user: can only see documents delivered to self OR documents with no specific recipient
+    // Local PO user: can ONLY see PUBLISHED documents delivered to self OR documents with no specific recipient
     else if (session.user.role === user_role.local_po_user) {
       const userPoId = session.user.local_po_id;
       const poConditions: Prisma.documentsWhereInput[] = [
@@ -169,16 +189,27 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
         where.AND = [where.AND, { OR: poConditions }];
       }
 
+      // Always enforce published-only for local_po_user regardless of client filter params
+      where.is_published = true;
+
       // Allow local_po_user to filter by department
       applyUnrestrictedDeptFilter();
     }
     // Admin: can filter by any department or view all
     else if (session.user.role === user_role.admin) {
       applyUnrestrictedDeptFilter();
+    } else {
+      // Fail-closed for any unknown/null role
+      return {
+        documents: [],
+        pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+      };
     }
   }
 
-  if (onlyPublished) {
+  if (session.user.role === user_role.local_po_user) {
+    where.is_published = true;
+  } else if (onlyPublished) {
     where.is_published = true;
   } else if (validPublishStatuses.length === 1) {
     where.is_published = validPublishStatuses[0] === 'published';
@@ -230,14 +261,15 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     }
   }
 
-  const skip = (page - 1) * limit;
+  const skip = (safePage - 1) * safeLimit;
+  const isLocalPoViewer = session.user.role === user_role.local_po_user;
 
   const [total, documents] = await Promise.all([
     prisma.documents.count({ where }),
     prisma.documents.findMany({
       where,
       skip,
-      take: limit,
+      take: safeLimit,
       orderBy: [
         { is_pinned: 'desc' },
         { doc_date: 'desc' },
@@ -252,10 +284,13 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
           select: {
             id: true,
             full_name: true,
-            username: true,
+            ...(!isLocalPoViewer ? { username: true } : {}),
           },
         },
         document_acknowledgements: {
+          ...(isLocalPoViewer && session.user.local_po_id
+            ? { where: { local_po_id: session.user.local_po_id } }
+            : {}),
           include: {
             local_pos: true,
             users: {
@@ -273,19 +308,26 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
   return {
     documents,
     pagination: {
-      page,
-      limit,
+      page: safePage,
+      limit: safeLimit,
       total,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 }
 
 export async function getDocumentById(id: number) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return null;
   }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const isLocalPoViewer = session.user.role === user_role.local_po_user;
 
   const doc = await prisma.documents.findFirst({
     where: { id, deleted_at: null },
@@ -298,7 +340,7 @@ export async function getDocumentById(id: number) {
         select: {
           id: true,
           full_name: true,
-          username: true,
+          ...(!isLocalPoViewer ? { username: true } : {}),
         },
       },
       document_acknowledgements: {
@@ -331,21 +373,33 @@ export async function getDocumentById(id: number) {
     return doc;
   }
 
-  // 3. Local PO User: only documents targeted to their local_po_id OR documents not specifying any recipient
+  // 3. Local PO User: ONLY published documents targeted to their local_po_id OR documents not specifying any recipient
   if (session.user.role === user_role.local_po_user) {
+    if (doc.is_published !== true) {
+      return null;
+    }
+
     const acks = doc.document_acknowledgements || [];
-    const isTargetedToSelf = acks.some(
-      (a) => a.local_po_id === session.user.local_po_id
-    );
+    const isTargetedToSelf =
+      Boolean(session.user.local_po_id) &&
+      acks.some((a) => a.local_po_id === session.user.local_po_id);
     const isNoRecipientSpecified = acks.length === 0;
 
     if (!isTargetedToSelf && !isNoRecipientSpecified) {
       return null;
     }
-    return doc;
+
+    // Minimize DTO for local_po_user: return only their own PO's acknowledgement record
+    return {
+      ...doc,
+      document_acknowledgements: acks.filter(
+        (a) => a.local_po_id === session.user.local_po_id
+      ),
+    };
   }
 
-  return doc;
+  // Fail-closed for unknown or null roles
+  return null;
 }
 
 export interface CreateDocumentInput {
@@ -365,7 +419,7 @@ export interface CreateDocumentInput {
 }
 
 export async function uploadDocumentFiles(formData: FormData) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนอัปโหลดไฟล์');
   }
@@ -445,7 +499,7 @@ export async function uploadDocumentFiles(formData: FormData) {
 }
 
 export async function createDocument(input: CreateDocumentInput) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -473,8 +527,34 @@ export async function createDocument(input: CreateDocumentInput) {
       if (!parsed || parsed.category !== 'documents') {
         throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
       }
+      if (userRole === user_role.department_user) {
+        const candidates = getCandidateDbUrls('documents', parsed.filename);
+        const ownedByOtherDept = await prisma.document_files.findFirst({
+          where: {
+            file_url: { in: candidates },
+            documents: {
+              department_id: { not: session.user.department_id ?? -1 },
+            },
+          },
+          select: { id: true },
+        });
+        if (ownedByOtherDept) {
+          throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
+        }
+      }
     }
   }
+
+  if (input.links?.length) {
+    for (const l of input.links) {
+      if (!isSafeHttpUrl(l.link_url, { allowRelative: false })) {
+        throw new Error('พบ URL ลิงก์แนบที่ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
+      }
+    }
+  }
+
+  const sanitizedContent =
+    input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
 
   let document;
   try {
@@ -485,7 +565,7 @@ export async function createDocument(input: CreateDocumentInput) {
         doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
         department_id: targetDeptId,
         doc_type_id: input.doc_type_id,
-        content: input.content,
+        content: sanitizedContent,
         contact_phone: input.contact_phone,
         is_published: input.is_published ?? true,
         priority: input.priority ?? doc_priority.normal,
@@ -558,7 +638,7 @@ export interface UpdateDocumentInput {
 }
 
 export async function updateDocument(input: UpdateDocumentInput) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -593,6 +673,42 @@ export async function updateDocument(input: UpdateDocumentInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : doc.department_id;
 
+  if (input.links?.length) {
+    for (const l of input.links) {
+      if (!isSafeHttpUrl(l.link_url, { allowRelative: false })) {
+        throw new Error('พบ URL ลิงก์แนบที่ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
+      }
+    }
+  }
+
+  if (input.files !== undefined) {
+    for (const f of input.files) {
+      const parsed = parseStoredFileUrl(f.file_url);
+      if (!parsed || parsed.category !== 'documents') {
+        throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
+      }
+      if (userRole === user_role.department_user) {
+        const candidates = getCandidateDbUrls('documents', parsed.filename);
+        const ownedByOtherDept = await prisma.document_files.findFirst({
+          where: {
+            document_id: { not: input.id },
+            file_url: { in: candidates },
+            documents: {
+              department_id: { not: session.user.department_id ?? -1 },
+            },
+          },
+          select: { id: true },
+        });
+        if (ownedByOtherDept) {
+          throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
+        }
+      }
+    }
+  }
+
+  const sanitizedContent =
+    input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
+
   // Update primary document record
   await prisma.documents.update({
     where: { id: input.id },
@@ -602,7 +718,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
       doc_date: input.doc_date ? new Date(input.doc_date) : undefined,
       department_id: targetDeptId,
       doc_type_id: input.doc_type_id,
-      content: input.content,
+      content: sanitizedContent,
       contact_phone: input.contact_phone,
       is_published: input.is_published ?? doc.is_published,
       priority: input.priority ?? doc.priority,
@@ -709,7 +825,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
 }
 
 export async function softDeleteDocument(id: number) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -760,7 +876,7 @@ export interface DocumentSummaryStats {
 }
 
 export async function getDocumentSummaryStats(): Promise<DocumentSummaryStats> {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return { total: 0, published: 0, draft: 0, urgent: 0, pendingAck: 0 };
   }
@@ -772,6 +888,7 @@ export async function getDocumentSummaryStats(): Promise<DocumentSummaryStats> {
   if (session.user.role === user_role.department_user) {
     baseWhere.department_id = session.user.department_id || -1;
   } else if (session.user.role === user_role.local_po_user) {
+    baseWhere.is_published = true;
     const userPoId = session.user.local_po_id;
     const poConditions: Prisma.documentsWhereInput[] = [
       { document_acknowledgements: { none: {} } },
@@ -784,12 +901,16 @@ export async function getDocumentSummaryStats(): Promise<DocumentSummaryStats> {
       });
     }
     baseWhere.AND = [{ OR: poConditions }];
+  } else if (session.user.role !== user_role.admin) {
+    return { total: 0, published: 0, draft: 0, urgent: 0, pendingAck: 0 };
   }
 
   const [total, published, draft, urgent, pendingAck] = await Promise.all([
     prisma.documents.count({ where: baseWhere }),
     prisma.documents.count({ where: { ...baseWhere, is_published: true } }),
-    prisma.documents.count({ where: { ...baseWhere, is_published: false } }),
+    session.user.role === user_role.local_po_user
+      ? Promise.resolve(0)
+      : prisma.documents.count({ where: { ...baseWhere, is_published: false } }),
     prisma.documents.count({
       where: {
         ...baseWhere,
@@ -800,6 +921,7 @@ export async function getDocumentSummaryStats(): Promise<DocumentSummaryStats> {
       ? prisma.documents.count({
           where: {
             deleted_at: null,
+            is_published: true,
             document_acknowledgements: {
               some: {
                 local_po_id: session.user.local_po_id,
@@ -818,7 +940,7 @@ export async function bulkUpdateDocumentPublishStatus(
   ids: number[],
   isPublished: boolean
 ) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -881,7 +1003,7 @@ export async function bulkUpdateDocumentPublishStatus(
 }
 
 export async function bulkSoftDeleteDocuments(ids: number[]) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -945,7 +1067,7 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
 }
 
 export async function restoreDocument(id: number) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -1001,7 +1123,7 @@ export async function restoreDocument(id: number) {
 }
 
 export async function hardDeleteDocument(id: number) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
@@ -1062,23 +1184,25 @@ export async function hardDeleteDocument(id: number) {
 }
 
 export async function getTrashDocumentsCount() {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) return 0;
-  if (session.user.role === user_role.local_po_user) return 0;
 
   const where: Prisma.documentsWhereInput = {
     deleted_at: { not: null },
   };
 
-  if (session.user.role === user_role.department_user && session.user.department_id) {
+  if (session.user.role === user_role.department_user) {
+    if (!session.user.department_id) return 0;
     where.department_id = session.user.department_id;
+  } else if (session.user.role !== user_role.admin) {
+    return 0;
   }
 
   return prisma.documents.count({ where });
 }
 
 export async function acknowledgeDocument(documentId: number) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนกดรับทราบ');
   }
@@ -1086,19 +1210,23 @@ export async function acknowledgeDocument(documentId: number) {
   const userId = parseInt(session.user.id, 10);
   const localPoId = session.user.local_po_id;
 
-  if (!localPoId && session.user.role !== user_role.admin) {
+  if (!localPoId) {
     throw new Error('เฉพาะเจ้าหน้าที่ประจำที่ทำการไปรษณีย์เท่านั้นที่สามารถกดรับทราบได้');
   }
 
   const ack = await prisma.document_acknowledgements.findFirst({
     where: {
       document_id: documentId,
-      ...(localPoId ? { local_po_id: localPoId } : {}),
+      local_po_id: localPoId,
+      documents: {
+        deleted_at: null,
+        is_published: true,
+      },
     },
   });
 
   if (!ack) {
-    throw new Error('เอกสารฉบับนี้ไม่ได้ส่งถึงที่ทำการของท่าน หรือรับทราบไปแล้ว');
+    throw new Error('เอกสารฉบับนี้ไม่ได้ส่งถึงที่ทำการของท่าน หรือยังไม่ได้เผยแพร่');
   }
 
   await prisma.document_acknowledgements.update({
@@ -1234,10 +1362,12 @@ export async function getPublicDocuments(
   } = filter;
 
   const safePage = Math.max(1, page);
-  const safeLimit = Math.max(1, Math.min(100, limit));
+  const safeLimit = Math.max(1, Math.min(50, limit));
   const skip = (safePage - 1) * safeLimit;
 
   try {
+    // Note: Client RPC calls to this Server Action are protected by src/proxy.ts
+    // (UA filter, Same-Origin check, and Rate Limit). Avoiding headers() here keeps `/` ISR-cacheable.
     // Resolve active local post offices and documents sent to ALL of them
     const activeLocalPos = await prisma.local_pos.findMany({
       where: { is_active: true },
@@ -1253,6 +1383,10 @@ export async function getPublicDocuments(
         where: {
           document_id: { not: null },
           local_po_id: { in: activeLocalPoIds },
+          documents: {
+            deleted_at: null,
+            is_published: true,
+          },
         },
         _count: {
           local_po_id: true,
@@ -1439,7 +1573,7 @@ export async function getPublicDocuments(
       doc_date: doc.doc_date ? doc.doc_date.toISOString() : null,
       department_id: doc.department_id,
       doc_type_id: doc.doc_type_id,
-      content: doc.content,
+      content: doc.content ? sanitizeRichHtml(doc.content) : null,
       contact_phone: doc.contact_phone,
       is_published: doc.is_published,
       priority: doc.priority,

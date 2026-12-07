@@ -1,9 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { ThemeProvider as MuiThemeProvider } from '@mui/material';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { getAppTheme } from '@/lib/theme';
 import { updateUserTheme } from '@/actions/theme';
 
 type ThemeMode = 'light' | 'dark';
@@ -29,7 +27,6 @@ export default function AppThemeProvider({ children }: { children: React.ReactNo
 
   useEffect(() => {
     setMounted(true);
-    // 1. Initial theme from session or localStorage
     if (session?.user?.theme_preference) {
       setModeState(session.user.theme_preference as ThemeMode);
     } else {
@@ -42,7 +39,6 @@ export default function AppThemeProvider({ children }: { children: React.ReactNo
 
   useEffect(() => {
     if (!mounted) return;
-    // Update HTML class for Tailwind dark variant
     const root = document.documentElement;
     if (mode === 'dark') {
       root.classList.add('dark');
@@ -65,13 +61,9 @@ export default function AppThemeProvider({ children }: { children: React.ReactNo
     setMode(nextMode);
   };
 
-  const theme = useMemo(() => getAppTheme(mode), [mode]);
-
   return (
     <ThemeContext.Provider value={{ mode, toggleTheme, setMode }}>
-      <MuiThemeProvider theme={theme}>
-        {children}
-      </MuiThemeProvider>
+      {children}
     </ThemeContext.Provider>
   );
 }

@@ -49,7 +49,7 @@ import {
   AlertCircle,
   FolderOpen,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { DashboardTableSkeletonRows } from "@/components/ui/Skeleton";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";

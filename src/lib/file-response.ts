@@ -1,9 +1,10 @@
 import fs from 'fs/promises';
+import fsSync from 'fs';
+import { Readable } from 'stream';
 import path from 'path';
 import type { NextRequest } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { user_role } from '@prisma/client';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import {
   type StorageCategory,
@@ -78,7 +79,7 @@ async function authorizeDocumentFile(
   }
 
   // Restricted document (draft or targeted to specific POs): require authentication + RBAC
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return { allowed: false, status: 401 };
   }
@@ -143,17 +144,26 @@ async function authorizeNewsFile(
     return { allowed: true, status: 200, isPublic: true, downloadName };
   }
 
-  // Unpublished draft news: require authenticated backoffice role
-  const session = await getServerSession(authOptions);
+  // Unpublished draft news: require authenticated backoffice role with ownership/department check
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return { allowed: false, status: 401 };
   }
 
-  if (
-    session.user.role === user_role.admin ||
-    session.user.role === user_role.department_user
-  ) {
+  if (session.user.role === user_role.admin) {
     return { allowed: true, status: 200, isPublic: false, downloadName };
+  }
+
+  if (session.user.role === user_role.department_user) {
+    const userId = parseInt(session.user.id, 10);
+    if (
+      newsItem.created_by === userId ||
+      (newsItem.department_id !== null &&
+        newsItem.department_id === session.user.department_id)
+    ) {
+      return { allowed: true, status: 200, isPublic: false, downloadName };
+    }
+    return { allowed: false, status: 403 };
   }
 
   return { allowed: false, status: 403 };
@@ -166,6 +176,7 @@ async function authorizeManualFile(
 
   const manual = await prisma.systems_manuals.findFirst({
     where: { manual_file_url: { in: candidates } },
+    include: { system_categories: { select: { department_id: true } } },
   });
 
   if (!manual) {
@@ -182,16 +193,25 @@ async function authorizeManualFile(
     return { allowed: true, status: 200, isPublic: true, downloadName };
   }
 
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return { allowed: false, status: 401 };
   }
 
-  if (
-    session.user.role === user_role.admin ||
-    session.user.role === user_role.department_user
-  ) {
+  if (session.user.role === user_role.admin) {
     return { allowed: true, status: 200, isPublic: false, downloadName };
+  }
+
+  if (session.user.role === user_role.department_user) {
+    const userId = parseInt(session.user.id, 10);
+    if (
+      manual.created_by === userId ||
+      (manual.system_categories?.department_id !== null &&
+        manual.system_categories?.department_id === session.user.department_id)
+    ) {
+      return { allowed: true, status: 200, isPublic: false, downloadName };
+    }
+    return { allowed: false, status: 403 };
   }
 
   return { allowed: false, status: 403 };
@@ -213,6 +233,8 @@ function buildSecurityHeaders(options: {
   downloadName: string;
   isPublic: boolean;
   contentLength: number;
+  etag?: string;
+  lastModified?: string;
 }): Headers {
   const headers = new Headers();
   headers.set('Content-Type', options.mimeType);
@@ -227,6 +249,7 @@ function buildSecurityHeaders(options: {
   );
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'SAMEORIGIN');
+  headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
   if (options.inline && options.mimeType === 'application/pdf') {
     headers.set(
@@ -245,14 +268,35 @@ function buildSecurityHeaders(options: {
     );
   }
 
-  headers.set(
-    'Cache-Control',
-    options.isPublic
-      ? 'no-cache, no-store, must-revalidate'
-      : 'private, no-store, no-cache, must-revalidate'
-  );
+  if (options.isPublic) {
+    // Public stored files: short browser cache + ETag conditional revalidation (304)
+    // Balances fast reload with prompt reflection if a document is unpublished/deleted
+    headers.set(
+      'Cache-Control',
+      'public, max-age=300, must-revalidate'
+    );
+    if (options.etag) headers.set('ETag', options.etag);
+    if (options.lastModified) headers.set('Last-Modified', options.lastModified);
+  } else {
+    // Restricted/private files must never be cached in shared office browsers or proxies
+    headers.set(
+      'Cache-Control',
+      'private, no-store, no-cache, must-revalidate'
+    );
+  }
 
   return headers;
+}
+
+function createFileWebStream(
+  diskPath: string,
+  options?: { start?: number; end?: number }
+): ReadableStream<Uint8Array> {
+  const nodeStream = fsSync.createReadStream(diskPath, {
+    ...options,
+    highWaterMark: 64 * 1024, // 64 KB chunks to keep RAM footprint tiny under high concurrency
+  });
+  return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
 }
 
 export async function serveStoredFile(
@@ -308,6 +352,22 @@ export async function serveStoredFile(
   const inline = !forceDownload && isInlineSafeExtension(filename);
   const downloadName = authResult.downloadName || filename;
   const isPublic = Boolean(authResult.isPublic);
+  const etag = isPublic
+    ? `W/"${fileSize}-${Math.floor(stat.mtimeMs)}"`
+    : undefined;
+  const lastModified = isPublic ? stat.mtime.toUTCString() : undefined;
+
+  // Support conditional 304 Not Modified for public files to avoid re-reading disk
+  if (isPublic && etag && request.headers.get('if-none-match') === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        'Cache-Control': 'public, max-age=300, must-revalidate',
+        ...(lastModified ? { 'Last-Modified': lastModified } : {}),
+      },
+    });
+  }
 
   if (method === 'HEAD') {
     const headers = buildSecurityHeaders({
@@ -316,11 +376,13 @@ export async function serveStoredFile(
       downloadName,
       isPublic,
       contentLength: fileSize,
+      etag,
+      lastModified,
     });
     return new Response(null, { status: 200, headers });
   }
 
-  // Handle single HTTP Range requests (useful for browser PDF viewers)
+  // Handle single HTTP Range requests via streaming (no full-chunk Buffer.alloc in RAM)
   const rangeHeader = request.headers.get('range');
   if (rangeHeader && rangeHeader.startsWith('bytes=')) {
     const rangeMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
@@ -332,22 +394,18 @@ export async function serveStoredFile(
 
       if (start >= 0 && end >= start && start < fileSize) {
         const chunkLength = end - start + 1;
-        const fileHandle = await fs.open(diskPath, 'r');
-        try {
-          const chunk = Buffer.alloc(chunkLength);
-          await fileHandle.read(chunk, 0, chunkLength, start);
-          const headers = buildSecurityHeaders({
-            mimeType,
-            inline,
-            downloadName,
-            isPublic,
-            contentLength: chunkLength,
-          });
-          headers.set('Content-Range', `bytes ${start}-${end}/${fileSize}`);
-          return new Response(chunk, { status: 206, headers });
-        } finally {
-          await fileHandle.close();
-        }
+        const headers = buildSecurityHeaders({
+          mimeType,
+          inline,
+          downloadName,
+          isPublic,
+          contentLength: chunkLength,
+          etag,
+          lastModified,
+        });
+        headers.set('Content-Range', `bytes ${start}-${end}/${fileSize}`);
+        const stream = createFileWebStream(diskPath, { start, end });
+        return new Response(stream, { status: 206, headers });
       }
 
       return new Response('Range Not Satisfiable', {
@@ -357,15 +415,16 @@ export async function serveStoredFile(
     }
   }
 
-  const fileBuffer = await fs.readFile(diskPath);
   const headers = buildSecurityHeaders({
     mimeType,
     inline,
     downloadName,
     isPublic,
-    contentLength: fileBuffer.byteLength,
+    contentLength: fileSize,
+    etag,
+    lastModified,
   });
-
-  return new Response(fileBuffer, { status: 200, headers });
+  const stream = createFileWebStream(diskPath);
+  return new Response(stream, { status: 200, headers });
 }
 

@@ -1,7 +1,6 @@
 import React from 'react';
-import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import ManagementLayout from '@/components/layout/ManagementLayout';
 import { prisma } from '@/lib/prisma';
 
@@ -12,7 +11,7 @@ export default async function BackofficeLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
 
   if (!session?.user?.id) {
     redirect('/login');

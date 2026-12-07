@@ -1,5 +1,16 @@
 import { headers } from 'next/headers';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+
+function sanitizeIpAddress(raw: string): string {
+  const cleaned = raw.trim().replace(/^\[|\]$/g, '');
+  // Allow only valid IPv4/IPv6 characters and cap to VARCHAR(45) column width
+  if (/^[0-9a-fA-F:.]+$/.test(cleaned) && cleaned.length <= 45) {
+    return cleaned;
+  }
+  const stripped = cleaned.replace(/[^0-9a-fA-F:.]/g, '').slice(0, 45);
+  return stripped || '127.0.0.1';
+}
 
 /**
  * Extract client IP address from request headers
@@ -9,11 +20,11 @@ export async function getClientIp(): Promise<string> {
     const headerList = await headers();
     const forwarded = headerList.get('x-forwarded-for');
     if (forwarded) {
-      return forwarded.split(',')[0].trim();
+      return sanitizeIpAddress(forwarded.split(',')[0]);
     }
     const realIp = headerList.get('x-real-ip');
     if (realIp) {
-      return realIp.trim();
+      return sanitizeIpAddress(realIp);
     }
   } catch {
     // In case called outside of an active HTTP request context
@@ -37,10 +48,10 @@ export async function logAudit({
   action: string;
   tableName: string;
   recordId?: number | null;
-  details?: any;
+  details?: Prisma.InputJsonValue;
   ipAddress?: string | null;
 }) {
-  const ip = ipAddress || (await getClientIp());
+  const ip = ipAddress ? sanitizeIpAddress(ipAddress) : await getClientIp();
 
   return prisma.audit_logs.create({
     data: {

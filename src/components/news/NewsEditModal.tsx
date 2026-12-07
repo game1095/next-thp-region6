@@ -13,7 +13,7 @@ import {
   Save,
   Megaphone,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertToast } from "@/lib/sweetalert";

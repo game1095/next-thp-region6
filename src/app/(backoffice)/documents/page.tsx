@@ -1,7 +1,6 @@
 import React from "react";
-import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { authOptions } from "@/lib/auth";
+import { getCachedSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getDocuments } from "@/actions/documents";
 import DocumentsClient from "./DocumentsClient";
@@ -38,7 +37,7 @@ export default async function DocumentsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
 
   if (!session?.user?.id) {
     redirect("/login?callbackUrl=/documents");
@@ -52,52 +51,12 @@ export default async function DocumentsPage({
   const keyword =
     typeof resolvedParams.q === "string" ? resolvedParams.q : undefined;
 
-  const [departments, docTypes, localPos] = await Promise.all([
-    prisma.departments.findMany({
-      where: { is_active: true },
-      orderBy: { code: "asc" },
-    }),
-    prisma.document_types.findMany({
-      where: { is_active: true },
-      orderBy: { id: "asc" },
-    }),
-    prisma.local_pos.findMany({
-      where: { is_active: true },
-      orderBy: { po_code: "asc" },
-    }),
-  ]);
-
-  // Resolve multi-select department filter (disabled for department_user who is scoped to own department)
   const isDepartmentUser = session.user.role === "department_user";
   const rawDepts = isDepartmentUser
     ? []
     : parseMultiParam(resolvedParams.dept, ["ALL", "all"]);
-  const resolvedDeptCodeSet = new Set<string>();
-  const resolvedDeptIdSet = new Set<number>();
 
-  for (const token of rawDepts) {
-    if (/^\d+$/.test(token)) {
-      const parsedId = parseInt(token, 10);
-      const matched = departments.find((d) => d.id === parsedId);
-      if (matched) {
-        resolvedDeptIdSet.add(matched.id);
-        resolvedDeptCodeSet.add(matched.code);
-      }
-    } else {
-      const matched = departments.find((d) => d.code === token);
-      if (matched) {
-        resolvedDeptIdSet.add(matched.id);
-        resolvedDeptCodeSet.add(matched.code);
-      } else {
-        resolvedDeptCodeSet.add(token);
-      }
-    }
-  }
-
-  const currentDepts = Array.from(resolvedDeptCodeSet);
-  const departmentIds = Array.from(resolvedDeptIdSet);
-
-  // Resolve multi-select document types
+  // Resolve multi-select document types, priorities, publish statuses, and dates upfront
   const rawDocTypes = parseMultiParam(resolvedParams.docType, ["ALL", "all"]);
   const docTypeIds = Array.from(
     new Set(
@@ -108,13 +67,11 @@ export default async function DocumentsPage({
   );
   const currentDocTypes = docTypeIds.map(String);
 
-  // Resolve multi-select priorities
   const currentPriorities = parseMultiParam(resolvedParams.priority, [
     "ALL",
     "all",
   ]).filter((p): p is doc_priority => VALID_PRIORITIES.has(p));
 
-  // Resolve multi-select publish statuses
   const currentPublishStatuses = parseMultiParam(resolvedParams.publish, [
     "ALL",
     "all",
@@ -133,23 +90,96 @@ export default async function DocumentsPage({
       ? resolvedParams.endDate.trim()
       : undefined;
 
-  const docResult = await getDocuments({
-    page: isNaN(page) || page < 1 ? 1 : page,
-    limit: 15,
-    keyword,
-    departmentIds: departmentIds.length > 0 ? departmentIds : undefined,
-    departmentCodes:
-      departmentIds.length === 0 && currentDepts.length > 0
-        ? currentDepts
-        : undefined,
-    docTypeIds: docTypeIds.length > 0 ? docTypeIds : undefined,
-    priorities: currentPriorities.length > 0 ? currentPriorities : undefined,
-    publishStatuses:
-      currentPublishStatuses.length > 0 ? currentPublishStatuses : undefined,
-    startDate: startDateParam,
-    endDate: endDateParam,
-    status: "active",
+  // Start non-dependent master queries immediately in parallel
+  const docTypesPromise = prisma.document_types.findMany({
+    where: { is_active: true },
+    orderBy: { id: "asc" },
   });
+  const localPosPromise = prisma.local_pos.findMany({
+    where: { is_active: true },
+    orderBy: { po_code: "asc" },
+  });
+
+  // When no dept filter is specified, run departments + getDocuments in parallel (eliminates waterfall)
+  let departments: { id: number; code: string; name: string; is_active: boolean | null; created_at: Date | null }[];
+  let currentDepts: string[] = [];
+  let docResult: Awaited<ReturnType<typeof getDocuments>>;
+
+  if (rawDepts.length === 0) {
+    const [deptsRes, docsRes] = await Promise.all([
+      prisma.departments.findMany({
+        where: { is_active: true },
+        orderBy: { code: "asc" },
+      }),
+      getDocuments({
+        page: isNaN(page) || page < 1 ? 1 : page,
+        limit: 15,
+        keyword,
+        docTypeIds: docTypeIds.length > 0 ? docTypeIds : undefined,
+        priorities: currentPriorities.length > 0 ? currentPriorities : undefined,
+        publishStatuses:
+          currentPublishStatuses.length > 0 ? currentPublishStatuses : undefined,
+        startDate: startDateParam,
+        endDate: endDateParam,
+        status: "active",
+      }),
+    ]);
+    departments = deptsRes;
+    docResult = docsRes;
+  } else {
+    departments = await prisma.departments.findMany({
+      where: { is_active: true },
+      orderBy: { code: "asc" },
+    });
+
+    const resolvedDeptCodeSet = new Set<string>();
+    const resolvedDeptIdSet = new Set<number>();
+
+    for (const token of rawDepts) {
+      if (/^\d+$/.test(token)) {
+        const parsedId = parseInt(token, 10);
+        const matched = departments.find((d) => d.id === parsedId);
+        if (matched) {
+          resolvedDeptIdSet.add(matched.id);
+          resolvedDeptCodeSet.add(matched.code);
+        }
+      } else {
+        const matched = departments.find((d) => d.code === token);
+        if (matched) {
+          resolvedDeptIdSet.add(matched.id);
+          resolvedDeptCodeSet.add(matched.code);
+        } else {
+          resolvedDeptCodeSet.add(token);
+        }
+      }
+    }
+
+    currentDepts = Array.from(resolvedDeptCodeSet);
+    const departmentIds = Array.from(resolvedDeptIdSet);
+
+    docResult = await getDocuments({
+      page: isNaN(page) || page < 1 ? 1 : page,
+      limit: 15,
+      keyword,
+      departmentIds: departmentIds.length > 0 ? departmentIds : undefined,
+      departmentCodes:
+        departmentIds.length === 0 && currentDepts.length > 0
+          ? currentDepts
+          : undefined,
+      docTypeIds: docTypeIds.length > 0 ? docTypeIds : undefined,
+      priorities: currentPriorities.length > 0 ? currentPriorities : undefined,
+      publishStatuses:
+        currentPublishStatuses.length > 0 ? currentPublishStatuses : undefined,
+      startDate: startDateParam,
+      endDate: endDateParam,
+      status: "active",
+    });
+  }
+
+  const [docTypes, localPos] = await Promise.all([
+    docTypesPromise,
+    localPosPromise,
+  ]);
 
   return (
     <DocumentsClient

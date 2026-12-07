@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import {
   HardDrive,
   Search,

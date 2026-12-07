@@ -8,6 +8,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown,
@@ -45,8 +46,11 @@ import {
   type BentoTileSize,
 } from "./BentoSummaryTiles";
 import LandingModalPortal from "./LandingModalPortal";
-import RoamingHorHookOwl from "./RoamingHorHookOwl";
-import { HorHookMiniOwlSvg } from "./HorHookCreditBadge";
+import { HorHookMiniOwlSvg } from "./HorHookMiniOwlSvg";
+
+const RoamingHorHookOwl = dynamic(() => import("./RoamingHorHookOwl"), {
+  ssr: false,
+});
 import {
   UNIVERSAL_SEARCH_EVENT,
   type UniversalSearchEventDetail,

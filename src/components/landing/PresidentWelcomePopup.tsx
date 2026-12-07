@@ -20,8 +20,8 @@ import {
 const PHOTO_SRC = "/images/president.jpeg";
 const ANIME_SRC = "/images/president_anime.jpeg";
 
-const GRID_ROWS = 8;
-const GRID_COLS = 6;
+const GRID_ROWS = 4;
+const GRID_COLS = 3;
 
 // Auto-open slow gradual morph: 8.2s stagger + 1.8s fade = 10.0s total
 const AUTO_PIXEL_FADE_MS = 1800;
@@ -173,35 +173,24 @@ function PixelMorphPortrait({
         </div>
       ) : (
         <>
-          {/* Pixel Image Mosaic Overlay (mounted while morphing or primed) */}
+          {/* Lightweight CSS background-image mosaic (12 opacity-only tiles, 0 extra <Image> decoders) */}
           {!settled && (
             <div key={seed} className="absolute inset-0" aria-hidden="true">
               {pieces.map((piece) => (
                 <div
                   key={piece.id}
-                  className="absolute inset-0 will-change-[opacity,filter]"
+                  className="absolute inset-0 bg-cover bg-top"
                   style={{
+                    backgroundImage: `url("${overlaySrc}")`,
                     clipPath: piece.clipPath,
                     opacity: revealActive ? 1 : 0,
-                    filter: revealActive
-                      ? "grayscale(0%) contrast(100%)"
-                      : "grayscale(85%) contrast(120%)",
-                    transitionProperty: "opacity, filter",
+                    transitionProperty: "opacity",
                     transitionDuration: `${pixelFadeMs}ms`,
                     transitionDelay: `${piece.delay}ms`,
                     transitionTimingFunction:
                       "cubic-bezier(0.34, 1.56, 0.64, 1)",
                   }}
-                >
-                  <Image
-                    src={overlaySrc}
-                    alt=""
-                    fill
-                    sizes="(max-width: 640px) 280px, 380px"
-                    draggable={false}
-                    className="object-cover object-top"
-                  />
-                </div>
+                />
               ))}
             </div>
           )}

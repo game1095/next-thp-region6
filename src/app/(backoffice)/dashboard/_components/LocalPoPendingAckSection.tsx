@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import type { doc_priority } from "@prisma/client";
 import { motion } from "framer-motion";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import {
   Clock3,
   CheckCircle2,

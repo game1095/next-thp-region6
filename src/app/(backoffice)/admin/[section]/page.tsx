@@ -1,5 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
+import { user_role } from '@prisma/client';
+import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import {
   getUsersAdmin,
@@ -24,6 +26,14 @@ export default async function AdminSectionPage({
 }: {
   params: Promise<{ section: string }>;
 }) {
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    redirect('/login?callbackUrl=/admin/users');
+  }
+  if (session.user.role !== user_role.admin) {
+    redirect('/dashboard');
+  }
+
   const { section: slug } = await params;
   const activeSection = SECTION_SLUG_MAP[slug];
 

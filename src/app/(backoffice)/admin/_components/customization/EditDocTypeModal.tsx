@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { FileEdit, FileText, Save, X } from "lucide-react";
 import { updateDocTypeAdmin } from "@/actions/admin";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";

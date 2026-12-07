@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { hardDeleteDocument } from '@/actions/documents';
 import { Trash2, AlertTriangle, X } from 'lucide-react';
-import CircularProgress from '@mui/material/CircularProgress';
+import CircularProgress from '@/components/ui/Spinner';
 import { motion, AnimatePresence } from 'framer-motion';
 import { modalBackdropVariants, modalDialogVariants } from '@/lib/animations';
 import { sweetAlertToast } from '@/lib/sweetalert';

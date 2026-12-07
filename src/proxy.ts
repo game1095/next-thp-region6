@@ -1,20 +1,98 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import {
+  checkRateLimit,
+  extractRequestIp,
+  isBlockedAutomationClient,
+  isValidSameOriginRequest,
+} from '@/lib/request-guard';
 
 export async function proxy(request: NextRequest) {
-  const token = await getToken({
-    req: request,
-    secret: process.env.NEXTAUTH_SECRET,
-  });
-
   const { pathname } = request.nextUrl;
+  const userAgent = request.headers.get('user-agent');
+  const host =
+    request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const ip = extractRequestIp(request.headers);
 
+  const isFileEndpoint =
+    pathname.startsWith('/api/files/') || pathname.startsWith('/uploads/');
+  const isServerAction =
+    request.method === 'POST' && request.headers.has('next-action');
+
+  // 1. Anti-Scraping & Direct API Call Protection on Server Actions
+  if (isServerAction) {
+    if (isBlockedAutomationClient(userAgent)) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const validOrigin = isValidSameOriginRequest({
+      origin: request.headers.get('origin'),
+      referer: request.headers.get('referer'),
+      host,
+      secFetchSite: request.headers.get('sec-fetch-site'),
+      requireOriginOrReferer: true,
+    });
+    if (!validOrigin) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const actionToken = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+    const rateKey = actionToken?.id ? `user:${actionToken.id}` : `ip:${ip}`;
+    const rate = checkRateLimit(rateKey, {
+      bucket: 'proxy-action',
+      limit: 80,
+      windowMs: 60_000,
+    });
+    if (!rate.allowed) {
+      return new NextResponse('Too Many Requests', {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      });
+    }
+  }
+
+  // 2. Anti-Scraping Protection on File Serving Endpoints (/api/files/* & /uploads/*)
+  if (isFileEndpoint) {
+    if (isBlockedAutomationClient(userAgent)) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const secFetchSite = request.headers.get('sec-fetch-site');
+    if (secFetchSite === 'cross-site') {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const fileToken = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+    const rateKey = fileToken?.id ? `user:${fileToken.id}` : `ip:${ip}`;
+    const rate = checkRateLimit(rateKey, {
+      bucket: 'proxy-files',
+      limit: 120, // Allows pages with multiple news images + PDFs while stopping bulk scraping
+      windowMs: 60_000,
+    });
+    if (!rate.allowed) {
+      return new NextResponse('Too Many Requests', {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      });
+    }
+
+    return NextResponse.next();
+  }
+
+  // 3. Protected Backoffice Routes Auth + Role Guards
   const protectedPaths = [
     '/dashboard',
     '/documents',
     '/news',
     '/systems',
+    '/contacts',
     '/admin',
   ];
 
@@ -23,14 +101,19 @@ export async function proxy(request: NextRequest) {
   );
 
   if (isProtected) {
-    if (!token) {
+    const token = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+
+    if (!token || token.revoked || !token.id) {
       const url = new URL('/login', request.url);
       url.searchParams.set('callbackUrl', pathname);
       return NextResponse.redirect(url);
     }
 
     // Role-based route guards in proxy
-    // 3. local_po_user cannot access /news or /admin
+    // local_po_user cannot access /news, /admin, or /documents/new
     if (token.role === 'local_po_user') {
       if (pathname === '/news' || pathname.startsWith('/news/')) {
         return NextResponse.redirect(new URL('/dashboard', request.url));
@@ -56,10 +139,15 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/',
+    '/manuals/:path*',
+    '/api/files/:path*',
+    '/uploads/:path*',
     '/dashboard/:path*',
     '/documents/:path*',
     '/news/:path*',
     '/systems/:path*',
+    '/contacts/:path*',
     '/admin/:path*',
   ],
 };

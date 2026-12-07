@@ -46,7 +46,7 @@ import {
   AlertCircle,
   PenLine,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import {
   type OfficeContactItem,

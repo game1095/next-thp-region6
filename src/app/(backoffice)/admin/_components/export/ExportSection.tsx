@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { FileSpreadsheet, RefreshCw, Download, Search } from "lucide-react";
 import { getAcknowledgementExportDataAdmin } from "@/actions/admin";
 import { sweetAlertError, sweetAlertToast } from "@/lib/sweetalert";
+import { escapeCsvCell } from "@/lib/sanitize";
 import AdminSectionHeader from "../AdminSectionHeader";
 import { ExportAcknowledgementRow } from "../types";
 import { getErrorMessage } from "../constants";
@@ -72,19 +73,19 @@ export default function ExportSection({
 
     const rows = exportData.map((d) => [
       d.id,
-      `"${d.doc_no.replace(/"/g, '""')}"`,
-      `"${d.title.replace(/"/g, '""')}"`,
-      `"${d.doc_date}"`,
-      `"${d.department}"`,
-      `"${d.doc_type}"`,
-      `"${d.creator}"`,
-      `"${d.priority}"`,
+      escapeCsvCell(d.doc_no),
+      escapeCsvCell(d.title),
+      escapeCsvCell(d.doc_date),
+      escapeCsvCell(d.department),
+      escapeCsvCell(d.doc_type),
+      escapeCsvCell(d.creator),
+      escapeCsvCell(d.priority),
       d.target_count,
       d.ack_count,
       d.pending_count,
-      `"${d.percentage}"`,
-      `"${d.acknowledged_pos.replace(/"/g, '""')}"`,
-      `"${d.pending_pos.replace(/"/g, '""')}"`,
+      escapeCsvCell(d.percentage),
+      escapeCsvCell(d.acknowledged_pos),
+      escapeCsvCell(d.pending_pos),
     ]);
 
     const csvContent =

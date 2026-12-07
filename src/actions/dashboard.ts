@@ -1,12 +1,11 @@
 'use server';
 
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { user_role, Prisma } from '@prisma/client';
 
 export async function getDashboardData() {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return null;
   }
@@ -143,13 +142,14 @@ export async function getDashboardData() {
       prisma.local_pos.findUnique({
         where: { id: localPoId },
       }),
-      // Documents sent to this PO that are NOT yet acknowledged
+      // Documents sent to this PO that are NOT yet acknowledged (bounded for performance)
       prisma.document_acknowledgements.findMany({
         where: {
           local_po_id: localPoId,
           is_acknowledged: false,
           documents: { deleted_at: null, is_published: true },
         },
+        take: 50,
         include: {
           documents: {
             include: {
@@ -159,6 +159,7 @@ export async function getDashboardData() {
               document_links: true,
               users: { select: { id: true, full_name: true, username: true } },
               document_acknowledgements: {
+                where: { local_po_id: localPoId },
                 include: {
                   local_pos: true,
                   users: { select: { id: true, full_name: true } },
@@ -206,6 +207,7 @@ export async function getDashboardData() {
           document_links: true,
           users: { select: { id: true, full_name: true, username: true } },
           document_acknowledgements: {
+            where: { local_po_id: localPoId },
             include: {
               local_pos: true,
               users: { select: { id: true, full_name: true } },
@@ -241,7 +243,7 @@ export async function searchDashboardDocuments(
   startDate?: string,
   endDate?: string
 ) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     return { documents: [], totalCount: 0 };
   }
@@ -254,10 +256,16 @@ export async function searchDashboardDocuments(
     deleted_at: null,
   };
 
-  // Role scoping & Isolation
-  if (role === user_role.department_user && deptId) {
+  // Role scoping & Isolation (Fail-Closed: never fall through to admin access when affiliation is null)
+  if (role === user_role.department_user) {
+    if (!deptId) {
+      return { documents: [], totalCount: 0 };
+    }
     where.department_id = deptId;
-  } else if (role === user_role.local_po_user && localPoId) {
+  } else if (role === user_role.local_po_user) {
+    if (!localPoId) {
+      return { documents: [], totalCount: 0 };
+    }
     where.is_published = true;
     if (filterTab === 'pending') {
       where.document_acknowledgements = {
@@ -273,6 +281,8 @@ export async function searchDashboardDocuments(
       ];
       where.AND = [{ OR: poConditions }];
     }
+  } else if (role !== user_role.admin) {
+    return { documents: [], totalCount: 0 };
   }
 
   // Department filter (usable by all roles)
@@ -282,16 +292,24 @@ export async function searchDashboardDocuments(
     };
   }
 
-  // Date Range filter
+  // Date Range filter (guarded against invalid dates)
   if (startDate || endDate) {
-    where.doc_date = {};
+    const docDateRange: Prisma.DateTimeNullableFilter = {};
     if (startDate) {
-      where.doc_date.gte = new Date(startDate);
+      const start = new Date(startDate);
+      if (!Number.isNaN(start.getTime())) {
+        docDateRange.gte = start;
+      }
     }
     if (endDate) {
       const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      where.doc_date.lte = end;
+      if (!Number.isNaN(end.getTime())) {
+        end.setHours(23, 59, 59, 999);
+        docDateRange.lte = end;
+      }
+    }
+    if (Object.keys(docDateRange).length > 0) {
+      where.doc_date = docDateRange;
     }
   }
 
@@ -329,6 +347,9 @@ export async function searchDashboardDocuments(
         document_links: true,
         users: { select: { id: true, full_name: true, username: true } },
         document_acknowledgements: {
+          ...(role === user_role.local_po_user && localPoId
+            ? { where: { local_po_id: localPoId } }
+            : {}),
           include: {
             local_pos: true,
             users: { select: { id: true, full_name: true } },

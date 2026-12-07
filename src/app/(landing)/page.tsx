@@ -4,8 +4,7 @@ import LandingCanvasShell from "@/components/landing/LandingCanvasShell";
 import { type LandingSystemCategory } from "@/components/landing/SystemsManualsSection";
 import { type LandingNewsItem } from "@/components/landing/LatestNewsSection";
 import CustomizableLandingSections from "@/components/landing/CustomizableLandingSections";
-import PresidentWelcomePopup from "@/components/landing/PresidentWelcomePopup";
-import HorHookCreditBadge from "@/components/landing/HorHookCreditBadge";
+import LandingDeferredWidgets from "@/components/landing/LandingDeferredWidgets";
 import { getSystemsAndManuals } from "@/actions/systems";
 import { getLatestNews } from "@/actions/news";
 import {
@@ -117,8 +116,7 @@ export default async function HomePage() {
   return (
     <LandingCanvasShell>
       <LandingNavbar />
-      <PresidentWelcomePopup />
-      <HorHookCreditBadge />
+      <LandingDeferredWidgets />
 
       <div>
         {/* Sections 4.0–4.4: Customizable Hero, Sections, and Contact/Footer */}

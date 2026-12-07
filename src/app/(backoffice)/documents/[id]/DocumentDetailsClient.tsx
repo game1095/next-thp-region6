@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { sanitizeHref } from "@/lib/sanitize";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -24,7 +25,7 @@ import {
   Clock3,
   X,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import LocalPoAckViewer from "@/components/documents/LocalPoAckViewer";
 import {
@@ -341,7 +342,7 @@ export default function DocumentDetailsClient({
               {doc.document_links.map((link: any) => (
                 <a
                   key={link.id}
-                  href={link.link_url}
+                  href={sanitizeHref(link.link_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-sky-300 dark:hover:border-sky-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition-all shadow-2xs"

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -12,8 +13,11 @@ import {
 } from "lucide-react";
 import { getOfficeContacts } from "@/actions/contacts";
 import { contactsQueryKey } from "@/hooks/useContacts";
-import PhoneDirectoryModal from "./PhoneDirectoryModal";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
+
+const PhoneDirectoryModal = dynamic(() => import("./PhoneDirectoryModal"), {
+  ssr: false,
+});
 import {
   dispatchExpandSection,
   getLandingSectionPrefsServerSnapshot,
@@ -324,11 +328,13 @@ export default function LandingNavbar() {
         </div>
       </header>
 
-      {/* Backoffice Phone Directory Modal */}
-      <PhoneDirectoryModal
-        open={phoneModalOpen}
-        onClose={() => setPhoneModalOpen(false)}
-      />
+      {/* Backoffice Phone Directory Modal (lazy-loaded on first open) */}
+      {phoneModalOpen && (
+        <PhoneDirectoryModal
+          open={phoneModalOpen}
+          onClose={() => setPhoneModalOpen(false)}
+        />
+      )}
     </>
   );
 }

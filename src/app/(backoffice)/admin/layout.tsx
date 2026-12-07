@@ -1,7 +1,6 @@
 import React from 'react';
-import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import { user_role } from '@prisma/client';
 import { ShieldAlert } from 'lucide-react';
 
@@ -12,7 +11,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
 
   if (!session?.user?.id) {
     redirect('/login?callbackUrl=/admin/users');

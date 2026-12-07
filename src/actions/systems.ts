@@ -10,9 +10,12 @@ import path from 'path';
 import {
   DANGEROUS_EXTENSIONS,
   deleteUnreferencedStoredFiles,
+  getCandidateDbUrls,
+  parseStoredFileUrl,
   saveStoredFile,
   validateFileSignature,
 } from '@/lib/storage';
+import { isSafeHttpUrl } from '@/lib/sanitize';
 
 export async function getSystemsAndManuals() {
   try {
@@ -44,20 +47,67 @@ export async function createSystemManual(input: CreateSystemManualInput) {
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
-  if (session.user.role === user_role.local_po_user) {
+  if (
+    session.user.role !== user_role.admin &&
+    session.user.role !== user_role.department_user
+  ) {
     throw new Error('ท่านไม่มีสิทธิ์เพิ่มข้อมูลระบบงานหรือคู่มือ');
   }
 
   const userId = parseInt(session.user.id, 10);
+  const title = input.title?.trim();
+  if (!title) {
+    throw new Error('กรุณาระบุชื่อระบบงานหรือคู่มือ');
+  }
+
+  // Verify category exists and enforce department isolation for department_user
+  const category = await prisma.system_categories.findUnique({
+    where: { id: input.category_id },
+  });
+  if (!category) {
+    throw new Error('ไม่พบหมวดหมู่ระบบงานที่เลือก');
+  }
+  if (
+    session.user.role === user_role.department_user &&
+    category.department_id !== null &&
+    category.department_id !== session.user.department_id
+  ) {
+    throw new Error('ท่านไม่มีสิทธิ์เพิ่มระบบงานหรือคู่มือในหมวดหมู่ของส่วนงานอื่น');
+  }
+
+  const linkUrl = input.link_url?.trim() || null;
+  if (linkUrl && !isSafeHttpUrl(linkUrl, { allowRelative: false })) {
+    throw new Error('URL ลิงก์ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
+  }
+
   const manualUrl = input.manual_file_url?.trim() || null;
+  if (manualUrl) {
+    const parsed = parseStoredFileUrl(manualUrl);
+    if (!parsed || parsed.category !== 'manuals') {
+      throw new Error('พบ URL ไฟล์คู่มือที่ไม่ถูกต้อง');
+    }
+    if (session.user.role === user_role.department_user) {
+      const existingOwner = await prisma.systems_manuals.findFirst({
+        where: { manual_file_url: { in: getCandidateDbUrls('manuals', parsed.filename) } },
+        include: { system_categories: { select: { department_id: true } } },
+      });
+      if (
+        existingOwner &&
+        existingOwner.created_by !== userId &&
+        existingOwner.system_categories?.department_id !== session.user.department_id
+      ) {
+        throw new Error('ไม่สามารถอ้างอิงไฟล์คู่มือของส่วนงานอื่นได้');
+      }
+    }
+  }
 
   let system;
   try {
     system = await prisma.systems_manuals.create({
       data: {
-        title: input.title.trim(),
+        title,
         category_id: input.category_id,
-        link_url: input.link_url?.trim() || null,
+        link_url: linkUrl,
         manual_file_url: manualUrl,
         created_by: userId,
         is_active: true,
@@ -79,6 +129,7 @@ export async function createSystemManual(input: CreateSystemManualInput) {
   });
 
   revalidatePath('/systems');
+  revalidatePath('/manuals');
   revalidatePath('/');
   return { success: true, id: system.id };
 }
@@ -95,7 +146,10 @@ export async function updateSystemManual(id: number, input: UpdateSystemManualIn
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
-  if (session.user.role === user_role.local_po_user) {
+  if (
+    session.user.role !== user_role.admin &&
+    session.user.role !== user_role.department_user
+  ) {
     throw new Error('ท่านไม่มีสิทธิ์แก้ไขข้อมูลระบบงานหรือคู่มือ');
   }
 
@@ -103,19 +157,77 @@ export async function updateSystemManual(id: number, input: UpdateSystemManualIn
 
   const existing = await prisma.systems_manuals.findUnique({
     where: { id },
+    include: { system_categories: { select: { department_id: true } } },
   });
   if (!existing) {
     throw new Error('ไม่พบข้อมูลระบบงานหรือคู่มือที่ต้องการแก้ไข');
   }
 
+  // Enforce ownership / department isolation for department_user
+  if (session.user.role === user_role.department_user) {
+    const ownsByCreator = existing.created_by === userId;
+    const ownsByDept =
+      existing.system_categories?.department_id !== null &&
+      existing.system_categories?.department_id === session.user.department_id;
+    if (!ownsByCreator && !ownsByDept) {
+      throw new Error('ท่านไม่มีสิทธิ์แก้ไขข้อมูลระบบงานหรือคู่มือของส่วนงานอื่น');
+    }
+
+    const targetCategory = await prisma.system_categories.findUnique({
+      where: { id: input.category_id },
+      select: { id: true, department_id: true },
+    });
+    if (!targetCategory) {
+      throw new Error('ไม่พบหมวดหมู่ระบบงานที่เลือก');
+    }
+    if (
+      targetCategory.department_id !== null &&
+      targetCategory.department_id !== session.user.department_id
+    ) {
+      throw new Error('ท่านไม่สามารถย้ายระบบงานไปยังหมวดหมู่ของส่วนงานอื่นได้');
+    }
+  }
+
+  const title = input.title?.trim();
+  if (!title) {
+    throw new Error('กรุณาระบุชื่อระบบงานหรือคู่มือ');
+  }
+
+  const nextLinkUrl = input.link_url?.trim() || null;
+  if (nextLinkUrl && !isSafeHttpUrl(nextLinkUrl, { allowRelative: false })) {
+    throw new Error('URL ลิงก์ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
+  }
+
   const nextManualUrl = input.manual_file_url?.trim() || null;
+  if (nextManualUrl && nextManualUrl !== existing.manual_file_url) {
+    const parsed = parseStoredFileUrl(nextManualUrl);
+    if (!parsed || parsed.category !== 'manuals') {
+      throw new Error('พบ URL ไฟล์คู่มือที่ไม่ถูกต้อง');
+    }
+    if (session.user.role === user_role.department_user) {
+      const existingOwner = await prisma.systems_manuals.findFirst({
+        where: {
+          id: { not: id },
+          manual_file_url: { in: getCandidateDbUrls('manuals', parsed.filename) },
+        },
+        include: { system_categories: { select: { department_id: true } } },
+      });
+      if (
+        existingOwner &&
+        existingOwner.created_by !== userId &&
+        existingOwner.system_categories?.department_id !== session.user.department_id
+      ) {
+        throw new Error('ไม่สามารถอ้างอิงไฟล์คู่มือของส่วนงานอื่นได้');
+      }
+    }
+  }
 
   const updated = await prisma.systems_manuals.update({
     where: { id },
     data: {
-      title: input.title.trim(),
+      title,
       category_id: input.category_id,
-      link_url: input.link_url?.trim() || null,
+      link_url: nextLinkUrl,
       manual_file_url: nextManualUrl,
     },
   });
@@ -134,6 +246,7 @@ export async function updateSystemManual(id: number, input: UpdateSystemManualIn
   });
 
   revalidatePath('/systems');
+  revalidatePath('/manuals');
   revalidatePath('/');
   return { success: true };
 }
@@ -143,7 +256,10 @@ export async function deleteSystemManual(id: number) {
   if (!session?.user?.id) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
-  if (session.user.role === user_role.local_po_user) {
+  if (
+    session.user.role !== user_role.admin &&
+    session.user.role !== user_role.department_user
+  ) {
     throw new Error('ท่านไม่มีสิทธิ์ลบข้อมูลระบบงานหรือคู่มือ');
   }
 
@@ -151,10 +267,21 @@ export async function deleteSystemManual(id: number) {
 
   const item = await prisma.systems_manuals.findUnique({
     where: { id },
+    include: { system_categories: { select: { department_id: true } } },
   });
 
   if (!item) {
     throw new Error('ไม่พบข้อมูลระบบงานหรือคู่มือที่ต้องการลบ');
+  }
+
+  if (session.user.role === user_role.department_user) {
+    const ownsByCreator = item.created_by === userId;
+    const ownsByDept =
+      item.system_categories?.department_id !== null &&
+      item.system_categories?.department_id === session.user.department_id;
+    if (!ownsByCreator && !ownsByDept) {
+      throw new Error('ท่านไม่มีสิทธิ์ลบข้อมูลระบบงานหรือคู่มือของส่วนงานอื่น');
+    }
   }
 
   // Delete DB record first, then clean up physical file if no longer referenced
@@ -175,6 +302,7 @@ export async function deleteSystemManual(id: number) {
   });
 
   revalidatePath('/systems');
+  revalidatePath('/manuals');
   revalidatePath('/');
   return { success: true };
 }

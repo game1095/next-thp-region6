@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
+import { sanitizeHref } from "@/lib/sanitize";
 import { useSession } from "next-auth/react";
 import {
   useLegacyTable,
@@ -40,7 +41,7 @@ import {
   Save,
   FolderOpen,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   fadeUpVariants,
@@ -163,7 +164,7 @@ function CategoryManualsTable({
               {sys.link_url && (
                 <motion.a
                   whileTap={{ scale: 0.98 }}
-                  href={sys.link_url}
+                  href={sanitizeHref(sys.link_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#e0f2fe]/80 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 text-xs font-medium transition-colors"
@@ -1141,7 +1142,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                           {sys.link_url && (
                             <motion.a
                               whileTap={{ scale: 0.98 }}
-                              href={sys.link_url}
+                              href={sanitizeHref(sys.link_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#e0f2fe]/80 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 text-xs font-medium transition-colors"

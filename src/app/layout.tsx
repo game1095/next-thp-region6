@@ -3,6 +3,7 @@ import "./globals.css";
 import AuthProvider from "@/providers/AuthProvider";
 import QueryProvider from "@/providers/QueryProvider";
 import AppThemeProvider from "@/providers/AppThemeProvider";
+import ClientSecurityGuard from "@/components/shared/ClientSecurityGuard";
 
 export const metadata: Metadata = {
   title: "สำนักงานไปรษณีย์เขต 6",
@@ -47,6 +48,9 @@ export default function RootLayout({
                       subtree: true,
                       attributeFilter: ['bis_skin_checked', 'bis_register']
                     });
+                    window.setTimeout(function() {
+                      obs.disconnect();
+                    }, 3000);
                   }
                 } catch (e) {}
               })();
@@ -55,11 +59,14 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen antialiased" suppressHydrationWarning>
-        <AuthProvider>
-          <QueryProvider>
-            <AppThemeProvider>{children}</AppThemeProvider>
-          </QueryProvider>
-        </AuthProvider>
+        <ClientSecurityGuard />
+        <div id="thp-app-shell" className="min-h-screen">
+          <AuthProvider>
+            <QueryProvider>
+              <AppThemeProvider>{children}</AppThemeProvider>
+            </QueryProvider>
+          </AuthProvider>
+        </div>
       </body>
     </html>
   );

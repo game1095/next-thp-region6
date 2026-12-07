@@ -2,9 +2,10 @@
 
 import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
-import { authOptions } from "@/lib/auth";
+import { authOptions, getCachedSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
+import { assertServerActionGuard } from "@/lib/action-guard";
 import { user_role, Prisma } from "@prisma/client";
 
 export interface OfficeContactItem {
@@ -25,81 +26,54 @@ export interface ContactFormData {
 }
 
 /**
- * Ensure the office_contacts table exists in the PostgreSQL database.
- */
-async function ensureOfficeContactsTable() {
-  try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS office_contacts (
-        id SERIAL PRIMARY KEY,
-        office_name VARCHAR(255) NOT NULL,
-        postal_code VARCHAR(10) NOT NULL,
-        position_name VARCHAR(255) NOT NULL,
-        phone_number VARCHAR(50) NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
-  } catch (e) {
-    console.error("Failed to ensure office_contacts table:", e);
-  }
-}
-
-/**
  * Get all office contacts with optional search and postal code filter.
- * Accessible to all authenticated users (read-only for non-admin).
+ * Used by both Landing Page phone directory modal and Backoffice contacts page.
  */
 export async function getOfficeContacts(
   search?: string,
   postalCode?: string,
 ): Promise<OfficeContactItem[]> {
   try {
-    if (prisma.office_contacts) {
-      const whereClause: Prisma.office_contactsWhereInput = {};
+    const session = await getCachedSession().catch(() => null);
+    await assertServerActionGuard({
+      bucket: "public-read",
+      userId: session?.user?.id,
+    });
 
-      if (postalCode && postalCode !== "all") {
-        whereClause.postal_code = postalCode;
-      }
+    const whereClause: Prisma.office_contactsWhereInput = {};
 
-      if (search && search.trim() !== "") {
-        const q = search.trim();
-        whereClause.OR = [
-          { office_name: { contains: q, mode: "insensitive" } },
-          { position_name: { contains: q, mode: "insensitive" } },
-          { phone_number: { contains: q, mode: "insensitive" } },
-          { postal_code: { contains: q, mode: "insensitive" } },
-        ];
-      }
-
-      try {
-        const contacts = await prisma.office_contacts.findMany({
-          where: whereClause,
-          orderBy: [
-            { postal_code: "asc" },
-            { office_name: "asc" },
-            { id: "asc" },
-          ],
-        });
-        return contacts;
-      } catch {
-        await ensureOfficeContactsTable();
-        return await prisma.office_contacts.findMany({
-          where: whereClause,
-          orderBy: [
-            { postal_code: "asc" },
-            { office_name: "asc" },
-            { id: "asc" },
-          ],
-        });
-      }
-    } else {
-      // Fallback to raw SQL if PrismaClient instance lacks office_contacts delegate
-      await ensureOfficeContactsTable();
-      const rows = await prisma.$queryRawUnsafe<OfficeContactItem[]>(
-        `SELECT * FROM office_contacts ORDER BY postal_code ASC, office_name ASC, id ASC`,
-      );
-      return rows;
+    if (postalCode && postalCode !== "all") {
+      whereClause.postal_code = postalCode.trim().slice(0, 10);
     }
+
+    if (search && search.trim() !== "") {
+      const q = search.trim().slice(0, 100);
+      whereClause.OR = [
+        { office_name: { contains: q, mode: "insensitive" } },
+        { position_name: { contains: q, mode: "insensitive" } },
+        { phone_number: { contains: q, mode: "insensitive" } },
+        { postal_code: { contains: q, mode: "insensitive" } },
+      ];
+    }
+
+    return await prisma.office_contacts.findMany({
+      where: whereClause,
+      take: 500,
+      select: {
+        id: true,
+        office_name: true,
+        postal_code: true,
+        position_name: true,
+        phone_number: true,
+        created_at: true,
+        updated_at: true,
+      },
+      orderBy: [
+        { postal_code: "asc" },
+        { office_name: "asc" },
+        { id: "asc" },
+      ],
+    });
   } catch (error) {
     console.error("Failed to get office contacts:", error);
     return [];
@@ -124,63 +98,32 @@ export async function createOfficeContact(data: ContactFormData) {
       };
     }
 
-    const { office_name, postal_code, position_name, phone_number } = data;
+    const office_name = data.office_name?.trim() || "";
+    const postal_code = data.postal_code?.trim() || "";
+    const position_name = data.position_name?.trim() || "";
+    const phone_number = data.phone_number?.trim() || "";
 
-    if (!office_name?.trim()) {
+    if (!office_name) {
       return { success: false, message: "กรุณาระบุชื่อที่ทำการ / หน่วยงาน" };
     }
-    if (!postal_code?.trim()) {
-      return { success: false, message: "กรุณาระบุรหัสไปรษณีย์" };
+    if (!postal_code || postal_code.length > 10) {
+      return { success: false, message: "กรุณาระบุรหัสไปรษณีย์ให้ถูกต้อง (ไม่เกิน 10 ตัวอักษร)" };
     }
-    if (!position_name?.trim()) {
+    if (!position_name) {
       return { success: false, message: "กรุณาระบุชื่อตำแหน่ง" };
     }
-    if (!phone_number?.trim()) {
-      return { success: false, message: "กรุณาระบุหมายเลขโทรศัพท์" };
+    if (!phone_number || phone_number.length > 50) {
+      return { success: false, message: "กรุณาระบุหมายเลขโทรศัพท์ให้ถูกต้อง (ไม่เกิน 50 ตัวอักษร)" };
     }
 
-    let newContact: OfficeContactItem | null = null;
-
-    if (prisma.office_contacts) {
-      try {
-        newContact = await prisma.office_contacts.create({
-          data: {
-            office_name: office_name.trim(),
-            postal_code: postal_code.trim(),
-            position_name: position_name.trim(),
-            phone_number: phone_number.trim(),
-          },
-        });
-      } catch {
-        // Auto-create table if missing and retry
-        await ensureOfficeContactsTable();
-        newContact = await prisma.office_contacts.create({
-          data: {
-            office_name: office_name.trim(),
-            postal_code: postal_code.trim(),
-            position_name: position_name.trim(),
-            phone_number: phone_number.trim(),
-          },
-        });
-      }
-    } else {
-      // Direct raw SQL insert fallback in case client in memory doesn't have office_contacts delegate yet
-      await ensureOfficeContactsTable();
-      const rows = await prisma.$queryRawUnsafe<OfficeContactItem[]>(
-        `INSERT INTO office_contacts (office_name, postal_code, position_name, phone_number, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-         RETURNING *`,
-        office_name.trim(),
-        postal_code.trim(),
-        position_name.trim(),
-        phone_number.trim(),
-      );
-      newContact = rows[0] || null;
-    }
-
-    if (!newContact) {
-      return { success: false, message: "ไม่สามารถบันทึกข้อมูลได้" };
-    }
+    const newContact = await prisma.office_contacts.create({
+      data: {
+        office_name: office_name.slice(0, 255),
+        postal_code,
+        position_name: position_name.slice(0, 255),
+        phone_number,
+      },
+    });
 
     await logAudit({
       userId: Number(session.user.id),
@@ -201,11 +144,10 @@ export async function createOfficeContact(data: ContactFormData) {
     return { success: true, contact: newContact };
   } catch (error: unknown) {
     console.error("Failed to create office contact:", error);
-    const errMessage =
-      error instanceof Error
-        ? error.message
-        : "เกิดข้อผิดพลาดในการบันทึกข้อมูล";
-    return { success: false, message: errMessage };
+    return {
+      success: false,
+      message: "เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง",
+    };
   }
 }
 
@@ -227,67 +169,43 @@ export async function updateOfficeContact(id: number, data: ContactFormData) {
       };
     }
 
-    const { office_name, postal_code, position_name, phone_number } = data;
+    if (!Number.isInteger(id) || id <= 0) {
+      return { success: false, message: "รหัสข้อมูลไม่ถูกต้อง" };
+    }
 
-    if (!office_name?.trim()) {
+    const office_name = data.office_name?.trim() || "";
+    const postal_code = data.postal_code?.trim() || "";
+    const position_name = data.position_name?.trim() || "";
+    const phone_number = data.phone_number?.trim() || "";
+
+    if (!office_name) {
       return { success: false, message: "กรุณาระบุชื่อที่ทำการ / หน่วยงาน" };
     }
-    if (!postal_code?.trim()) {
-      return { success: false, message: "กรุณาระบุรหัสไปรษณีย์" };
+    if (!postal_code || postal_code.length > 10) {
+      return { success: false, message: "กรุณาระบุรหัสไปรษณีย์ให้ถูกต้อง (ไม่เกิน 10 ตัวอักษร)" };
     }
-    if (!position_name?.trim()) {
+    if (!position_name) {
       return { success: false, message: "กรุณาระบุชื่อตำแหน่ง" };
     }
-    if (!phone_number?.trim()) {
-      return { success: false, message: "กรุณาระบุหมายเลขโทรศัพท์" };
+    if (!phone_number || phone_number.length > 50) {
+      return { success: false, message: "กรุณาระบุหมายเลขโทรศัพท์ให้ถูกต้อง (ไม่เกิน 50 ตัวอักษร)" };
     }
 
-    let updated: OfficeContactItem | null = null;
-
-    if (prisma.office_contacts) {
-      try {
-        updated = await prisma.office_contacts.update({
-          where: { id },
-          data: {
-            office_name: office_name.trim(),
-            postal_code: postal_code.trim(),
-            position_name: position_name.trim(),
-            phone_number: phone_number.trim(),
-            updated_at: new Date(),
-          },
-        });
-      } catch {
-        await ensureOfficeContactsTable();
-        updated = await prisma.office_contacts.update({
-          where: { id },
-          data: {
-            office_name: office_name.trim(),
-            postal_code: postal_code.trim(),
-            position_name: position_name.trim(),
-            phone_number: phone_number.trim(),
-            updated_at: new Date(),
-          },
-        });
-      }
-    } else {
-      await ensureOfficeContactsTable();
-      const rows = await prisma.$queryRawUnsafe<OfficeContactItem[]>(
-        `UPDATE office_contacts
-         SET office_name = $1, postal_code = $2, position_name = $3, phone_number = $4, updated_at = CURRENT_TIMESTAMP
-         WHERE id = $5
-         RETURNING *`,
-        office_name.trim(),
-        postal_code.trim(),
-        position_name.trim(),
-        phone_number.trim(),
-        id,
-      );
-      updated = rows[0] || null;
+    const existing = await prisma.office_contacts.findUnique({ where: { id } });
+    if (!existing) {
+      return { success: false, message: "ไม่พบข้อมูลหมายเลขโทรศัพท์ที่ต้องการแก้ไข" };
     }
 
-    if (!updated) {
-      return { success: false, message: "ไม่สามารถอัปเดตข้อมูลได้" };
-    }
+    const updated = await prisma.office_contacts.update({
+      where: { id },
+      data: {
+        office_name: office_name.slice(0, 255),
+        postal_code,
+        position_name: position_name.slice(0, 255),
+        phone_number,
+        updated_at: new Date(),
+      },
+    });
 
     await logAudit({
       userId: Number(session.user.id),
@@ -308,11 +226,10 @@ export async function updateOfficeContact(id: number, data: ContactFormData) {
     return { success: true, contact: updated };
   } catch (error: unknown) {
     console.error("Failed to update office contact:", error);
-    const errMessage =
-      error instanceof Error
-        ? error.message
-        : "เกิดข้อผิดพลาดในการอัปเดตข้อมูล";
-    return { success: false, message: errMessage };
+    return {
+      success: false,
+      message: "เกิดข้อผิดพลาดในการอัปเดตข้อมูล กรุณาลองใหม่อีกครั้ง",
+    };
   }
 }
 
@@ -334,64 +251,37 @@ export async function deleteOfficeContact(id: number) {
       };
     }
 
-    if (prisma.office_contacts) {
-      const existing = await prisma.office_contacts.findUnique({
-        where: { id },
-      });
-
-      if (!existing) {
-        return {
-          success: false,
-          message: "ไม่พบข้อมูลหมายเลขโทรศัพท์ที่ต้องการลบ",
-        };
-      }
-
-      await prisma.office_contacts.delete({
-        where: { id },
-      });
-
-      await logAudit({
-        userId: Number(session.user.id),
-        action: "DELETE",
-        tableName: "office_contacts",
-        recordId: id,
-        details: {
-          office_name: existing.office_name,
-          postal_code: existing.postal_code,
-          position_name: existing.position_name,
-          phone_number: existing.phone_number,
-        },
-      });
-    } else {
-      const rows = await prisma.$queryRawUnsafe<OfficeContactItem[]>(
-        `SELECT * FROM office_contacts WHERE id = $1`,
-        id,
-      );
-      if (!rows || rows.length === 0) {
-        return {
-          success: false,
-          message: "ไม่พบข้อมูลหมายเลขโทรศัพท์ที่ต้องการลบ",
-        };
-      }
-
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM office_contacts WHERE id = $1`,
-        id,
-      );
-
-      await logAudit({
-        userId: Number(session.user.id),
-        action: "DELETE",
-        tableName: "office_contacts",
-        recordId: id,
-        details: {
-          office_name: rows[0].office_name,
-          postal_code: rows[0].postal_code,
-          position_name: rows[0].position_name,
-          phone_number: rows[0].phone_number,
-        },
-      });
+    if (!Number.isInteger(id) || id <= 0) {
+      return { success: false, message: "รหัสข้อมูลไม่ถูกต้อง" };
     }
+
+    const existing = await prisma.office_contacts.findUnique({
+      where: { id },
+    });
+
+    if (!existing) {
+      return {
+        success: false,
+        message: "ไม่พบข้อมูลหมายเลขโทรศัพท์ที่ต้องการลบ",
+      };
+    }
+
+    await prisma.office_contacts.delete({
+      where: { id },
+    });
+
+    await logAudit({
+      userId: Number(session.user.id),
+      action: "DELETE",
+      tableName: "office_contacts",
+      recordId: id,
+      details: {
+        office_name: existing.office_name,
+        postal_code: existing.postal_code,
+        position_name: existing.position_name,
+        phone_number: existing.phone_number,
+      },
+    });
 
     revalidatePath("/contacts");
     revalidatePath("/");
@@ -399,8 +289,9 @@ export async function deleteOfficeContact(id: number) {
     return { success: true };
   } catch (error: unknown) {
     console.error("Failed to delete office contact:", error);
-    const errMessage =
-      error instanceof Error ? error.message : "เกิดข้อผิดพลาดในการลบข้อมูล";
-    return { success: false, message: errMessage };
+    return {
+      success: false,
+      message: "เกิดข้อผิดพลาดในการลบข้อมูล กรุณาลองใหม่อีกครั้ง",
+    };
   }
 }

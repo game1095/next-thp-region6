@@ -1,7 +1,6 @@
 import React from 'react';
-import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
-import { authOptions } from '@/lib/auth';
+import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { getDashboardData } from '@/actions/dashboard';
 import DashboardClient from './DashboardClient';
@@ -9,7 +8,7 @@ import DashboardClient from './DashboardClient';
 export const revalidate = 0;
 
 export default async function DashboardPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedSession();
 
   if (!session?.user?.id) {
     redirect('/login?callbackUrl=/dashboard');

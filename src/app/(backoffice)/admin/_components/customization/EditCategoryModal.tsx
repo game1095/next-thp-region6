@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { Building2, Layers, Save, X } from "lucide-react";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";

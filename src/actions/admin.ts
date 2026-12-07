@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt';
 import { user_role } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { logAudit } from '@/lib/audit';
+import { assertServerActionGuard } from '@/lib/action-guard';
 import fs from 'fs/promises';
 import path from 'path';
 import {
@@ -31,7 +32,17 @@ export async function getUsersAdmin() {
   await checkAdmin();
   return prisma.users.findMany({
     orderBy: { id: 'asc' },
-    include: {
+    select: {
+      id: true,
+      username: true,
+      full_name: true,
+      phone_number: true,
+      role: true,
+      department_id: true,
+      local_po_id: true,
+      theme_preference: true,
+      is_active: true,
+      created_at: true,
       departments: true,
       local_pos: true,
     },
@@ -696,9 +707,10 @@ export async function deleteLocalPoAdmin(id: number) {
 
 export async function getAuditLogsAdmin(limit: number = 50, action?: string) {
   await checkAdmin();
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(Number(limit)) || 50));
   return prisma.audit_logs.findMany({
     where: action && action !== 'ALL' ? { action } : undefined,
-    take: limit,
+    take: safeLimit,
     orderBy: { created_at: 'desc' },
     include: {
       users: {
@@ -1215,7 +1227,8 @@ export async function cleanOrphanFilesAdmin() {
 // Acknowledgement Export Data (function.md 6.4)
 // -------------------------------------------------------------
 export async function getAcknowledgementExportDataAdmin() {
-  await checkAdmin();
+  const adminId = await checkAdmin();
+  await assertServerActionGuard({ bucket: 'export', userId: adminId });
 
   const documents = await prisma.documents.findMany({
     where: { deleted_at: null },

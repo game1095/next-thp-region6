@@ -58,6 +58,7 @@ import {
   usePublicDocuments,
 } from "@/hooks/usePublicDocuments";
 import { stripHtml } from "@/lib/html-utils";
+import { sanitizeHref, sanitizeRichHtml } from "@/lib/sanitize";
 import {
   getTactileDeptStyle,
   getTactileDocTypeClass,
@@ -2211,7 +2212,7 @@ export default function PublicDocumentsSection({
                   {selectedDoc.content && stripHtml(selectedDoc.content) && (
                     <div
                       className="rich-text-content rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] p-5 text-[14.5px] leading-[1.75] text-[#18181B]"
-                      dangerouslySetInnerHTML={{ __html: selectedDoc.content }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(selectedDoc.content) }}
                     />
                   )}
 
@@ -2298,7 +2299,7 @@ export default function PublicDocumentsSection({
                         {selectedDoc.document_links.map((link) => (
                           <a
                             key={link.id}
-                            href={link.link_url}
+                            href={sanitizeHref(link.link_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="tactile-btn-xs flex items-center justify-between gap-3 rounded-2xl bg-[#38BDF8]/25 px-4 py-3 text-[13.5px] font-bold text-[#18181B] hover:bg-[#38BDF8]"

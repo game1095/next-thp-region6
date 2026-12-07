@@ -314,7 +314,7 @@ export default function HeroSection({
                 {/* 3. Large Photo Area */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border-2 border-[#18181B] bg-[#18181B] sm:aspect-[16/11] sm:rounded-[20px]">
                   <Image
-                    src="/images/hero.png"
+                    src="/images/hero.webp"
                     alt="อาคารสำนักงานไปรษณีย์เขต 6 นครสวรรค์"
                     fill
                     preload

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { sanitizeHref } from "@/lib/sanitize";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import { acknowledgeDocument } from "@/actions/documents";
@@ -23,7 +24,7 @@ import {
   Search,
   Pin,
 } from "lucide-react";
-import CircularProgress from "@mui/material/CircularProgress";
+import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertSuccess, sweetAlertError } from "@/lib/sweetalert";
@@ -463,7 +464,7 @@ export default function DocumentDetailModal({
                       {doc.document_links.map((link: any) => (
                         <li key={link.id}>
                           <a
-                            href={link.link_url}
+                            href={sanitizeHref(link.link_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="group flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 text-xs hover:border-sky-300 dark:hover:border-sky-700 transition-colors"

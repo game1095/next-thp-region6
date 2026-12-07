@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import RichTextPreview from "./RichTextPreview";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 import { getTactileDeptStyle } from "./tactileTheme";
 import LandingModalPortal from "./LandingModalPortal";
 import { TactileIcon } from "./TactileIcon";
@@ -301,22 +302,15 @@ export default function LatestNewsSection({
                 <div className="relative flex items-center justify-center border-b-2 border-[#18181B] bg-[#FAF8F5] p-4 sm:col-span-5 sm:border-r-2 sm:border-b-0 sm:p-5">
                   <div className="relative aspect-[210/297] w-full max-w-[240px] overflow-hidden rounded-2xl border-2 border-[#18181B] bg-white shadow-[3px_3px_0px_#18181B] sm:max-w-none">
                     {coverUrl ? (
-                      <>
-                        {/* Soft ambient fill when image isn't exact A4 */}
-                        <img
-                          src={coverUrl}
-                          alt=""
-                          aria-hidden="true"
-                          loading="lazy"
-                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-xl"
-                        />
+                      <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FAF8F5] via-white to-[#F3F4F6]">
                         <img
                           src={coverUrl}
                           alt={featuredNews.title}
                           loading="lazy"
+                          decoding="async"
                           className="relative z-10 h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                         />
-                      </>
+                      </div>
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-[#38BDF8]/25 text-[#18181B]">
                         <Newspaper size={38} strokeWidth={1.8} />
@@ -432,21 +426,13 @@ export default function LatestNewsSection({
                       {/* Left: True A4 Portrait Mini Poster (210:297) */}
                       <div className="relative aspect-[210/297] w-[72px] shrink-0 overflow-hidden rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] shadow-[3px_3px_0px_#18181B] min-[400px]:w-[84px] sm:w-[98px]">
                         {coverUrl ? (
-                          <>
-                            <img
-                              src={coverUrl}
-                              alt=""
-                              aria-hidden="true"
-                              loading="lazy"
-                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
-                            />
-                            <img
-                              src={coverUrl}
-                              alt={item.title}
-                              loading="lazy"
-                              className="relative z-10 h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
-                            />
-                          </>
+                          <img
+                            src={coverUrl}
+                            alt={item.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="relative z-10 h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
+                          />
                         ) : (
                           <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAF8F5] text-neutral-400">
                             <Newspaper size={22} strokeWidth={1.8} />
@@ -779,7 +765,7 @@ export default function LatestNewsSection({
                 {/* Rich HTML Content */}
                 <div
                   className="rich-text-content rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5] p-5 text-[14.5px] leading-[1.75] text-[#18181B]"
-                  dangerouslySetInnerHTML={{ __html: selectedNews.content }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(selectedNews.content) }}
                 />
               </div>
             </motion.div>

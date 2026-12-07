@@ -5,6 +5,10 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
 export async function updateUserTheme(mode: 'light' | 'dark') {
+  if (mode !== 'light' && mode !== 'dark') {
+    return { success: false, error: 'Invalid theme mode' };
+  }
+
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return { success: false, error: 'Unauthorized' };

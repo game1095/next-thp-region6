@@ -254,7 +254,13 @@ export async function findStoredFilePath(
     // Try NFC/NFD normalization fallback
   }
 
-  const normalizedTarget = safeDecodeURIComponent(filename).normalize('NFC');
+  // Only scan directory for NFC/NFD normalization if filename contains non-ASCII characters
+  const decodedTarget = safeDecodeURIComponent(filename);
+  if (!/[^\x00-\x7F]/.test(decodedTarget)) {
+    return null;
+  }
+
+  const normalizedTarget = decodedTarget.normalize('NFC');
   const dir = getCategoryStorageDir(category);
   try {
     const entries = await fs.readdir(/*turbopackIgnore: true*/ dir);
@@ -404,7 +410,8 @@ export function validateFileSignature(buffer: Buffer, ext: string): boolean {
       return !sample.includes(0x00);
     }
     default:
-      return true;
+      // Allowlist-only: reject any extension without an explicit magic-byte validator
+      return false;
   }
 }
 
@@ -465,7 +472,10 @@ async function unlinkFileInDir(
     }
   }
 
-  // Fallback for Unicode NFC/NFD mismatch on legacy filenames
+  // Fallback for Unicode NFC/NFD mismatch on legacy non-ASCII filenames only
+  if (!/[^\x00-\x7F]/.test(filename)) {
+    return false;
+  }
   try {
     const entries = await fs.readdir(dir);
     const targetNorm = filename.normalize('NFC');

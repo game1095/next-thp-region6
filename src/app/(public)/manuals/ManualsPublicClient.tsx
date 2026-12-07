@@ -1,15 +1,18 @@
 "use client";
 
 import React, { useState } from "react";
+import { sanitizeHref } from "@/lib/sanitize";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
-import SearchIcon from "@mui/icons-material/Search";
-import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
-import LaunchIcon from "@mui/icons-material/Launch";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import DownloadIcon from "@mui/icons-material/Download";
-import CloseIcon from "@mui/icons-material/Close";
-import MenuBookIcon from "@mui/icons-material/MenuBook";
-import FilterListIcon from "@mui/icons-material/FilterList";
+import {
+  Search,
+  FileText,
+  ExternalLink,
+  Eye,
+  Download,
+  X,
+  BookOpen,
+  Filter,
+} from "lucide-react";
 
 interface SystemManual {
   id: number;
@@ -76,7 +79,7 @@ export default function ManualsPublicClient({
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-medium text-sky-200 border border-white/10">
-            <MenuBookIcon fontSize="small" />
+            <BookOpen size={16} />
             <span>
               คลังความรู้และมาตรฐานการปฏิบัติงาน (Knowledge Base & SOP)
             </span>
@@ -96,7 +99,7 @@ export default function ManualsPublicClient({
           <div className="pt-2 max-w-xl">
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                <SearchIcon />
+                <Search size={18} />
               </span>
               <input
                 type="text"
@@ -114,7 +117,7 @@ export default function ManualsPublicClient({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-            <FilterListIcon fontSize="small" />
+            <Filter size={14} />
             <span>กรองตามส่วน</span>
           </h2>
           <span className="text-xs text-slate-400 font-medium">
@@ -157,9 +160,9 @@ export default function ManualsPublicClient({
       {/* Manuals Grid */}
       {filteredManuals.length === 0 ? (
         <div className="py-20 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
-          <MenuBookIcon
-            fontSize="large"
-            className="text-slate-300 dark:text-slate-600 mb-2"
+          <BookOpen
+            size={36}
+            className="text-slate-300 dark:text-slate-600 mb-2 mx-auto"
           />
           <p className="text-sm font-medium">
             ไม่พบคู่มือที่ตรงกับคำค้นหาหรือตัวกรองที่เลือก
@@ -200,12 +203,12 @@ export default function ManualsPublicClient({
                 <div className="flex items-start gap-3">
                   <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#0075de] dark:text-sky-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     {manual.manual_file_url ? (
-                      <PictureAsPdfIcon
-                        fontSize="medium"
+                      <FileText
+                        size={22}
                         className="text-red-500"
                       />
                     ) : (
-                      <MenuBookIcon fontSize="medium" />
+                      <BookOpen size={22} />
                     )}
                   </div>
                   <div>
@@ -227,33 +230,33 @@ export default function ManualsPublicClient({
                       }
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900 text-[#0075de] dark:text-sky-300 text-xs font-semibold transition-colors"
                     >
-                      <VisibilityIcon fontSize="inherit" />
+                      <Eye size={14} />
                       <span>เปิดอ่าน PDF</span>
                     </button>
                   )}
 
                   {manual.manual_file_url && (
                     <a
-                      href={manual.manual_file_url}
+                      href={sanitizeHref(manual.manual_file_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       title="ดาวน์โหลดไฟล์"
                     >
-                      <DownloadIcon fontSize="small" />
+                      <Download size={16} />
                     </a>
                   )}
                 </div>
 
                 {manual.link_url && (
                   <a
-                    href={manual.link_url}
+                    href={sanitizeHref(manual.link_url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors"
                   >
                     <span>เปิดระบบ</span>
-                    <LaunchIcon fontSize="inherit" />
+                    <ExternalLink size={13} />
                   </a>
                 )}
               </div>
@@ -267,7 +270,7 @@ export default function ManualsPublicClient({
         <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col p-4 sm:p-8 animate-in fade-in duration-200">
           <div className="flex items-center justify-between text-white pb-3 max-w-6xl w-full mx-auto">
             <div className="flex items-center gap-2 truncate">
-              <PictureAsPdfIcon className="text-red-400" />
+              <FileText size={18} className="text-red-400" />
               <h3 className="font-bold text-sm truncate">
                 {pdfTitle || "เปิดอ่านคู่มือ (In-App PDF Viewer)"}
               </h3>
@@ -276,7 +279,7 @@ export default function ManualsPublicClient({
               onClick={() => setPdfPreviewUrl(null)}
               className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
             >
-              <CloseIcon />
+              <X size={20} />
             </button>
           </div>
           <div className="flex-1 max-w-6xl w-full mx-auto bg-slate-100 rounded-2xl overflow-hidden shadow-2xl border border-slate-700">

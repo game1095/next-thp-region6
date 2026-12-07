@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import CircularProgress from '@mui/material/CircularProgress';
+import CircularProgress from '@/components/ui/Spinner';
 import {
   KeyRound,
   Lock,
