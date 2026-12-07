@@ -16,6 +16,9 @@ import {
   validateFileSignature,
 } from '@/lib/storage';
 import { isSafeHttpUrl } from '@/lib/sanitize';
+import { assertServerActionGuard } from '@/lib/action-guard';
+import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
+import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 
 export async function getSystemsAndManuals() {
   try {
@@ -316,40 +319,41 @@ export async function uploadManualFile(formData: FormData) {
     throw new Error('ท่านไม่มีสิทธิ์อัปโหลดไฟล์คู่มือ');
   }
 
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const policy = await getCategoryUploadPolicy('manuals');
+  const { maxFileBytes } = getPolicyBytes(policy);
+  const allowedExtensions = policy.allowedExtensions;
+
   const file = formData.get('file') as File;
   if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) {
     throw new Error('ไม่พบไฟล์ที่ต้องการอัปโหลด');
   }
 
-  const maxSizeBytes = 20 * 1024 * 1024;
-  if (file.size > maxSizeBytes) {
-    throw new Error('ไฟล์มีขนาดเกิน 20 MB');
+  if (file.size > maxFileBytes) {
+    throw new Error(
+      `ไฟล์ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+    );
   }
-
-  const allowedExtensions = [
-    'pdf',
-    'doc',
-    'docx',
-    'xls',
-    'xlsx',
-    'ppt',
-    'pptx',
-    'zip',
-    'jpg',
-    'jpeg',
-    'png',
-    'webp',
-  ];
 
   const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
   if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
     throw new Error(
-      `ไฟล์ "${file.name}" นามสกุล .${ext || '(ไม่ระบุ)'} ไม่ได้รับอนุญาตสำหรับไฟล์คู่มือ (รองรับ: ${allowedExtensions.join(', ')})`
+      `ไฟล์ "${file.name}" นามสกุล .${ext || '(ไม่ระบุ)'} ไม่ได้รับอนุญาตสำหรับไฟล์คู่มือ (รองรับ: ${formatAllowedExtensionsLabel(allowedExtensions)})`
     );
   }
 
   const rawBytes = await file.arrayBuffer();
   const buffer = Buffer.from(rawBytes);
+
+  if (buffer.length === 0 || buffer.length > maxFileBytes) {
+    throw new Error(
+      `ไฟล์ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+    );
+  }
 
   if (!validateFileSignature(buffer, ext)) {
     throw new Error(

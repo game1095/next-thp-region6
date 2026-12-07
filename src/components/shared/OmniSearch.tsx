@@ -13,6 +13,7 @@ import {
   Building2,
   Trash2,
   SlidersHorizontal,
+  UploadCloud,
   Sparkles,
   History,
   FileSpreadsheet,
@@ -224,7 +225,18 @@ export default function OmniSearch({
                         strokeWidth={1.75}
                         className="text-slate-500"
                       />
-                      <span>ปรับแต่งและควบคุมระบบ</span>
+                      <span>ประเภทบันทึกข้อความ & คู่มือ</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => navigate("/admin/uploads")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <UploadCloud
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ตั้งค่าการอัปโหลดไฟล์</span>
                     </Command.Item>
                     <Command.Item
                       onSelect={() => navigate("/admin/trash")}

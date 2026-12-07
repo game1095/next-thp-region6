@@ -16,6 +16,13 @@ import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  formatAllowedExtensionsUpper,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import RichTextEditor from "@/components/ui/RichTextEditor";
@@ -43,9 +50,6 @@ interface NewsCreateModalProps {
   currentUser: any;
 }
 
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per image
-const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"];
-
 export default function NewsCreateModal({
   isOpen,
   onClose,
@@ -53,6 +57,8 @@ export default function NewsCreateModal({
   departments,
   currentUser,
 }: NewsCreateModalProps) {
+  const newsPolicy = useUploadPolicy("news");
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(newsPolicy);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,18 +120,35 @@ export default function NewsCreateModal({
     const validItems: PendingImageItem[] = [];
     const oversizedFiles: string[] = [];
     const invalidFormatFiles: string[] = [];
+    let currentCount = pendingImages.length;
+    let currentBatchBytes = pendingImages.reduce(
+      (sum, item) => sum + item.file.size,
+      0,
+    );
+    let skippedByCount = 0;
+    let skippedByBatch = 0;
 
     files.forEach((f) => {
       const ext = f.name.split(".").pop()?.toLowerCase() || "";
-      if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      if (!ext || !newsPolicy.allowedExtensions.includes(ext)) {
         invalidFormatFiles.push(f.name);
         return;
       }
-      if (f.size > MAX_IMAGE_SIZE_BYTES) {
+      if (f.size > maxFileBytes) {
         oversizedFiles.push(f.name);
         return;
       }
+      if (currentCount >= newsPolicy.maxFilesPerUpload) {
+        skippedByCount++;
+        return;
+      }
+      if (currentBatchBytes + f.size > maxBatchBytes) {
+        skippedByBatch++;
+        return;
+      }
 
+      currentCount++;
+      currentBatchBytes += f.size;
       const previewUrl = URL.createObjectURL(f);
       validItems.push({
         id: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
@@ -139,14 +162,28 @@ export default function NewsCreateModal({
     if (invalidFormatFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ไฟล์ ${invalidFormatFiles.join(", ")} ไม่ใช่ประเภทภาพที่รองรับ (.jpg, .jpeg, .png, .webp, .gif)`,
+        `ไฟล์ ${invalidFormatFiles.join(", ")} ไม่ใช่ประเภทภาพที่รองรับ (${formatAllowedExtensionsLabel(newsPolicy.allowedExtensions)})`,
       );
     }
 
     if (oversizedFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `รูปภาพ ${oversizedFiles.join(", ")} มีขนาดเกิน 10 MB`,
+        `รูปภาพ ${oversizedFiles.join(", ")} มีขนาดเกิน ${newsPolicy.maxFileSizeMb} MB`,
+      );
+    }
+
+    if (skippedByCount > 0) {
+      sweetAlertToast(
+        "warning",
+        `อัปโหลดรูปภาพข่าวได้สูงสุด ${newsPolicy.maxFilesPerUpload} รูปต่อครั้ง`,
+      );
+    }
+
+    if (skippedByBatch > 0) {
+      sweetAlertToast(
+        "warning",
+        `ขนาดรูปภาพรวมต่อครั้งต้องไม่เกิน ${newsPolicy.maxBatchSizeMb} MB`,
       );
     }
 
@@ -458,11 +495,11 @@ export default function NewsCreateModal({
                         รูปภาพประกอบข่าว
                       </span>
                       <p className="text-[10px] text-slate-400">
-                        แนบได้หลายรูป (สูงสุด 10 MB/รูป)
+                        แนบได้หลายรูป (สูงสุด {newsPolicy.maxFileSizeMb} MB/รูป · รวม {newsPolicy.maxBatchSizeMb} MB)
                       </p>
                     </div>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-200/60 dark:border-sky-800">
-                      {pendingImages.length} รูป
+                      {pendingImages.length}/{newsPolicy.maxFilesPerUpload} รูป
                     </span>
                   </div>
 
@@ -471,7 +508,7 @@ export default function NewsCreateModal({
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={buildAcceptAttribute(newsPolicy.allowedExtensions)}
                     onChange={handleFileSelect}
                     className="hidden"
                     id="news-images-input"
@@ -500,7 +537,7 @@ export default function NewsCreateModal({
                         คลิกเพื่อเลือกภาพ หรือลากไฟล์มาวาง
                       </p>
                       <p className="text-[10px] text-slate-400 mt-0.5">
-                        รองรับ JPG, PNG, WEBP, GIF
+                        รองรับ {formatAllowedExtensionsUpper(newsPolicy.allowedExtensions)}
                       </p>
                     </div>
                   </div>

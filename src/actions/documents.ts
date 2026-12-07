@@ -17,6 +17,8 @@ import {
 } from '@/lib/storage';
 import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
+import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
+import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 
 export interface GetDocumentsFilter {
   keyword?: string;
@@ -428,47 +430,71 @@ export async function uploadDocumentFiles(formData: FormData) {
     throw new Error('ท่านไม่มีสิทธิ์อัปโหลดไฟล์เอกสาร');
   }
 
-  // Get system configs for limits
-  const configs = await prisma.system_configs.findMany({
-    where: { config_key: { in: ['max_file_size_mb', 'allowed_file_types'] } },
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
   });
-  const maxMbStr = configs.find((c) => c.config_key === 'max_file_size_mb')?.config_value || '20';
-  const allowedTypesStr =
-    configs.find((c) => c.config_key === 'allowed_file_types')?.config_value ||
-    'pdf,doc,docx,xls,xlsx,zip,jpg,png';
 
-  const parsedMaxMb = parseInt(maxMbStr, 10);
-  const safeMaxMb = Number.isFinite(parsedMaxMb) && parsedMaxMb > 0 ? parsedMaxMb : 20;
-  const maxSizeBytes = safeMaxMb * 1024 * 1024;
-  const allowedExtensions = allowedTypesStr
-    .toLowerCase()
-    .split(',')
-    .map((s) => s.trim().replace(/^\./, ''))
-    .filter((ext) => ext.length > 0 && !DANGEROUS_EXTENSIONS.has(ext));
+  const policy = await getCategoryUploadPolicy('documents');
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(policy);
+  const allowedExtensions = policy.allowedExtensions;
 
-  const files = formData.getAll('files') as File[];
-  if (!files || files.length === 0) {
+  const files = (formData.getAll('files') as File[]).filter(
+    (file) => file && typeof file.arrayBuffer === 'function' && file.size > 0
+  );
+  if (files.length === 0) {
     return { success: true, files: [] };
   }
 
+  if (files.length > policy.maxFilesPerUpload) {
+    throw new Error(
+      `สามารถอัปโหลดไฟล์แนบเอกสารได้สูงสุด ${policy.maxFilesPerUpload} ไฟล์ต่อครั้ง`
+    );
+  }
+
+  // Pre-pass validation BEFORE reading file bytes into RAM (DoS/OOM protection)
+  let totalDeclaredBytes = 0;
+  for (const file of files) {
+    if (file.size > maxFileBytes) {
+      throw new Error(
+        `ไฟล์ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+      );
+    }
+    totalDeclaredBytes += file.size;
+    if (totalDeclaredBytes > maxBatchBytes) {
+      throw new Error(
+        `ขนาดไฟล์รวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
+      );
+    }
+    const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+    if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
+      throw new Error(
+        `ไฟล์ "${file.name}" นามสกุล .${ext || '(ไม่ระบุ)'} ไม่อยู่ในประเภทไฟล์ที่อนุญาต (${formatAllowedExtensionsLabel(allowedExtensions)})`
+      );
+    }
+  }
+
   const uploadedFiles: { file_name: string; file_url: string; file_size_kb: number }[] = [];
+  let totalActualBytes = 0;
 
   try {
     for (const file of files) {
-      if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
-
-      if (file.size > maxSizeBytes) {
-        throw new Error(`ไฟล์ "${file.name}" มีขนาดเกิน ${safeMaxMb} MB ตามที่ระบบกำหนด`);
-      }
-
       const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
-      if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+
+      // Re-verify actual decoded byte length (guards against spoofed metadata)
+      if (buffer.length === 0 || buffer.length > maxFileBytes) {
         throw new Error(
-          `ไฟล์ "${file.name}" นามสกุล .${ext || '(ไม่ระบุ)'} ไม่อยู่ในประเภทไฟล์ที่อนุญาต (${allowedExtensions.join(', ')})`
+          `ไฟล์ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+        );
+      }
+      totalActualBytes += buffer.length;
+      if (totalActualBytes > maxBatchBytes) {
+        throw new Error(
+          `ขนาดไฟล์รวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
         );
       }
 
-      const buffer = Buffer.from(await file.arrayBuffer());
       if (!validateFileSignature(buffer, ext)) {
         throw new Error(
           `ไฟล์ "${file.name}" มีเนื้อหาไม่ตรงกับนามสกุล .${ext} หรืออาจเป็นไฟล์ที่ไม่ปลอดภัย`
@@ -484,7 +510,7 @@ export async function uploadDocumentFiles(formData: FormData) {
       uploadedFiles.push({
         file_name: path.basename(file.name).slice(0, 255),
         file_url: saved.url,
-        file_size_kb: Math.round(file.size / 1024),
+        file_size_kb: Math.max(1, Math.round(buffer.length / 1024)),
       });
     }
   } catch (err) {

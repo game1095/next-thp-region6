@@ -3,14 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  SlidersHorizontal,
-  FileText,
-  Layers,
-  Building2,
-  HelpCircle,
-  ChevronRight,
-} from "lucide-react";
+import { SlidersHorizontal, FileText, Layers, Building2 } from "lucide-react";
 import AdminSectionHeader from "../AdminSectionHeader";
 import { Department, DocTypeItem, SystemCategoryItem } from "../types";
 import DocTypesPanel from "./DocTypesPanel";
@@ -68,7 +61,7 @@ export default function CustomizationSection({
   return (
     <>
       <AdminSectionHeader
-        title="ปรับแต่งและควบคุมระบบ"
+        title="ประเภทบันทึกข้อความ & คู่มือ"
         subtitle="จัดการตัวเลือกประเภทเอกสารสารบรรณ และหมวดหมู่ระบบงาน/คู่มือของสำนักงานไปรษณีย์เขต 6"
         badge={`${docTypes.length} ประเภท · ${systemCategories.length} หมวดหมู่`}
         badgeClass="text-sky-700 bg-sky-50 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800"
@@ -156,7 +149,7 @@ export default function CustomizationSection({
       </AdminSectionHeader>
 
       <div className="space-y-4">
-        {/* Compact 3-Step Visual Guide + Clear 2-Tab Workspace Switcher */}
+        {/* Clear 2-Tab Workspace Switcher */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Segmented Workspace Tabs */}
           <div

@@ -150,12 +150,52 @@ async function main() {
     {
       config_key: "max_file_size_mb",
       config_value: "20",
-      description: "ขนาดไฟล์แนบสูงสุด (MB)",
+      description: "ขนาดไฟล์แนบเอกสารสูงสุดต่อไฟล์ (MB)",
     },
     {
       config_key: "allowed_file_types",
       config_value: "pdf,doc,docx,xls,xlsx,zip,jpg,png",
-      description: "ประเภทไฟล์แนบที่อนุญาต",
+      description: "ประเภทไฟล์แนบเอกสารที่อนุญาต",
+    },
+    {
+      config_key: "upload_policy_documents",
+      config_value: JSON.stringify({
+        maxFileSizeMb: 20,
+        maxBatchSizeMb: 45,
+        maxFilesPerUpload: 10,
+        allowedExtensions: ["pdf", "doc", "docx", "xls", "xlsx", "zip", "jpg", "png"],
+      }),
+      description: "นโยบายอัปโหลดไฟล์หมวดไฟล์แนบเอกสาร",
+    },
+    {
+      config_key: "upload_policy_manuals",
+      config_value: JSON.stringify({
+        maxFileSizeMb: 20,
+        maxBatchSizeMb: 20,
+        maxFilesPerUpload: 1,
+        allowedExtensions: ["pdf"],
+      }),
+      description: "นโยบายอัปโหลดไฟล์หมวดไฟล์คู่มือระบบงาน",
+    },
+    {
+      config_key: "upload_policy_news",
+      config_value: JSON.stringify({
+        maxFileSizeMb: 10,
+        maxBatchSizeMb: 40,
+        maxFilesPerUpload: 20,
+        allowedExtensions: ["jpg", "jpeg", "png", "webp", "gif"],
+      }),
+      description: "นโยบายอัปโหลดไฟล์หมวดรูปภาพข่าวประชาสัมพันธ์",
+    },
+    {
+      config_key: "upload_policy_popups",
+      config_value: JSON.stringify({
+        maxFileSizeMb: 10,
+        maxBatchSizeMb: 30,
+        maxFilesPerUpload: 12,
+        allowedExtensions: ["jpg", "jpeg", "png", "webp", "gif"],
+      }),
+      description: "นโยบายอัปโหลดไฟล์หมวดรูปภาพป๊อปอัปต้อนรับ",
     },
   ];
 

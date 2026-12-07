@@ -238,7 +238,8 @@ export default function DocumentTable({
     () =>
       currentPublishStatuses !== undefined
         ? currentPublishStatuses
-        : currentPublishStatus === "published" || currentPublishStatus === "draft"
+        : currentPublishStatus === "published" ||
+            currentPublishStatus === "draft"
           ? [currentPublishStatus]
           : [],
     [currentPublishStatuses, currentPublishStatus],
@@ -524,7 +525,8 @@ export default function DocumentTable({
   // TanStack Query v5: Prefetch next page for instant pagination
   useEffect(() => {
     const serverTotalPages =
-      data?.pagination?.totalPages ?? Math.ceil(totalCount / pagination.pageSize);
+      data?.pagination?.totalPages ??
+      Math.ceil(totalCount / pagination.pageSize);
     if (activePage < serverTotalPages) {
       const nextFilters: GetDocumentsFilter = {
         ...queryFilters,
@@ -593,7 +595,10 @@ export default function DocumentTable({
     (updater: Updater<PaginationState>) => {
       setPagination((prev) => {
         const next = typeof updater === "function" ? updater(prev) : updater;
-        if (next.pageIndex !== prev.pageIndex && typeof window !== "undefined") {
+        if (
+          next.pageIndex !== prev.pageIndex &&
+          typeof window !== "undefined"
+        ) {
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
         return next;
@@ -717,9 +722,7 @@ export default function DocumentTable({
       } catch (err: unknown) {
         await sweetAlertError(
           "เกิดข้อผิดพลาด",
-          err instanceof Error
-            ? err.message
-            : "เกิดข้อผิดพลาดในการกดรับทราบ",
+          err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการกดรับทราบ",
         );
       } finally {
         setAcknowledgingId(null);
@@ -930,33 +933,36 @@ export default function DocumentTable({
 
       ...(canBulkManage
         ? [
-            columnHelper.accessor((row) => (row.is_published === false ? 0 : 1), {
-              id: "publish_status",
-              header: () => <div className="text-center">สถานะ</div>,
-              cell: ({ row }) => {
-                const isPublished = row.original.is_published !== false;
-                return (
-                  <div className="text-center">
-                    {isPublished ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
-                        <span>เผยแพร่แล้ว</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#fffbeb] dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/70">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
-                        <span>แบบร่าง</span>
-                      </span>
-                    )}
-                  </div>
-                );
+            columnHelper.accessor(
+              (row) => (row.is_published === false ? 0 : 1),
+              {
+                id: "publish_status",
+                header: () => <div className="text-center">สถานะ</div>,
+                cell: ({ row }) => {
+                  const isPublished = row.original.is_published !== false;
+                  return (
+                    <div className="text-center">
+                      {isPublished ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                          <span>เผยแพร่แล้ว</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#fffbeb] dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/70">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+                          <span>แบบร่าง</span>
+                        </span>
+                      )}
+                    </div>
+                  );
+                },
+                meta: {
+                  headerClassName:
+                    "py-2.5 px-3 w-28 text-center whitespace-nowrap",
+                  cellClassName: "py-3.5 px-3 text-center whitespace-nowrap",
+                } satisfies DocumentColumnMeta,
               },
-              meta: {
-                headerClassName:
-                  "py-2.5 px-3 w-28 text-center whitespace-nowrap",
-                cellClassName: "py-3.5 px-3 text-center whitespace-nowrap",
-              } satisfies DocumentColumnMeta,
-            }),
+            ),
           ]
         : []),
 
@@ -1304,7 +1310,7 @@ export default function DocumentTable({
               </h2>
               <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
                 {canBulkManage
-                  ? "คลิกแถวเพื่อดูรายละเอียด หรือทำเครื่องหมายหลายรายการ (รองรับ Shift+คลิก) เพื่อเผยแพร่ ยกเลิกเผยแพร่ หรือลบพร้อมกัน"
+                  ? "คลิกแถวเพื่อดูรายละเอียด หรือทำเครื่องหมายหลายรายการ เพื่อเผยแพร่ ยกเลิกเผยแพร่ หรือลบพร้อมกัน"
                   : "ติดตามสถานะเอกสาร การสั่งการ และการรับทราบของที่ทำการไปรษณีย์"}
               </p>
             </div>

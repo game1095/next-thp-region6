@@ -1,10 +1,12 @@
 import { user_role } from "@prisma/client";
+import type { UploadPolicyMap } from "@/lib/upload-policy";
 
 export type AdminSection =
   | "users"
   | "depts"
   | "trash"
   | "customization"
+  | "uploads"
   | "popups"
   | "logs"
   | "export";
@@ -149,6 +151,7 @@ export interface AdminClientProps {
   auditLogs?: AuditLogItem[];
   docTypes?: DocTypeItem[];
   systemCategories?: SystemCategoryItem[];
+  uploadPolicies?: UploadPolicyMap;
   systemConfigs?: unknown[];
   welcomePopups?: WelcomePopupItem[];
   deletedDocuments?: DeletedDocumentItem[];

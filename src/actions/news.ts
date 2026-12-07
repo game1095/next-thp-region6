@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache';
 import path from 'path';
 import { logAudit } from '@/lib/audit';
 import {
+  DANGEROUS_EXTENSIONS,
   deleteStoredFileDirectly,
   deleteUnreferencedStoredFiles,
   getCandidateDbUrls,
@@ -17,6 +18,8 @@ import {
 } from '@/lib/storage';
 import { sanitizeRichHtml } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
+import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
+import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 
 export async function getLatestNews(limit: number = 3) {
   // Note: Client RPC calls are protected by src/proxy.ts; avoiding headers() keeps `/` ISR-cacheable.
@@ -123,32 +126,70 @@ export async function uploadNewsImages(formData: FormData) {
     throw new Error('ท่านไม่มีสิทธิ์อัปโหลดรูปภาพข่าวสาร');
   }
 
-  const files = formData.getAll('files') as File[];
-  if (!files || files.length === 0) {
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const policy = await getCategoryUploadPolicy('news');
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(policy);
+  const allowedExtensions = policy.allowedExtensions;
+
+  const files = (formData.getAll('files') as File[]).filter(
+    (file) => file && typeof file.arrayBuffer === 'function' && file.size > 0
+  );
+  if (files.length === 0) {
     return { success: true, files: [] };
   }
 
-  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-  const maxSizeBytes = 10 * 1024 * 1024; // 10 MB per image
+  if (files.length > policy.maxFilesPerUpload) {
+    throw new Error(
+      `สามารถอัปโหลดรูปภาพข่าวสารได้สูงสุด ${policy.maxFilesPerUpload} รูปต่อครั้ง`
+    );
+  }
+
+  // Pre-pass validation before allocating buffers
+  let totalDeclaredBytes = 0;
+  for (const file of files) {
+    if (file.size > maxFileBytes) {
+      throw new Error(
+        `รูปภาพ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+      );
+    }
+    totalDeclaredBytes += file.size;
+    if (totalDeclaredBytes > maxBatchBytes) {
+      throw new Error(
+        `ขนาดรูปภาพรวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
+      );
+    }
+    const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+    if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
+      throw new Error(
+        `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(allowedExtensions)})`
+      );
+    }
+  }
 
   const uploadedFiles: { file_name: string; file_url: string; file_size_kb: number }[] = [];
+  let totalActualBytes = 0;
 
   try {
     for (const file of files) {
-      if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) continue;
-
-      if (file.size > maxSizeBytes) {
-        throw new Error(`รูปภาพ "${file.name}" มีขนาดเกิน 10 MB ตามที่ระบบกำหนด`);
-      }
-
       const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
-      if (!ext || !allowedExtensions.includes(ext)) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+
+      if (buffer.length === 0 || buffer.length > maxFileBytes) {
         throw new Error(
-          `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ .jpg, .jpeg, .png, .webp, .gif)`
+          `รูปภาพ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+        );
+      }
+      totalActualBytes += buffer.length;
+      if (totalActualBytes > maxBatchBytes) {
+        throw new Error(
+          `ขนาดรูปภาพรวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
         );
       }
 
-      const buffer = Buffer.from(await file.arrayBuffer());
       if (!validateFileSignature(buffer, ext)) {
         throw new Error(
           `ไฟล์ "${file.name}" มีเนื้อหาไม่ตรงกับประเภทรูปภาพ .${ext} หรืออาจไม่ปลอดภัย`
@@ -165,7 +206,7 @@ export async function uploadNewsImages(formData: FormData) {
       uploadedFiles.push({
         file_name: path.basename(file.name).slice(0, 255),
         file_url: saved.url,
-        file_size_kb: Math.round(file.size / 1024),
+        file_size_kb: Math.max(1, Math.round(buffer.length / 1024)),
       });
     }
   } catch (err) {

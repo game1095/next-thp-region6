@@ -25,6 +25,13 @@ import Link from "next/link";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  formatAllowedExtensionsUpper,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
 
 interface Department {
@@ -98,25 +105,68 @@ export default function DocumentForm({
   // Target POs for acknowledgement
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
 
-  // File Handlers with 20 MB constraint validation
-  const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+  // Live Upload Policy (configured by Admin)
+  const docPolicy = useUploadPolicy("documents");
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(docPolicy);
 
   const validateAndAddFiles = (files: File[]) => {
     const validFiles: File[] = [];
     const oversizedFiles: string[] = [];
+    const invalidTypeFiles: string[] = [];
+
+    let currentCount = pendingFiles.length;
+    let currentBatchBytes = pendingFiles.reduce((sum, f) => sum + f.size, 0);
+    let skippedByCount = 0;
+    let skippedByBatch = 0;
 
     files.forEach((f) => {
-      if (f.size > MAX_FILE_SIZE_BYTES) {
-        oversizedFiles.push(f.name);
-      } else {
-        validFiles.push(f);
+      const ext = f.name.split(".").pop()?.toLowerCase() || "";
+      if (!ext || !docPolicy.allowedExtensions.includes(ext)) {
+        invalidTypeFiles.push(f.name);
+        return;
       }
+      if (f.size > maxFileBytes) {
+        oversizedFiles.push(f.name);
+        return;
+      }
+      if (currentCount >= docPolicy.maxFilesPerUpload) {
+        skippedByCount++;
+        return;
+      }
+      if (currentBatchBytes + f.size > maxBatchBytes) {
+        skippedByBatch++;
+        return;
+      }
+      currentCount++;
+      currentBatchBytes += f.size;
+      validFiles.push(f);
     });
+
+    if (invalidTypeFiles.length > 0) {
+      sweetAlertToast(
+        "error",
+        `ไฟล์ ${invalidTypeFiles.join(", ")} ไม่ใช่ประเภทที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(docPolicy.allowedExtensions)})`,
+      );
+    }
 
     if (oversizedFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ไฟล์ ${oversizedFiles.join(", ")} มีขนาดเกิน 20 MB ตามที่ระบบกำหนด`,
+        `ไฟล์ ${oversizedFiles.join(", ")} มีขนาดเกิน ${docPolicy.maxFileSizeMb} MB ตามที่ระบบกำหนด`,
+      );
+    }
+
+    if (skippedByCount > 0) {
+      sweetAlertToast(
+        "warning",
+        `อัปโหลดได้สูงสุด ${docPolicy.maxFilesPerUpload} ไฟล์ต่อครั้ง`,
+      );
+    }
+
+    if (skippedByBatch > 0) {
+      sweetAlertToast(
+        "warning",
+        `ขนาดไฟล์รวมต่อครั้งต้องไม่เกิน ${docPolicy.maxBatchSizeMb} MB`,
       );
     }
 
@@ -284,8 +334,7 @@ export default function DocumentForm({
       console.error(err);
       let errMsg = err.message || "เกิดข้อผิดพลาดในการบันทึกเอกสาร";
       if (errMsg.includes("Body exceeded") || errMsg.includes("limit")) {
-        errMsg =
-          "ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน 20 MB ต่อไฟล์)";
+        errMsg = `ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน ${docPolicy.maxFileSizeMb} MB/ไฟล์ และรวมไม่เกิน ${docPolicy.maxBatchSizeMb} MB/ครั้ง)`;
       }
       setError(errMsg);
     } finally {
@@ -481,12 +530,11 @@ export default function DocumentForm({
                   ไฟล์แนบเอกสาร (อัปโหลดได้หลายไฟล์)
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  รองรับไฟล์ PDF, Word (.docx), Excel (.xlsx), ZIP และรูปภาพ
-                  (สูงสุด 20 MB/ไฟล์)
+                  รองรับไฟล์ {formatAllowedExtensionsUpper(docPolicy.allowedExtensions)} (สูงสุด {docPolicy.maxFileSizeMb} MB/ไฟล์ · รวม {docPolicy.maxBatchSizeMb} MB/ครั้ง)
                 </p>
               </div>
               <span className="text-xs font-semibold text-sky-600">
-                {pendingFiles.length} ไฟล์ที่เลือก
+                {pendingFiles.length}/{docPolicy.maxFilesPerUpload} ไฟล์ที่เลือก
               </span>
             </div>
 
@@ -495,6 +543,7 @@ export default function DocumentForm({
               ref={fileInputRef}
               type="file"
               multiple
+              accept={buildAcceptAttribute(docPolicy.allowedExtensions)}
               onChange={handleFileSelect}
               className="hidden"
               id="page-file-upload-input"

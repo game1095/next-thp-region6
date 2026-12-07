@@ -26,6 +26,13 @@ import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  formatAllowedExtensionsUpper,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
@@ -158,25 +165,68 @@ export default function DocumentCreateModal({
     label: dt.name,
   }));
 
-  // File Handlers with 20 MB constraint validation
-  const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+  // Live Upload Policy (configured by Admin)
+  const docPolicy = useUploadPolicy("documents");
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(docPolicy);
 
   const validateAndAddFiles = (files: File[]) => {
     const validFiles: File[] = [];
     const oversizedFiles: string[] = [];
+    const invalidTypeFiles: string[] = [];
+
+    let currentCount = pendingFiles.length;
+    let currentBatchBytes = pendingFiles.reduce((sum, f) => sum + f.size, 0);
+    let skippedByCount = 0;
+    let skippedByBatch = 0;
 
     files.forEach((f) => {
-      if (f.size > MAX_FILE_SIZE_BYTES) {
-        oversizedFiles.push(f.name);
-      } else {
-        validFiles.push(f);
+      const ext = f.name.split(".").pop()?.toLowerCase() || "";
+      if (!ext || !docPolicy.allowedExtensions.includes(ext)) {
+        invalidTypeFiles.push(f.name);
+        return;
       }
+      if (f.size > maxFileBytes) {
+        oversizedFiles.push(f.name);
+        return;
+      }
+      if (currentCount >= docPolicy.maxFilesPerUpload) {
+        skippedByCount++;
+        return;
+      }
+      if (currentBatchBytes + f.size > maxBatchBytes) {
+        skippedByBatch++;
+        return;
+      }
+      currentCount++;
+      currentBatchBytes += f.size;
+      validFiles.push(f);
     });
+
+    if (invalidTypeFiles.length > 0) {
+      sweetAlertToast(
+        "error",
+        `ไฟล์ ${invalidTypeFiles.join(", ")} ไม่ใช่ประเภทที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(docPolicy.allowedExtensions)})`,
+      );
+    }
 
     if (oversizedFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ไฟล์ ${oversizedFiles.join(", ")} มีขนาดเกิน 20 MB ตามที่ระบบกำหนด`,
+        `ไฟล์ ${oversizedFiles.join(", ")} มีขนาดเกิน ${docPolicy.maxFileSizeMb} MB ตามที่ระบบกำหนด`,
+      );
+    }
+
+    if (skippedByCount > 0) {
+      sweetAlertToast(
+        "warning",
+        `อัปโหลดได้สูงสุด ${docPolicy.maxFilesPerUpload} ไฟล์ต่อครั้ง`,
+      );
+    }
+
+    if (skippedByBatch > 0) {
+      sweetAlertToast(
+        "warning",
+        `ขนาดไฟล์รวมต่อครั้งต้องไม่เกิน ${docPolicy.maxBatchSizeMb} MB`,
       );
     }
 
@@ -335,8 +385,7 @@ export default function DocumentCreateModal({
       console.error(err);
       let errMsg = err.message || "เกิดข้อผิดพลาดในการสร้างเอกสาร";
       if (errMsg.includes("Body exceeded") || errMsg.includes("limit")) {
-        errMsg =
-          "ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน 20 MB ต่อไฟล์)";
+        errMsg = `ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน ${docPolicy.maxFileSizeMb} MB/ไฟล์ และรวมไม่เกิน ${docPolicy.maxBatchSizeMb} MB/ครั้ง)`;
       }
       setError(errMsg);
     } finally {
@@ -626,12 +675,12 @@ export default function DocumentCreateModal({
                           2. ไฟล์แนบเอกสาร
                         </span>
                         <span className="text-[10px] text-slate-400 block">
-                          PDF, Word, Excel, ZIP (สูงสุด 20 MB/ไฟล์)
+                          {formatAllowedExtensionsUpper(docPolicy.allowedExtensions)} (สูงสุด {docPolicy.maxFileSizeMb} MB/ไฟล์ · รวม {docPolicy.maxBatchSizeMb} MB)
                         </span>
                       </div>
                     </div>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-200/60 dark:border-sky-800">
-                      {pendingFiles.length} ไฟล์
+                      {pendingFiles.length}/{docPolicy.maxFilesPerUpload} ไฟล์
                     </span>
                   </div>
 
@@ -640,6 +689,7 @@ export default function DocumentCreateModal({
                     ref={fileInputRef}
                     type="file"
                     multiple
+                    accept={buildAcceptAttribute(docPolicy.allowedExtensions)}
                     onChange={handleFileSelect}
                     className="hidden"
                     id="create-modal-file-input"

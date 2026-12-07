@@ -17,6 +17,13 @@ import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, modalDialogVariants } from "@/lib/animations";
 import { sweetAlertToast } from "@/lib/sweetalert";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  formatAllowedExtensionsUpper,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import RichTextEditor from "@/components/ui/RichTextEditor";
@@ -71,9 +78,6 @@ interface NewsEditModalProps {
   currentUser: any;
 }
 
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per image
-const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"];
-
 export default function NewsEditModal({
   news,
   isOpen,
@@ -82,6 +86,8 @@ export default function NewsEditModal({
   departments,
   currentUser,
 }: NewsEditModalProps) {
+  const newsPolicy = useUploadPolicy("news");
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(newsPolicy);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -175,17 +181,36 @@ export default function NewsEditModal({
     const oversizedFiles: string[] = [];
     const invalidFormatFiles: string[] = [];
 
+    const existingNewImages = images.filter((img) => !img.isExisting && img.file);
+    let currentNewCount = existingNewImages.length;
+    let currentNewBatchBytes = existingNewImages.reduce(
+      (sum, img) => sum + (img.file?.size ?? 0),
+      0,
+    );
+    let skippedByCount = 0;
+    let skippedByBatch = 0;
+
     files.forEach((f) => {
       const ext = f.name.split(".").pop()?.toLowerCase() || "";
-      if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      if (!ext || !newsPolicy.allowedExtensions.includes(ext)) {
         invalidFormatFiles.push(f.name);
         return;
       }
-      if (f.size > MAX_IMAGE_SIZE_BYTES) {
+      if (f.size > maxFileBytes) {
         oversizedFiles.push(f.name);
         return;
       }
+      if (currentNewCount >= newsPolicy.maxFilesPerUpload) {
+        skippedByCount++;
+        return;
+      }
+      if (currentNewBatchBytes + f.size > maxBatchBytes) {
+        skippedByBatch++;
+        return;
+      }
 
+      currentNewCount++;
+      currentNewBatchBytes += f.size;
       const previewUrl = URL.createObjectURL(f);
       validItems.push({
         key: `new_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
@@ -202,14 +227,28 @@ export default function NewsEditModal({
     if (invalidFormatFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ไฟล์ ${invalidFormatFiles.join(", ")} ไม่ใช่ประเภทภาพที่รองรับ`,
+        `ไฟล์ ${invalidFormatFiles.join(", ")} ไม่ใช่ประเภทภาพที่รองรับ (${formatAllowedExtensionsLabel(newsPolicy.allowedExtensions)})`,
       );
     }
 
     if (oversizedFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `รูปภาพ ${oversizedFiles.join(", ")} มีขนาดเกิน 10 MB`,
+        `รูปภาพ ${oversizedFiles.join(", ")} มีขนาดเกิน ${newsPolicy.maxFileSizeMb} MB`,
+      );
+    }
+
+    if (skippedByCount > 0) {
+      sweetAlertToast(
+        "warning",
+        `อัปโหลดรูปภาพใหม่ได้สูงสุด ${newsPolicy.maxFilesPerUpload} รูปต่อครั้ง`,
+      );
+    }
+
+    if (skippedByBatch > 0) {
+      sweetAlertToast(
+        "warning",
+        `ขนาดรูปภาพใหม่รวมต่อครั้งต้องไม่เกิน ${newsPolicy.maxBatchSizeMb} MB`,
       );
     }
 
@@ -553,7 +592,7 @@ export default function NewsEditModal({
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={buildAcceptAttribute(newsPolicy.allowedExtensions)}
                     onChange={handleFileSelect}
                     className="hidden"
                     id="news-edit-images-input"
@@ -581,7 +620,7 @@ export default function NewsEditModal({
                       คลิกเพื่อเพิ่มภาพ หรือลากรูปภาพมาวาง
                     </p>
                     <p className="text-[10px] text-slate-400">
-                      รองรับ JPG, PNG, WEBP, GIF
+                      รองรับ {formatAllowedExtensionsUpper(newsPolicy.allowedExtensions)} (สูงสุด {newsPolicy.maxFileSizeMb} MB/รูป · รวม {newsPolicy.maxBatchSizeMb} MB)
                     </p>
                   </div>
 

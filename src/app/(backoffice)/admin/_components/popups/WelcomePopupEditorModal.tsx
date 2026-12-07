@@ -37,11 +37,14 @@ import {
 import { WelcomePopupItem } from "../types";
 import { formatFileSize, getErrorMessage } from "../constants";
 import PopupDetailsRichEditor from "./PopupDetailsRichEditor";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  formatAllowedExtensionsUpper,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 
-const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"];
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per image
-const MAX_TOTAL_UPLOAD_BYTES = 30 * 1024 * 1024; // 30 MB per batch
-const MAX_IMAGES = 12;
 const MAX_DETAILS_PLAIN_LENGTH = 2000;
 
 interface EditableImageItem {
@@ -75,6 +78,11 @@ function EditorModalBody({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const popupPolicy = useUploadPolicy("popups");
+  const { maxFileBytes: MAX_IMAGE_SIZE_BYTES, maxBatchBytes: MAX_TOTAL_UPLOAD_BYTES } =
+    getPolicyBytes(popupPolicy);
+  const MAX_IMAGES = popupPolicy.maxFilesPerUpload;
+  const ALLOWED_EXTENSIONS = popupPolicy.allowedExtensions;
   const isEdit = mode === "edit" && Boolean(popup);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -175,13 +183,13 @@ function EditorModalBody({
     if (invalidFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ไฟล์ไม่รองรับ: ${invalidFiles.join(", ")} (รองรับ .jpg, .jpeg, .png, .webp, .gif)`,
+        `ไฟล์ไม่รองรับ: ${invalidFiles.join(", ")} (รองรับ ${formatAllowedExtensionsLabel(ALLOWED_EXTENSIONS)})`,
       );
     }
     if (oversizedFiles.length > 0) {
       sweetAlertToast(
         "error",
-        `ขนาดเกิน 10 MB: ${oversizedFiles.join(", ")}`,
+        `ขนาดเกิน ${popupPolicy.maxFileSizeMb} MB: ${oversizedFiles.join(", ")}`,
       );
     }
 
@@ -270,7 +278,7 @@ function EditorModalBody({
     );
     if (totalNewBytes > MAX_TOTAL_UPLOAD_BYTES) {
       setFormError(
-        "ขนาดไฟล์รูปภาพใหม่ที่อัปโหลดพร้อมกันรวมเกิน 30 MB กรุณาลดขนาดภาพหรือลดจำนวนภาพ",
+        `ขนาดไฟล์รูปภาพใหม่ที่อัปโหลดพร้อมกันรวมเกิน ${popupPolicy.maxBatchSizeMb} MB กรุณาลดขนาดภาพหรือลดจำนวนภาพ`,
       );
       setActiveTab("form");
       return;
@@ -622,7 +630,7 @@ function EditorModalBody({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp,.gif"
+                  accept={buildAcceptAttribute(ALLOWED_EXTENSIONS)}
                   multiple
                   onChange={handleFileChange}
                   className="hidden"
@@ -634,8 +642,8 @@ function EditorModalBody({
                   คลิกเพื่อเลือกรูปภาพ หรือลากไฟล์มาวางที่นี่
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  รองรับ JPG, PNG, WebP, GIF ขนาดไม่เกิน 10 MB ต่อภาพ
-                  (เลือกพร้อมกันหลายภาพได้)
+                  รองรับ {formatAllowedExtensionsUpper(ALLOWED_EXTENSIONS)} ขนาดไม่เกิน {popupPolicy.maxFileSizeMb} MB ต่อภาพ
+                  (รวมสูงสุด {popupPolicy.maxBatchSizeMb} MB ต่อครั้ง)
                 </p>
               </div>
 

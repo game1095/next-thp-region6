@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcrypt';
-import { user_role } from '@prisma/client';
+import { Prisma, user_role } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { logAudit } from '@/lib/audit';
 import { assertServerActionGuard } from '@/lib/action-guard';
@@ -19,6 +19,14 @@ import {
   isValidStoredFilename,
   parseStoredFileUrl,
 } from '@/lib/storage';
+import {
+  type UploadPolicyMap,
+  UPLOAD_POLICY_CATEGORIES,
+  UPLOAD_POLICY_DESCRIPTORS,
+  DEFAULT_UPLOAD_POLICIES,
+  validateCategoryPolicyInput,
+} from '@/lib/upload-policy';
+import { getUploadPolicies } from '@/lib/upload-policy-server';
 
 async function checkAdmin() {
   const session = await getServerSession(authOptions);
@@ -545,24 +553,219 @@ export async function deleteSystemCategoryAdmin(id: number) {
   return { success: true };
 }
 
+const ALLOWED_GENERIC_CONFIG_KEYS = new Set([
+  'broadcast_enabled',
+  'broadcast_message',
+  'broadcast_type',
+]);
+
 export async function updateSystemConfigAdmin(key: string, value: string) {
   const adminId = await checkAdmin();
+  await assertServerActionGuard({ bucket: 'server-action', userId: adminId });
+
+  if (!ALLOWED_GENERIC_CONFIG_KEYS.has(key)) {
+    throw new Error(
+      'ไม่อนุญาตให้แก้ไขค่าตั้งค่านี้ผ่านฟังก์ชันทั่วไป กรุณาใช้หน้าตั้งค่าเฉพาะหมวด'
+    );
+  }
+
+  const safeValue = String(value ?? '').slice(0, 1000);
 
   await prisma.system_configs.upsert({
     where: { config_key: key },
-    update: { config_value: value },
-    create: { config_key: key, config_value: value },
+    update: { config_value: safeValue },
+    create: { config_key: key, config_value: safeValue },
   });
 
   await logAudit({
     userId: adminId,
     action: 'UPDATE_CONFIG',
     tableName: 'system_configs',
-    details: { key, value },
+    details: { key, value: safeValue },
   });
 
   revalidatePath('/admin', 'layout');
   return { success: true };
+}
+
+// -------------------------------------------------------------
+// Upload Policy Management (Hardened Admin-Only Settings)
+// -------------------------------------------------------------
+export async function getUploadPoliciesAdmin(): Promise<UploadPolicyMap> {
+  const adminId = await checkAdmin();
+  await assertServerActionGuard({ bucket: 'server-action', userId: adminId });
+  return getUploadPolicies();
+}
+
+export async function updateUploadPoliciesAdmin(
+  input: UploadPolicyMap
+): Promise<{ success: true; policies: UploadPolicyMap }> {
+  const adminId = await checkAdmin();
+  await assertServerActionGuard({ bucket: 'server-action', userId: adminId });
+
+  if (!input || typeof input !== 'object') {
+    throw new Error('ข้อมูลนโยบายอัปโหลดไม่ถูกต้อง');
+  }
+
+  const previousPolicies = await getUploadPolicies();
+  const validated = {} as UploadPolicyMap;
+
+  for (const category of UPLOAD_POLICY_CATEGORIES) {
+    validated[category] = validateCategoryPolicyInput(category, input[category]);
+  }
+
+  await prisma.$transaction([
+    ...UPLOAD_POLICY_CATEGORIES.map((category) => {
+      const descriptor = UPLOAD_POLICY_DESCRIPTORS[category];
+      const serialized = JSON.stringify(validated[category]);
+      return prisma.system_configs.upsert({
+        where: { config_key: descriptor.configKey },
+        update: {
+          config_value: serialized,
+          description: `นโยบายอัปโหลดไฟล์หมวด${descriptor.title}`,
+        },
+        create: {
+          config_key: descriptor.configKey,
+          config_value: serialized,
+          description: `นโยบายอัปโหลดไฟล์หมวด${descriptor.title}`,
+        },
+      });
+    }),
+    // Keep legacy document keys synchronized for backward compatibility
+    prisma.system_configs.upsert({
+      where: { config_key: 'max_file_size_mb' },
+      update: {
+        config_value: String(validated.documents.maxFileSizeMb),
+        description: 'ขนาดไฟล์แนบเอกสารสูงสุดต่อไฟล์ (MB)',
+      },
+      create: {
+        config_key: 'max_file_size_mb',
+        config_value: String(validated.documents.maxFileSizeMb),
+        description: 'ขนาดไฟล์แนบเอกสารสูงสุดต่อไฟล์ (MB)',
+      },
+    }),
+    prisma.system_configs.upsert({
+      where: { config_key: 'allowed_file_types' },
+      update: {
+        config_value: validated.documents.allowedExtensions.join(','),
+        description: 'ประเภทไฟล์แนบเอกสารที่อนุญาต',
+      },
+      create: {
+        config_key: 'allowed_file_types',
+        config_value: validated.documents.allowedExtensions.join(','),
+        description: 'ประเภทไฟล์แนบเอกสารที่อนุญาต',
+      },
+    }),
+  ]);
+
+  await logAudit({
+    userId: adminId,
+    action: 'UPDATE_UPLOAD_POLICY',
+    tableName: 'system_configs',
+    details: {
+      before: previousPolicies,
+      after: validated,
+    } as unknown as Prisma.InputJsonValue,
+  });
+
+  revalidatePath('/', 'layout');
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/documents', 'layout');
+  revalidatePath('/news', 'layout');
+  revalidatePath('/systems', 'layout');
+  revalidatePath('/dashboard', 'layout');
+
+  return { success: true, policies: validated };
+}
+
+export async function resetUploadPoliciesAdmin(): Promise<{
+  success: true;
+  policies: UploadPolicyMap;
+}> {
+  const adminId = await checkAdmin();
+  await assertServerActionGuard({ bucket: 'server-action', userId: adminId });
+
+  const previousPolicies = await getUploadPolicies();
+  const defaults: UploadPolicyMap = {
+    documents: {
+      ...DEFAULT_UPLOAD_POLICIES.documents,
+      allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.documents.allowedExtensions],
+    },
+    manuals: {
+      ...DEFAULT_UPLOAD_POLICIES.manuals,
+      allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.manuals.allowedExtensions],
+    },
+    news: {
+      ...DEFAULT_UPLOAD_POLICIES.news,
+      allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.news.allowedExtensions],
+    },
+    popups: {
+      ...DEFAULT_UPLOAD_POLICIES.popups,
+      allowedExtensions: [...DEFAULT_UPLOAD_POLICIES.popups.allowedExtensions],
+    },
+  };
+
+  await prisma.$transaction([
+    ...UPLOAD_POLICY_CATEGORIES.map((category) => {
+      const descriptor = UPLOAD_POLICY_DESCRIPTORS[category];
+      const serialized = JSON.stringify(defaults[category]);
+      return prisma.system_configs.upsert({
+        where: { config_key: descriptor.configKey },
+        update: {
+          config_value: serialized,
+          description: `นโยบายอัปโหลดไฟล์หมวด${descriptor.title}`,
+        },
+        create: {
+          config_key: descriptor.configKey,
+          config_value: serialized,
+          description: `นโยบายอัปโหลดไฟล์หมวด${descriptor.title}`,
+        },
+      });
+    }),
+    prisma.system_configs.upsert({
+      where: { config_key: 'max_file_size_mb' },
+      update: {
+        config_value: String(defaults.documents.maxFileSizeMb),
+        description: 'ขนาดไฟล์แนบเอกสารสูงสุดต่อไฟล์ (MB)',
+      },
+      create: {
+        config_key: 'max_file_size_mb',
+        config_value: String(defaults.documents.maxFileSizeMb),
+        description: 'ขนาดไฟล์แนบเอกสารสูงสุดต่อไฟล์ (MB)',
+      },
+    }),
+    prisma.system_configs.upsert({
+      where: { config_key: 'allowed_file_types' },
+      update: {
+        config_value: defaults.documents.allowedExtensions.join(','),
+        description: 'ประเภทไฟล์แนบเอกสารที่อนุญาต',
+      },
+      create: {
+        config_key: 'allowed_file_types',
+        config_value: defaults.documents.allowedExtensions.join(','),
+        description: 'ประเภทไฟล์แนบเอกสารที่อนุญาต',
+      },
+    }),
+  ]);
+
+  await logAudit({
+    userId: adminId,
+    action: 'RESET_UPLOAD_POLICY',
+    tableName: 'system_configs',
+    details: {
+      before: previousPolicies,
+      after: defaults,
+    } as unknown as Prisma.InputJsonValue,
+  });
+
+  revalidatePath('/', 'layout');
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/documents', 'layout');
+  revalidatePath('/news', 'layout');
+  revalidatePath('/systems', 'layout');
+  revalidatePath('/dashboard', 'layout');
+
+  return { success: true, policies: defaults };
 }
 
 // -------------------------------------------------------------

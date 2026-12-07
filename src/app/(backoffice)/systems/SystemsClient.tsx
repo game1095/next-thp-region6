@@ -2,6 +2,12 @@
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { sanitizeHref } from "@/lib/sanitize";
+import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
+import {
+  buildAcceptAttribute,
+  formatAllowedExtensionsLabel,
+  getPolicyBytes,
+} from "@/lib/upload-policy";
 import { useSession } from "next-auth/react";
 import {
   useLegacyTable,
@@ -307,8 +313,30 @@ function CategoryManualsTable({
 
 export default function SystemsClient({ categories }: SystemsClientProps) {
   const { data: session } = useSession();
+  const manualPolicy = useUploadPolicy("manuals");
+  const { maxFileBytes: manualMaxFileBytes } = getPolicyBytes(manualPolicy);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
+
+  const validateManualFile = (file: File | null): File | null => {
+    if (!file) return null;
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!ext || !manualPolicy.allowedExtensions.includes(ext)) {
+      sweetAlertToast(
+        "error",
+        `ไฟล์ "${file.name}" ไม่ใช่ประเภทที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(manualPolicy.allowedExtensions)})`,
+      );
+      return null;
+    }
+    if (file.size > manualMaxFileBytes) {
+      sweetAlertToast(
+        "error",
+        `ไฟล์ "${file.name}" มีขนาดเกิน ${manualPolicy.maxFileSizeMb} MB ตามที่ระบบกำหนด`,
+      );
+      return null;
+    }
+    return file;
+  };
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
@@ -1358,10 +1386,12 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf"
+                        accept={buildAcceptAttribute(manualPolicy.allowedExtensions)}
                         onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          setSelectedFile(file);
+                          const picked = e.target.files?.[0] || null;
+                          const valid = validateManualFile(picked);
+                          setSelectedFile(valid);
+                          if (!valid && e.target) e.target.value = "";
                         }}
                         className="hidden"
                       />
@@ -1404,10 +1434,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                               <Upload size={16} strokeWidth={1.75} />
                             </div>
                             <span className="font-medium text-[#334155] dark:text-slate-300">
-                              คลิกเพื่อเลือกไฟล์ PDF คู่มือ
+                              คลิกเพื่อเลือกไฟล์คู่มือ
                             </span>
                             <span className="text-[11px] text-[#94a3b8]">
-                              รองรับไฟล์ .pdf ขนาดสูงสุด 20 MB
+                              รองรับไฟล์ {formatAllowedExtensionsLabel(manualPolicy.allowedExtensions)} ขนาดสูงสุด {manualPolicy.maxFileSizeMb} MB
                             </span>
                           </div>
                         )}
@@ -1621,10 +1651,12 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                       <input
                         ref={editFileInputRef}
                         type="file"
-                        accept=".pdf"
+                        accept={buildAcceptAttribute(manualPolicy.allowedExtensions)}
                         onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          setEditSelectedFile(file);
+                          const picked = e.target.files?.[0] || null;
+                          const valid = validateManualFile(picked);
+                          setEditSelectedFile(valid);
+                          if (!valid && e.target) e.target.value = "";
                         }}
                         className="hidden"
                       />
@@ -1667,7 +1699,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                               {editManualFileUrl}
                             </span>
                             <span className="text-[11px] text-[#64748b] block">
-                              คลิกที่นี่เพื่อเปลี่ยนไฟล์ PDF ใหม่
+                              คลิกที่นี่เพื่อเปลี่ยนไฟล์คู่มือใหม่ (รองรับ {formatAllowedExtensionsLabel(manualPolicy.allowedExtensions)} สูงสุด {manualPolicy.maxFileSizeMb} MB)
                             </span>
                           </div>
                         ) : (
@@ -1676,7 +1708,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                               <Upload size={16} strokeWidth={1.75} />
                             </div>
                             <span className="font-medium text-[#334155] dark:text-slate-300">
-                              คลิกเพื่อเลือกไฟล์ PDF คู่มือใหม่
+                              คลิกเพื่อเลือกไฟล์คู่มือใหม่
                             </span>
                           </div>
                         )}

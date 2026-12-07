@@ -12,6 +12,7 @@ import { assertServerActionGuard } from '@/lib/action-guard';
 import { sanitizePopupDetailsHtml } from '@/lib/sanitize';
 import { stripHtml } from '@/lib/html-utils';
 import {
+  DANGEROUS_EXTENSIONS,
   deleteStoredFileDirectly,
   deleteUnreferencedStoredFiles,
   findStoredFilePath,
@@ -20,6 +21,8 @@ import {
   saveStoredFile,
   validateFileSignature,
 } from '@/lib/storage';
+import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
+import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 
 export interface LandingWelcomePopupImage {
   id: number;
@@ -52,10 +55,6 @@ export interface WelcomePopupFormInput {
   images: WelcomePopupImageInput[];
 }
 
-const ALLOWED_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per image
-const MAX_TOTAL_UPLOAD_BYTES = 30 * 1024 * 1024; // 30 MB per upload batch
-const MAX_IMAGES_PER_POPUP = 12;
 const MAX_RAW_DETAILS_LENGTH = 20_000;
 const MAX_DETAILS_HTML_LENGTH = 10_000;
 const MAX_DETAILS_PLAIN_LENGTH = 2_000;
@@ -155,8 +154,11 @@ async function normalizeAndValidateInput(input: WelcomePopupFormInput) {
   if (!Array.isArray(input.images) || input.images.length === 0) {
     throw new Error('กรุณาเพิ่มรูปภาพอย่างน้อย 1 รูป');
   }
-  if (input.images.length > MAX_IMAGES_PER_POPUP) {
-    throw new Error(`สามารถเพิ่มรูปภาพได้สูงสุด ${MAX_IMAGES_PER_POPUP} รูปต่อ 1 ป๊อปอัป`);
+  const popupPolicy = await getCategoryUploadPolicy('popups');
+  if (input.images.length > popupPolicy.maxFilesPerUpload) {
+    throw new Error(
+      `สามารถเพิ่มรูปภาพได้สูงสุด ${popupPolicy.maxFilesPerUpload} รูปต่อ 1 ป๊อปอัป`
+    );
   }
 
   const normalizedImages = await Promise.all(
@@ -281,29 +283,46 @@ export async function getWelcomePopupsAdmin() {
  * Admin-only: upload multiple popup images into private storage (`storage/popups`).
  */
 export async function uploadWelcomePopupImages(formData: FormData) {
-  await checkAdmin();
+  const adminId = await checkAdmin();
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: adminId,
+  });
 
-  const files = formData.getAll('files') as File[];
-  if (!files || files.length === 0) {
+  const policy = await getCategoryUploadPolicy('popups');
+  const { maxFileBytes, maxBatchBytes } = getPolicyBytes(policy);
+  const allowedExtensions = policy.allowedExtensions;
+
+  const files = (formData.getAll('files') as File[]).filter(
+    (file) => file && typeof file.arrayBuffer === 'function' && file.size > 0
+  );
+  if (files.length === 0) {
     return { success: true, files: [] };
   }
 
-  if (files.length > MAX_IMAGES_PER_POPUP) {
-    throw new Error(`สามารถอัปโหลดได้สูงสุด ${MAX_IMAGES_PER_POPUP} รูปต่อครั้ง`);
+  if (files.length > policy.maxFilesPerUpload) {
+    throw new Error(
+      `สามารถอัปโหลดได้สูงสุด ${policy.maxFilesPerUpload} รูปต่อครั้ง`
+    );
   }
 
-  let totalBatchBytes = 0;
+  let totalDeclaredBytes = 0;
   for (const file of files) {
-    if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) {
-      continue;
-    }
-    if (file.size > MAX_IMAGE_SIZE_BYTES) {
-      throw new Error(`รูปภาพ "${file.name}" มีขนาดเกิน 10 MB ตามที่ระบบกำหนด`);
-    }
-    totalBatchBytes += file.size;
-    if (totalBatchBytes > MAX_TOTAL_UPLOAD_BYTES) {
+    if (file.size > maxFileBytes) {
       throw new Error(
-        'ขนาดไฟล์รูปภาพรวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน 30 MB'
+        `รูปภาพ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+      );
+    }
+    totalDeclaredBytes += file.size;
+    if (totalDeclaredBytes > maxBatchBytes) {
+      throw new Error(
+        `ขนาดไฟล์รูปภาพรวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
+      );
+    }
+    const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
+    if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
+      throw new Error(
+        `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(allowedExtensions)})`
       );
     }
   }
@@ -313,25 +332,25 @@ export async function uploadWelcomePopupImages(formData: FormData) {
     image_url: string;
     file_size_kb: number;
   }[] = [];
+  let totalActualBytes = 0;
 
   try {
     for (const file of files) {
-      if (!file || typeof file.arrayBuffer !== 'function' || file.size === 0) {
-        continue;
-      }
-
-      if (file.size > MAX_IMAGE_SIZE_BYTES) {
-        throw new Error(`รูปภาพ "${file.name}" มีขนาดเกิน 10 MB ตามที่ระบบกำหนด`);
-      }
-
       const ext = path.extname(file.name).toLowerCase().replace(/^\./, '');
-      if (!ext || !ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+
+      if (buffer.length === 0 || buffer.length > maxFileBytes) {
         throw new Error(
-          `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ .jpg, .jpeg, .png, .webp, .gif)`
+          `รูปภาพ "${file.name}" มีขนาดเกิน ${policy.maxFileSizeMb} MB ตามที่ระบบกำหนด`
+        );
+      }
+      totalActualBytes += buffer.length;
+      if (totalActualBytes > maxBatchBytes) {
+        throw new Error(
+          `ขนาดไฟล์รูปภาพรวมต่อการอัปโหลด 1 ครั้งต้องไม่เกิน ${policy.maxBatchSizeMb} MB`
         );
       }
 
-      const buffer = Buffer.from(await file.arrayBuffer());
       if (!validateFileSignature(buffer, ext)) {
         throw new Error(
           `ไฟล์ "${file.name}" มีเนื้อหาไม่ตรงกับประเภทรูปภาพ .${ext} หรืออาจไม่ปลอดภัย`
@@ -348,7 +367,7 @@ export async function uploadWelcomePopupImages(formData: FormData) {
       uploadedFiles.push({
         file_name: path.basename(file.name).slice(0, 255),
         image_url: saved.url,
-        file_size_kb: Math.max(1, Math.round(file.size / 1024)),
+        file_size_kb: Math.max(1, Math.round(buffer.length / 1024)),
       });
     }
   } catch (err) {

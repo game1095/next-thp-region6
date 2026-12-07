@@ -2,6 +2,8 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getCachedSession } from '@/lib/auth';
 import ManagementLayout from '@/components/layout/ManagementLayout';
+import { UploadPolicyProvider } from '@/providers/UploadPolicyProvider';
+import { getUploadPolicies } from '@/lib/upload-policy-server';
 import { prisma } from '@/lib/prisma';
 
 export const revalidate = 0;
@@ -17,13 +19,16 @@ export default async function BackofficeLayout({
     redirect('/login');
   }
 
-  const broadcastConfigs = await prisma.system_configs.findMany({
-    where: {
-      config_key: {
-        in: ['broadcast_enabled', 'broadcast_message', 'broadcast_type'],
+  const [broadcastConfigs, uploadPolicies] = await Promise.all([
+    prisma.system_configs.findMany({
+      where: {
+        config_key: {
+          in: ['broadcast_enabled', 'broadcast_message', 'broadcast_type'],
+        },
       },
-    },
-  });
+    }),
+    getUploadPolicies(),
+  ]);
 
   const broadcastEnabled =
     broadcastConfigs.find((c) => c.config_key === 'broadcast_enabled')?.config_value === 'true';
@@ -43,17 +48,19 @@ export default async function BackofficeLayout({
   }
 
   return (
-    <ManagementLayout
-      broadcast={{
-        enabled: broadcastEnabled,
-        message: broadcastMessage,
-        type: broadcastType,
-      }}
-      adminBadges={{
-        trashCount,
-      }}
-    >
-      {children}
-    </ManagementLayout>
+    <UploadPolicyProvider policies={uploadPolicies}>
+      <ManagementLayout
+        broadcast={{
+          enabled: broadcastEnabled,
+          message: broadcastMessage,
+          type: broadcastType,
+        }}
+        adminBadges={{
+          trashCount,
+        }}
+      >
+        {children}
+      </ManagementLayout>
+    </UploadPolicyProvider>
   );
 }
