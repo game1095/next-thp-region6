@@ -18,7 +18,8 @@ export type TactileIconName =
   | "staff-shield"
   | "urgent-bolt"
   | "very-urgent-flame"
-  | "urgent-clock";
+  | "urgent-clock"
+  | "executives";
 
 export type TactileIconTone =
   | "postal"
@@ -655,6 +656,45 @@ export function TactileIcon({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
+          />
+        </svg>
+      );
+    }
+
+    case "executives": {
+      const fill = accentColor || "#FFD43B";
+      return (
+        <svg {...common}>
+          <rect
+            x="3"
+            y="4"
+            width="18"
+            height="16"
+            rx="3"
+            fill="#FAF8F5"
+            stroke={inkColor}
+            strokeWidth="2"
+          />
+          <circle
+            cx="9.2"
+            cy="10"
+            r="2.4"
+            fill={fill}
+            stroke={inkColor}
+            strokeWidth="1.8"
+          />
+          <path
+            d="M5.6 16.8c.5-2 1.8-3 3.6-3s3.1 1 3.6 3"
+            fill={fill}
+            stroke={inkColor}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M14.5 9.5h3.5M14.5 13h3.5M14.5 16h2.2"
+            stroke={inkColor}
+            strokeWidth="1.8"
+            strokeLinecap="round"
           />
         </svg>
       );

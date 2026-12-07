@@ -249,6 +249,42 @@ async function authorizePopupFile(
   return { allowed: false, status: 403 };
 }
 
+async function authorizeExecutiveFile(
+  filename: string
+): Promise<AuthorizedFileResult> {
+  const candidates = getCandidateDbUrls('executives', filename);
+
+  const executive = await prisma.executives.findFirst({
+    where: { image_url: { in: candidates } },
+    orderBy: { is_active: 'desc' },
+    select: {
+      is_active: true,
+      image_file_name: true,
+    },
+  });
+
+  if (!executive) {
+    return { allowed: false, status: 404 };
+  }
+
+  const downloadName = executive.image_file_name || filename;
+
+  if (executive.is_active === true) {
+    return { allowed: true, status: 200, isPublic: true, downloadName };
+  }
+
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return { allowed: false, status: 401 };
+  }
+
+  if (session.user.role === user_role.admin) {
+    return { allowed: true, status: 200, isPublic: false, downloadName };
+  }
+
+  return { allowed: false, status: 403 };
+}
+
 function buildContentDisposition(
   dispositionType: 'inline' | 'attachment',
   displayName: string
@@ -353,6 +389,8 @@ export async function serveStoredFile(
     authResult = await authorizeNewsFile(filename);
   } else if (rawCategory === 'popups') {
     authResult = await authorizePopupFile(filename);
+  } else if (rawCategory === 'executives') {
+    authResult = await authorizeExecutiveFile(filename);
   } else {
     authResult = await authorizeManualFile(filename);
   }

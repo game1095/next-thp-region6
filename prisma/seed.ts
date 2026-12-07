@@ -381,6 +381,42 @@ async function main() {
   }
   console.log("Office contacts seeded.");
 
+  // 8. Default Executive Positions (ทำเนียบผู้บริหาร ปข.6 — 12 ตำแหน่งมาตรฐาน)
+  const defaultExecutivePositions = [
+    { code: "ฝปข.6", branch: "top" as const, display_order: 1, is_system: true },
+    { code: "ผช.ฝปข.6 (ป)", branch: "left_lead" as const, display_order: 1, is_system: true },
+    { code: "ผช.ฝปข.6 (ธ)", branch: "right_lead" as const, display_order: 1, is_system: true },
+    { code: "ผรป.", branch: "left" as const, display_order: 1, is_system: true },
+    { code: "ผกง.", branch: "left" as const, display_order: 2, is_system: true },
+    { code: "ผอบ.", branch: "left" as const, display_order: 3, is_system: true },
+    { code: "ผทพ.", branch: "left" as const, display_order: 4, is_system: true },
+    { code: "ผทข.", branch: "right" as const, display_order: 1, is_system: true },
+    { code: "ผตล.", branch: "right" as const, display_order: 2, is_system: true },
+    { code: "ผบค.", branch: "right" as const, display_order: 3, is_system: true },
+    { code: "หน.ปจ.", branch: "bottom" as const, display_order: 1, is_system: true },
+    { code: "หน.ศป.", branch: "bottom" as const, display_order: 2, is_system: true },
+  ];
+
+  for (const pos of defaultExecutivePositions) {
+    await prisma.executive_positions.upsert({
+      where: { code: pos.code },
+      update: {
+        branch: pos.branch,
+        display_order: pos.display_order,
+        is_system: pos.is_system,
+        is_active: true,
+      },
+      create: {
+        code: pos.code,
+        branch: pos.branch,
+        display_order: pos.display_order,
+        is_system: pos.is_system,
+        is_active: true,
+      },
+    });
+  }
+  console.log("Executive positions seeded.");
+
   console.log("All initial seeding completed successfully!");
 }
 

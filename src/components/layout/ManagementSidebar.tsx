@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   UploadCloud,
   Sparkles,
+  Award,
   History,
   FileSpreadsheet,
   Globe,
@@ -136,6 +137,11 @@ export default function ManagementSidebar({
                 label: "ป๊อปอัปต้อนรับหน้าแรก",
                 href: "/admin/popups",
                 icon: <Sparkles size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "ทำเนียบผู้บริหาร ปข.6",
+                href: "/admin/executives",
+                icon: <Award size={18} strokeWidth={1.75} />,
               },
               {
                 label: "ประเภทบันทึกข้อความ & คู่มือ",

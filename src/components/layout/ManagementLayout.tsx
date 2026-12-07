@@ -145,9 +145,9 @@ export default function ManagementLayout({
         <footer className="py-4 px-4 sm:px-6 border-t border-slate-200/80 dark:border-slate-800/80 text-center text-xs text-slate-400">
           <div className="max-w-[1600px] mx-auto">
             <span>
-              THP Region 6 — สำนักงานไปรษณีย์เขต 6 | Craft with 💖 by{" "}
+              THP Region 6 — สำนักงานไปรษณีย์เขต 6 | Craft and Design by{" "}
               <strong className="text-[#0284c7] dark:text-sky-400 font-semibold">
-                Geronimo
+                ฮ.ฮูก
               </strong>
             </span>
           </div>

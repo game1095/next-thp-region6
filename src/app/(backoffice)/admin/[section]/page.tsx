@@ -9,6 +9,7 @@ import {
   getAcknowledgementExportDataAdmin,
 } from '@/actions/admin';
 import { getWelcomePopupsAdmin } from '@/actions/welcome-popup';
+import { getExecutivesAdmin } from '@/actions/executives';
 import { getUploadPolicies } from '@/lib/upload-policy-server';
 import AdminClient, { type AdminSection } from '../AdminClient';
 
@@ -17,6 +18,7 @@ export const revalidate = 0;
 const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   users: 'users',
   departments: 'depts',
+  executives: 'executives',
   trash: 'trash',
   settings: 'customization',
   uploads: 'uploads',
@@ -151,6 +153,17 @@ export default async function AdminSectionPage({
       <AdminClient
         section="popups"
         welcomePopups={welcomePopups}
+      />
+    );
+  }
+
+  if (activeSection === 'executives') {
+    const { executives } = await getExecutivesAdmin();
+
+    return (
+      <AdminClient
+        section="executives"
+        executives={executives}
       />
     );
   }

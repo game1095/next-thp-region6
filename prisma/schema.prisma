@@ -190,6 +190,8 @@ model users {
   local_pos                 local_pos?                  @relation(fields: [local_po_id], references: [id], onUpdate: NoAction)
   welcome_popups_created    welcome_popups[]            @relation("welcome_popups_created_byTousers")
   welcome_popups_updated    welcome_popups[]            @relation("welcome_popups_updated_byTousers")
+  executives_created        executives[]                @relation("executives_created_byTousers")
+  executives_updated        executives[]                @relation("executives_updated_byTousers")
 }
 
 model welcome_popups {
@@ -231,6 +233,57 @@ model office_contacts {
   phone_number  String    @db.VarChar(50)
   created_at    DateTime? @default(now()) @db.Timestamp(6)
   updated_at    DateTime? @default(now()) @db.Timestamp(6)
+}
+
+model executive_positions {
+  id            Int              @id @default(autoincrement())
+  code          String           @unique @db.VarChar(50)
+  full_title    String?          @db.VarChar(255)
+  branch        executive_branch @default(other)
+  display_order Int              @default(0)
+  is_system     Boolean          @default(false)
+  is_active     Boolean          @default(true)
+  created_at    DateTime         @default(now()) @db.Timestamp(6)
+  updated_at    DateTime         @default(now()) @updatedAt @db.Timestamp(6)
+  executives    executives[]
+
+  @@index([branch, display_order], map: "idx_executive_positions_branch_order")
+}
+
+model executives {
+  id               Int                  @id @default(autoincrement())
+  full_name        String               @db.VarChar(150)
+  position_title   String               @default("") @db.VarChar(150)
+  branch           executive_branch     @default(left)
+  position_id      Int?
+  image_url        String?
+  image_file_name  String?              @db.VarChar(255)
+  image_size_kb    Int?
+  responsibilities String?
+  display_order    Int                  @default(0)
+  is_active        Boolean              @default(true)
+  created_by       Int?
+  updated_by       Int?
+  created_at       DateTime             @default(now()) @db.Timestamp(6)
+  updated_at       DateTime             @default(now()) @updatedAt @db.Timestamp(6)
+  position         executive_positions? @relation(fields: [position_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  creator          users?               @relation("executives_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  updater          users?               @relation("executives_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@index([branch, display_order], map: "idx_executives_branch_order")
+  @@index([position_id, display_order], map: "idx_executives_position_order")
+  @@index([is_active], map: "idx_executives_is_active")
+  @@index([image_url], map: "idx_executives_image_url")
+}
+
+enum executive_branch {
+  top
+  left_lead
+  left
+  right_lead
+  right
+  bottom
+  other
 }
 
 enum doc_priority {

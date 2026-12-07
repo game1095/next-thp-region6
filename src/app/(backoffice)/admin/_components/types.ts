@@ -1,9 +1,11 @@
 import { user_role } from "@prisma/client";
 import type { UploadPolicyMap } from "@/lib/upload-policy";
+import type { ExecutiveItem } from "@/lib/executives";
 
 export type AdminSection =
   | "users"
   | "depts"
+  | "executives"
   | "trash"
   | "customization"
   | "uploads"
@@ -154,6 +156,7 @@ export interface AdminClientProps {
   uploadPolicies?: UploadPolicyMap;
   systemConfigs?: unknown[];
   welcomePopups?: WelcomePopupItem[];
+  executives?: ExecutiveItem[];
   deletedDocuments?: DeletedDocumentItem[];
   deletedNews?: DeletedNewsItem[];
   initialExportData?: ExportAcknowledgementRow[];

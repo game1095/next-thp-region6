@@ -10,6 +10,7 @@ import TrashSection from "./_components/trash/TrashSection";
 import CustomizationSection from "./_components/customization/CustomizationSection";
 import UploadPolicySection from "./_components/uploads/UploadPolicySection";
 import WelcomePopupsSection from "./_components/popups/WelcomePopupsSection";
+import ExecutivesSection from "./_components/executives/ExecutivesSection";
 import AuditLogsSection from "./_components/logs/AuditLogsSection";
 import ExportSection from "./_components/export/ExportSection";
 
@@ -25,6 +26,7 @@ export default function AdminClient({
   systemCategories = [],
   uploadPolicies,
   welcomePopups = [],
+  executives = [],
   deletedDocuments = [],
   deletedNews = [],
   initialExportData,
@@ -69,6 +71,10 @@ export default function AdminClient({
 
       {section === "popups" && (
         <WelcomePopupsSection popups={welcomePopups} />
+      )}
+
+      {section === "executives" && (
+        <ExecutivesSection executives={executives} />
       )}
 
       {section === "logs" && <AuditLogsSection auditLogs={auditLogs} />}

@@ -1324,20 +1324,30 @@ export async function scanOrphanFilesAdmin() {
   await checkAdmin();
 
   // Query all active and soft-deleted file URLs across all tables
-  const [dbDocFiles, dbNewsCovers, dbNewsImages, dbManuals, dbPopupImages] =
-    await Promise.all([
-      prisma.document_files.findMany({ select: { file_url: true } }),
-      prisma.news.findMany({
-        where: { cover_image_url: { not: null } },
-        select: { cover_image_url: true },
-      }),
-      prisma.news_images.findMany({ select: { image_url: true } }),
-      prisma.systems_manuals.findMany({
-        where: { manual_file_url: { not: null } },
-        select: { manual_file_url: true },
-      }),
-      prisma.welcome_popup_images.findMany({ select: { image_url: true } }),
-    ]);
+  const [
+    dbDocFiles,
+    dbNewsCovers,
+    dbNewsImages,
+    dbManuals,
+    dbPopupImages,
+    dbExecutiveImages,
+  ] = await Promise.all([
+    prisma.document_files.findMany({ select: { file_url: true } }),
+    prisma.news.findMany({
+      where: { cover_image_url: { not: null } },
+      select: { cover_image_url: true },
+    }),
+    prisma.news_images.findMany({ select: { image_url: true } }),
+    prisma.systems_manuals.findMany({
+      where: { manual_file_url: { not: null } },
+      select: { manual_file_url: true },
+    }),
+    prisma.welcome_popup_images.findMany({ select: { image_url: true } }),
+    prisma.executives.findMany({
+      where: { image_url: { not: null } },
+      select: { image_url: true },
+    }),
+  ]);
 
   const referencedKeys = new Set<string>();
   const addRef = (url: string | null | undefined) => {
@@ -1352,6 +1362,7 @@ export async function scanOrphanFilesAdmin() {
   for (const img of dbNewsImages) addRef(img.image_url);
   for (const m of dbManuals) addRef(m.manual_file_url);
   for (const p of dbPopupImages) addRef(p.image_url);
+  for (const e of dbExecutiveImages) addRef(e.image_url);
 
   const orphanFiles: { name: string; sizeKb: number; path: string }[] = [];
   const seenKeys = new Set<string>();

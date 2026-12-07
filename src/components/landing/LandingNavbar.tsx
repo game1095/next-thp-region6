@@ -13,11 +13,19 @@ import {
 } from "lucide-react";
 import { getOfficeContacts } from "@/actions/contacts";
 import { contactsQueryKey } from "@/hooks/useContacts";
+import { getPublicExecutives } from "@/actions/executives";
+import { executivesQueryKey } from "@/hooks/useExecutives";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
 
 const PhoneDirectoryModal = dynamic(() => import("./PhoneDirectoryModal"), {
   ssr: false,
 });
+const ExecutiveDirectoryModal = dynamic(
+  () => import("./ExecutiveDirectoryModal"),
+  {
+    ssr: false,
+  },
+);
 import {
   dispatchExpandSection,
   getLandingSectionPrefsServerSnapshot,
@@ -89,6 +97,7 @@ export default function LandingNavbar() {
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [executiveModalOpen, setExecutiveModalOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -134,7 +143,22 @@ export default function LandingNavbar() {
 
   const handleOpenPhoneModal = () => {
     setMobileMenuOpen(false);
+    setExecutiveModalOpen(false);
     setPhoneModalOpen(true);
+  };
+
+  const handlePrefetchExecutives = () => {
+    queryClient.prefetchQuery({
+      queryKey: executivesQueryKey(),
+      queryFn: () => getPublicExecutives(),
+      staleTime: 1000 * 30,
+    });
+  };
+
+  const handleOpenExecutiveModal = () => {
+    setMobileMenuOpen(false);
+    setPhoneModalOpen(false);
+    setExecutiveModalOpen(true);
   };
 
   const staffHref = status === "authenticated" ? "/dashboard" : "/login";
@@ -190,7 +214,7 @@ export default function LandingNavbar() {
             </div>
 
             {/* Center: Desktop Navigation Items (synced with user section order) */}
-            <ul className="hidden items-center gap-1 lg:flex xl:gap-1.5">
+            <ul className="hidden items-center gap-0.5 lg:flex xl:gap-1">
               {orderedNavItems.map(
                 ({ label, iconName, href, sectionId, activeBg }) => {
                   const isActive = activeSection === sectionId;
@@ -207,13 +231,13 @@ export default function LandingNavbar() {
                       <a
                         href={href}
                         onClick={() => dispatchExpandSection(sectionId)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12.5px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-2 xl:px-3.5 xl:text-[13.5px] ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-1.5 xl:px-3 xl:text-[13px] ${
                           isActive
                             ? `${activeBg} border-2 border-[#18181B] text-[#18181B] shadow-[2px_2px_0px_#18181B]`
                             : "border-2 border-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#FAF8F5] hover:shadow-[2px_2px_0px_#18181B]"
                         }`}
                       >
-                        <TactileIcon name={iconName} size={16} />
+                        <TactileIcon name={iconName} size={15} />
                         <span>{label}</span>
                       </a>
                     </motion.li>
@@ -228,14 +252,32 @@ export default function LandingNavbar() {
                   onClick={handleOpenPhoneModal}
                   onMouseEnter={handlePrefetchContacts}
                   onFocus={handlePrefetchContacts}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12.5px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-2 xl:px-3.5 xl:text-[13.5px] ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-1.5 xl:px-3 xl:text-[13px] ${
                     phoneModalOpen
                       ? "border-2 border-[#18181B] bg-[#C084FC]/60 text-[#18181B] shadow-[2px_2px_0px_#18181B]"
                       : "border-2 border-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#FAF8F5] hover:shadow-[2px_2px_0px_#18181B]"
                   }`}
                 >
-                  <TactileIcon name="hotline" size={16} accentColor="#C084FC" />
+                  <TactileIcon name="hotline" size={15} accentColor="#C084FC" />
                   <span>หมายเลขโทรศัพท์</span>
+                </button>
+              </li>
+
+              {/* 5th Menu Item: Executive Directory Modal */}
+              <li>
+                <button
+                  type="button"
+                  onClick={handleOpenExecutiveModal}
+                  onMouseEnter={handlePrefetchExecutives}
+                  onFocus={handlePrefetchExecutives}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-bold whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 xl:gap-1.5 xl:px-3 xl:text-[13px] ${
+                    executiveModalOpen
+                      ? "border-2 border-[#18181B] bg-[#FF3B30]/20 text-[#18181B] shadow-[2px_2px_0px_#18181B]"
+                      : "border-2 border-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#FAF8F5] hover:shadow-[2px_2px_0px_#18181B]"
+                  }`}
+                >
+                  <TactileIcon name="executives" size={15} accentColor="#FFD43B" />
+                  <span>ทำเนียบผู้บริหาร</span>
                 </button>
               </li>
             </ul>
@@ -302,6 +344,15 @@ export default function LandingNavbar() {
                     <span>หมายเลขโทรศัพท์ที่ทำการ</span>
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={handleOpenExecutiveModal}
+                    className="tactile-btn-xs flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-[#FF3B30]/15 px-4 py-3 text-left text-[14px] font-bold text-[#18181B] hover:bg-[#FF3B30]/30"
+                  >
+                    <TactileIcon name="executives" size={18} accentColor="#FFD43B" />
+                    <span>ทำเนียบผู้บริหาร ปข.6</span>
+                  </button>
+
                   <div className="mt-1 flex flex-col gap-2 border-t border-[#E4E4E7] pt-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
                     <a
                       href="tel:1545"
@@ -333,6 +384,14 @@ export default function LandingNavbar() {
         <PhoneDirectoryModal
           open={phoneModalOpen}
           onClose={() => setPhoneModalOpen(false)}
+        />
+      )}
+
+      {/* Region 6 Executive Directory Modal (lazy-loaded on first open) */}
+      {executiveModalOpen && (
+        <ExecutiveDirectoryModal
+          open={executiveModalOpen}
+          onClose={() => setExecutiveModalOpen(false)}
         />
       )}
     </>

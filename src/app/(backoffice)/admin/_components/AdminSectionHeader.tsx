@@ -5,7 +5,7 @@ import { RefreshCw } from "lucide-react";
 
 interface AdminSectionHeaderProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   badge: string;
   badgeClass: string;
   iconBgClass: string;
@@ -46,9 +46,11 @@ export default function AdminSectionHeader({
                 {badge}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {subtitle}
-            </p>
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                {subtitle}
+              </p>
+            )}
           </div>
         </div>
 
