@@ -90,15 +90,20 @@ export default async function DocumentsPage({
       ? resolvedParams.endDate.trim()
       : undefined;
 
+  const isLocalPoUser = session.user.role === "local_po_user";
+
   // Start non-dependent master queries immediately in parallel
   const docTypesPromise = prisma.document_types.findMany({
     where: { is_active: true },
     orderBy: { id: "asc" },
   });
-  const localPosPromise = prisma.local_pos.findMany({
-    where: { is_active: true },
-    orderBy: { po_code: "asc" },
-  });
+  // Minimize payload & DB work: local_po_user cannot create/edit or view other POs
+  const localPosPromise = isLocalPoUser
+    ? Promise.resolve([])
+    : prisma.local_pos.findMany({
+        where: { is_active: true },
+        orderBy: { po_code: "asc" },
+      });
 
   // When no dept filter is specified, run departments + getDocuments in parallel (eliminates waterfall)
   let departments: { id: number; code: string; name: string; is_active: boolean | null; created_at: Date | null }[];

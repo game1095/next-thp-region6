@@ -24,6 +24,9 @@ import DepartmentBadge, {
 } from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
 import DueDateBadge from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import CustomMultiSelect, {
   type MultiSelectOption,
@@ -77,6 +80,7 @@ import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import DocumentResponseModal, {
   type ResponseModalDocument,
 } from "@/components/documents/DocumentResponseModal";
+import DocumentResponsesReviewModal from "@/components/documents/DocumentResponsesReviewModal";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   modalBackdropVariants,
@@ -107,6 +111,9 @@ interface LocalPo {
   id: number;
   po_code: string;
   name: string;
+  province?: string | null;
+  postcode?: string | null;
+  contact_info?: string | null;
 }
 
 interface DocumentColumnMeta {
@@ -276,6 +283,9 @@ export default function DocumentTable({
   // Modal & action states
   const [responseModalDoc, setResponseModalDoc] =
     useState<ResponseModalDocument | null>(null);
+  const [reviewModalDoc, setReviewModalDoc] = useState<DocumentItem | null>(
+    null,
+  );
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
   const [pdfModalDoc, setPdfModalDoc] = useState<DocumentItem | null>(null);
@@ -711,7 +721,7 @@ export default function DocumentTable({
     [softDeleteMutation, router],
   );
 
-  // Open PDF Response Modal (Local PO)
+  // Open Response / Acknowledge Modal (Local PO)
   const handleOpenResponseModal = useCallback(
     (doc: DocumentItem) => {
       const userAck = userPoId
@@ -721,7 +731,21 @@ export default function DocumentTable({
         id: doc.id,
         doc_no: doc.doc_no,
         title: doc.title,
+        content: doc.content,
+        priority: doc.priority,
+        department: doc.departments
+          ? {
+              code: doc.departments.code,
+              name: doc.departments.name,
+            }
+          : null,
+        doc_date: doc.doc_date,
+        filesCount: doc.document_files?.length || 0,
+        linksCount: doc.document_links?.length || 0,
         due_date: doc.due_date,
+        response_type: doc.response_type,
+        isAcknowledged: Boolean(userAck?.is_acknowledged),
+        existingNote: userAck?.response_note,
         existingResponse: userAck?.response_file_url
           ? {
               file_name: userAck.response_file_name,
@@ -1013,13 +1037,22 @@ export default function DocumentTable({
               userPoId && userAck
                 ? Boolean(userAck.is_acknowledged)
                 : totalTarget > 0 && ackCount === totalTarget;
+            const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
 
             return (
               <DueDateBadge
                 dueDate={doc.due_date}
                 variant="table"
                 isCompleted={isCompleted}
-                completedLabel={userPoId ? "ส่งไฟล์แล้ว" : "ส่งครบแล้ว"}
+                completedLabel={
+                  isAckOnly
+                    ? userPoId
+                      ? "รับทราบแล้ว"
+                      : "รับทราบครบแล้ว"
+                    : userPoId
+                      ? "ส่งไฟล์แล้ว"
+                      : "ส่งครบแล้ว"
+                }
               />
             );
           },
@@ -1043,9 +1076,10 @@ export default function DocumentTable({
         },
         {
           id: "acknowledgement",
-          header: () => <div className="text-center">การส่งตอบกลับ</div>,
+          header: () => <div className="text-center">การตอบกลับ / รับทราบ</div>,
           cell: ({ row }) => {
             const doc = row.original;
+            const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
             const userAck = userPoId
               ? doc.document_acknowledgements.find(
                   (ack) => ack.local_po_id === userPoId,
@@ -1055,17 +1089,34 @@ export default function DocumentTable({
               (a) => a.is_acknowledged,
             ).length;
             const totalTarget = doc.document_acknowledgements.length;
+            const isComplete = totalTarget > 0 && ackCount === totalTarget;
 
             return (
               <div className="text-center">
                 {userPoId && userAck ? (
                   userAck.is_acknowledged ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedDoc(doc);
+                      }}
+                      title={
+                        isAckOnly
+                          ? "คลิกดูรายละเอียดและหมายเหตุการรับทราบ"
+                          : "คลิกดูรายละเอียดและไฟล์ที่ส่งไว้"
+                      }
+                      className="inline-flex items-center justify-center gap-1 min-w-[124px] px-2.5 py-1 rounded-[8px] text-[11px] font-medium bg-[#ecfdf5] hover:bg-emerald-100/80 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                    >
                       <CheckCircle2 size={12} strokeWidth={2} />
                       <span>
-                        {userAck.response_file_url ? "ส่งไฟล์แล้ว" : "ยืนยันแล้ว (เดิม)"}
+                        {isAckOnly
+                          ? "รับทราบแล้ว"
+                          : userAck.response_file_url
+                            ? "ส่งไฟล์แล้ว"
+                            : "ยืนยันแล้ว (เดิม)"}
                       </span>
-                    </span>
+                    </button>
                   ) : (
                     <motion.button
                       type="button"
@@ -1074,27 +1125,59 @@ export default function DocumentTable({
                         e.stopPropagation();
                         handleOpenResponseModal(doc);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#0284c7] hover:bg-[#0369a1] text-white transition-colors shadow-xs cursor-pointer"
+                      className={`inline-flex items-center justify-center gap-1.5 min-w-[124px] px-2.5 py-1 rounded-[8px] text-xs font-medium text-white transition-colors shadow-xs cursor-pointer ${
+                        isAckOnly
+                          ? "bg-teal-600 hover:bg-teal-700"
+                          : "bg-[#0284c7] hover:bg-[#0369a1]"
+                      }`}
                     >
-                      <FileUp size={12} strokeWidth={2} />
-                      <span>ส่งไฟล์ตอบกลับ</span>
+                      {isAckOnly ? (
+                        <>
+                          <CheckCircle2 size={12} strokeWidth={2} />
+                          <span>กดรับทราบ</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileUp size={12} strokeWidth={2} />
+                          <span>ส่งไฟล์ตอบกลับ</span>
+                        </>
+                      )}
                     </motion.button>
                   )
                 ) : totalTarget > 0 ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-mono text-[#64748b] dark:text-slate-400">
-                    <span
-                      className={
-                        ackCount === totalTarget
-                          ? "text-[#10b981] font-semibold"
-                          : ""
+                  <div
+                    className="inline-flex flex-col items-center gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => setReviewModalDoc(doc)}
+                      title={
+                        isAckOnly
+                          ? `ติดตามการรับทราบ (${ackCount}/${totalTarget} ปณ.)`
+                          : `ตรวจไฟล์ตอบกลับ (${ackCount}/${totalTarget} ปณ.)`
                       }
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
+                        isComplete
+                          ? "bg-[#ecfdf5] hover:bg-emerald-100/80 dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-800/70 font-semibold"
+                          : "bg-[#f8fafc] hover:bg-[#e0f2fe]/60 dark:bg-slate-800 dark:hover:bg-sky-950/50 text-[#334155] dark:text-slate-300 border-[#e2e8f0] dark:border-slate-700 hover:border-sky-300"
+                      }`}
                     >
-                      {ackCount}/{totalTarget}
-                    </span>
-                    <span className="font-sans text-[11px] text-[#94a3b8]">
-                      ปณ.
-                    </span>
-                  </span>
+                      <span>
+                        {ackCount}/{totalTarget}
+                      </span>
+                      <span className="font-sans text-[10.5px] opacity-80">
+                        ปณ.
+                      </span>
+                    </motion.button>
+                    <ResponseTypeBadge
+                      responseType={doc.response_type}
+                      variant="compact"
+                      showIcon={false}
+                      className="text-[9.5px] px-1.5 py-0"
+                    />
+                  </div>
                 ) : (
                   <span className="text-slate-300 dark:text-slate-600 text-xs">
                     —
@@ -1348,7 +1431,7 @@ export default function DocumentTable({
               <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
                 {canBulkManage
                   ? "คลิกแถวเพื่อดูรายละเอียด หรือทำเครื่องหมายหลายรายการ เพื่อเผยแพร่ ยกเลิกเผยแพร่ หรือลบพร้อมกัน"
-                  : "ติดตามสถานะเอกสาร การสั่งการ และการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์"}
+                  : "ติดตามสถานะเอกสาร การสั่งการ การส่งไฟล์ตอบกลับ และการรับทราบของที่ทำการไปรษณีย์"}
               </p>
             </div>
 
@@ -2063,11 +2146,17 @@ export default function DocumentTable({
         />
       )}
 
-      {/* PO Response PDF Upload Modal */}
+      {/* PO Response / Acknowledge Modal */}
       <DocumentResponseModal
         document={responseModalDoc}
         isOpen={!!responseModalDoc}
         onClose={() => setResponseModalDoc(null)}
+        onOpenDetail={() => {
+          if (!responseModalDoc) return;
+          const found = documentsList.find((d) => d.id === responseModalDoc.id);
+          setResponseModalDoc(null);
+          if (found) setSelectedDoc(found);
+        }}
         onSuccess={() => {
           setResponseModalDoc(null);
           queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
@@ -2076,6 +2165,21 @@ export default function DocumentTable({
           });
           router.refresh();
         }}
+      />
+
+      {/* Split-Screen Responses / Acknowledgment Tracking Modal */}
+      <DocumentResponsesReviewModal
+        document={
+          reviewModalDoc
+            ? (documentsList.find((d) => d.id === reviewModalDoc.id) ??
+              reviewModalDoc)
+            : null
+        }
+        isOpen={!!reviewModalDoc}
+        onClose={() => setReviewModalDoc(null)}
+        onOpenDetail={(doc) => setSelectedDoc(doc)}
+        isLocalPoUser={userRole === "local_po_user"}
+        localPos={localPos}
       />
 
       {/* Full-Screen In-App PDF Viewer Modal (design.md v2.0) */}

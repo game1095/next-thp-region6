@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import type { doc_priority } from "@prisma/client";
+import type { doc_priority, doc_response_type } from "@prisma/client";
 import { motion } from "framer-motion";
 import CircularProgress from "@/components/ui/Spinner";
 import {
@@ -20,7 +20,13 @@ import {
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import DocumentTypeBadge from "@/components/shared/DocumentTypeBadge";
-import DueDateBadge from "@/components/shared/DueDateBadge";
+import DueDateBadge, {
+  getDueDateMeta,
+  type DueDateMeta,
+} from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
 import { fadeUpVariants } from "@/lib/animations";
 
 export interface PendingAckDocument {
@@ -30,6 +36,7 @@ export interface PendingAckDocument {
   content?: string | null;
   contact_phone?: string | null;
   priority?: doc_priority | null;
+  response_type?: doc_response_type | null;
   doc_date?: Date | string | null;
   due_date?: Date | string | null;
   is_pinned?: boolean | null;
@@ -63,7 +70,7 @@ export interface PendingAckDocument {
     } | null;
     users?: { id: number; full_name: string } | null;
   }[];
-  users?: { id: number; full_name: string; username: string } | null;
+  users?: { id: number; full_name: string; username?: string } | null;
 }
 
 interface LocalPoPendingAckSectionProps {
@@ -110,18 +117,39 @@ export default function LocalPoPendingAckSection({
   onAcknowledge,
 }: LocalPoPendingAckSectionProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState<"all" | "urgent">("all");
+  const [activeFilter, setActiveFilter] = useState<
+    "all" | "acknowledge_only" | "file_response" | "urgent"
+  >("all");
   const [expanded, setExpanded] = useState(false);
 
-  // Sort: Pinned -> Highest priority -> Newest doc_date -> Latest id
+  // Pre-compute due-date metadata once in O(N) instead of inside O(N log N) sort & row renders
+  const dueMetaByDocId = useMemo(() => {
+    const map = new Map<number, DueDateMeta | null>();
+    for (const doc of documents) {
+      map.set(doc.id, getDueDateMeta(doc.due_date));
+    }
+    return map;
+  }, [documents]);
+
+  // Sort: Pinned -> Overdue first -> Highest priority -> Earliest due_date -> Newest doc_date -> Latest id
   const sortedDocs = useMemo(() => {
     return [...documents].sort((a, b) => {
       if (Boolean(a.is_pinned) !== Boolean(b.is_pinned)) {
         return a.is_pinned ? -1 : 1;
       }
+      const dueA = dueMetaByDocId.get(a.id) ?? null;
+      const dueB = dueMetaByDocId.get(b.id) ?? null;
+      const overdueA = dueA?.tone === "overdue" ? 1 : 0;
+      const overdueB = dueB?.tone === "overdue" ? 1 : 0;
+      if (overdueA !== overdueB) return overdueB - overdueA;
+
       const pA = PRIORITY_RANK[a.priority || "normal"] || 0;
       const pB = PRIORITY_RANK[b.priority || "normal"] || 0;
       if (pA !== pB) return pB - pA;
+
+      if (dueA && dueB && dueA.diffDays !== dueB.diffDays) {
+        return dueA.diffDays - dueB.diffDays;
+      }
 
       const tA = a.doc_date ? new Date(a.doc_date).getTime() : 0;
       const tB = b.doc_date ? new Date(b.doc_date).getTime() : 0;
@@ -129,22 +157,54 @@ export default function LocalPoPendingAckSection({
 
       return b.id - a.id;
     });
-  }, [documents]);
+  }, [documents, dueMetaByDocId]);
 
-  const urgentCount = useMemo(
-    () => sortedDocs.filter((doc) => isUrgentPriority(doc.priority)).length,
-    [sortedDocs],
-  );
+  const { urgentCount, ackOnlyCount, fileResponseCount } = useMemo(() => {
+    let urgent = 0;
+    let ackOnly = 0;
+    let fileResp = 0;
+    for (const doc of sortedDocs) {
+      if (isUrgentPriority(doc.priority)) urgent += 1;
+      if (isAcknowledgeOnlyResponse(doc.response_type)) {
+        ackOnly += 1;
+      } else {
+        fileResp += 1;
+      }
+    }
+    return {
+      urgentCount: urgent,
+      ackOnlyCount: ackOnly,
+      fileResponseCount: fileResp,
+    };
+  }, [sortedDocs]);
 
-  const effectivePriorityFilter =
-    priorityFilter === "urgent" && urgentCount === 0 ? "all" : priorityFilter;
+  const hasMultipleResponseTypes = ackOnlyCount > 0 && fileResponseCount > 0;
+  const hasUrgentSlice = urgentCount > 0 && urgentCount < documents.length;
+  const showFilterTabs = hasMultipleResponseTypes || hasUrgentSlice;
+
+  const effectiveFilter = useMemo(() => {
+    if (activeFilter === "urgent" && !hasUrgentSlice) return "all";
+    if (activeFilter === "acknowledge_only" && ackOnlyCount === 0) return "all";
+    if (activeFilter === "file_response" && fileResponseCount === 0)
+      return "all";
+    return activeFilter;
+  }, [activeFilter, hasUrgentSlice, ackOnlyCount, fileResponseCount]);
 
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return sortedDocs.filter((doc) => {
+      if (effectiveFilter === "urgent" && !isUrgentPriority(doc.priority)) {
+        return false;
+      }
       if (
-        effectivePriorityFilter === "urgent" &&
-        !isUrgentPriority(doc.priority)
+        effectiveFilter === "acknowledge_only" &&
+        !isAcknowledgeOnlyResponse(doc.response_type)
+      ) {
+        return false;
+      }
+      if (
+        effectiveFilter === "file_response" &&
+        isAcknowledgeOnlyResponse(doc.response_type)
       ) {
         return false;
       }
@@ -160,7 +220,7 @@ export default function LocalPoPendingAckSection({
           doc.document_types.name.toLowerCase().includes(q))
       );
     });
-  }, [sortedDocs, effectivePriorityFilter, searchQuery]);
+  }, [sortedDocs, effectiveFilter, searchQuery]);
 
   const hasMore = filteredDocs.length > INITIAL_VISIBLE_LIMIT;
   const visibleDocs = expanded
@@ -184,7 +244,7 @@ export default function LocalPoPendingAckSection({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[15.5px] font-semibold text-[#0f172a] dark:text-white leading-[1.35]">
-                เอกสารที่รอส่งไฟล์ตอบกลับ
+                เอกสารที่รอตอบกลับ / รับทราบ
               </h2>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
                 ครบทุกรายการแล้ว
@@ -192,7 +252,7 @@ export default function LocalPoPendingAckSection({
             </div>
             <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5">
               {localPoName || "ที่ทำการของคุณ"}{" "}
-              ดำเนินการส่งไฟล์ตอบกลับเอกสารทั้งหมดเรียบร้อยแล้ว
+              ดำเนินการส่งไฟล์ตอบกลับและรับทราบเอกสารทั้งหมดเรียบร้อยแล้ว
             </p>
           </div>
         </div>
@@ -218,11 +278,23 @@ export default function LocalPoPendingAckSection({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[17px] sm:text-[18px] font-semibold text-[#0f172a] dark:text-white leading-[1.35]">
-                  เอกสารที่รอส่งไฟล์ตอบกลับ
+                  เอกสารที่รอตอบกลับ / รับทราบ
                 </h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#fffbeb] dark:bg-amber-950/60 text-[#b45309] dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 font-mono text-xs font-semibold leading-none">
-                  รอส่งไฟล์ {documents.length} ฉบับ
+                  รอดำเนินการ {documents.length} ฉบับ
                 </span>
+                {hasMultipleResponseTypes && (
+                  <>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/50 text-[#0f766e] dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/70 font-mono text-[11px] font-semibold leading-none">
+                      <CheckCircle2 size={11} strokeWidth={2} />
+                      <span>โปรดทราบ {ackOnlyCount}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70 font-mono text-[11px] font-semibold leading-none">
+                      <FileUp size={11} strokeWidth={2} />
+                      <span>ส่งไฟล์ {fileResponseCount}</span>
+                    </span>
+                  </>
+                )}
                 {urgentCount > 0 && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef2f2] dark:bg-rose-950/50 text-[#dc2626] dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/70 font-mono text-[11px] font-semibold leading-none">
                     <AlertCircle size={11} strokeWidth={2} />
@@ -235,37 +307,65 @@ export default function LocalPoPendingAckSection({
                 <strong className="font-medium text-[#334155] dark:text-slate-200">
                   {localPoName || "ที่ทำการของคุณ"}
                 </strong>{" "}
-                กรุณาเปิดตรวจสอบรายละเอียดและแนบไฟล์ PDF ตอบกลับ
+                กรุณาเปิดตรวจสอบรายละเอียด แล้วกดรับทราบหรือส่งไฟล์ตอบกลับตามประเภทเอกสาร
               </p>
             </div>
           </div>
 
-          {/* Right Controls: Urgent Toggle + Quick Search */}
+          {/* Right Controls: Segmented Filter Tabs + Quick Search */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {urgentCount > 0 && urgentCount < documents.length && (
-              <div className="inline-flex p-1 bg-[#f1f5f9] dark:bg-slate-800 rounded-[10px] text-xs">
+            {showFilterTabs && (
+              <div className="inline-flex flex-wrap p-1 bg-[#f1f5f9] dark:bg-slate-800 rounded-[10px] text-xs gap-0.5">
                 <button
                   type="button"
-                  onClick={() => setPriorityFilter("all")}
+                  onClick={() => setActiveFilter("all")}
                   className={`px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
-                    effectivePriorityFilter === "all"
+                    effectiveFilter === "all"
                       ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
                       : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
                   }`}
                 >
                   ทั้งหมด ({documents.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPriorityFilter("urgent")}
-                  className={`px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
-                    effectivePriorityFilter === "urgent"
-                      ? "bg-white dark:bg-slate-700 text-[#dc2626] dark:text-rose-300 font-semibold shadow-2xs"
-                      : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
-                  }`}
-                >
-                  เร่งด่วน ({urgentCount})
-                </button>
+                {hasMultipleResponseTypes && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setActiveFilter("acknowledge_only")}
+                      className={`px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+                        effectiveFilter === "acknowledge_only"
+                          ? "bg-white dark:bg-slate-700 text-[#0f766e] dark:text-teal-300 font-semibold shadow-2xs"
+                          : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                      }`}
+                    >
+                      โปรดทราบ ({ackOnlyCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveFilter("file_response")}
+                      className={`px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+                        effectiveFilter === "file_response"
+                          ? "bg-white dark:bg-slate-700 text-[#0369a1] dark:text-sky-300 font-semibold shadow-2xs"
+                          : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                      }`}
+                    >
+                      ส่งไฟล์ ({fileResponseCount})
+                    </button>
+                  </>
+                )}
+                {hasUrgentSlice && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilter("urgent")}
+                    className={`px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+                      effectiveFilter === "urgent"
+                        ? "bg-white dark:bg-slate-700 text-[#dc2626] dark:text-rose-300 font-semibold shadow-2xs"
+                        : "text-[#64748b] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-slate-200 font-medium"
+                    }`}
+                  >
+                    เร่งด่วน ({urgentCount})
+                  </button>
+                )}
               </div>
             )}
 
@@ -280,7 +380,7 @@ export default function LocalPoPendingAckSection({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาในรายการรอส่งไฟล์ตอบกลับ..."
+                  placeholder="ค้นหาในรายการที่รอดำเนินการ..."
                   className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
                 {searchQuery && (
@@ -303,17 +403,17 @@ export default function LocalPoPendingAckSection({
       {filteredDocs.length === 0 ? (
         <div className="py-10 px-4 text-center space-y-2">
           <p className="text-[13.5px] font-medium text-[#334155] dark:text-slate-300">
-            ไม่พบเอกสารรอส่งไฟล์ตอบกลับที่ตรงกับเงื่อนไข
+            ไม่พบเอกสารที่รอดำเนินการตรงกับเงื่อนไข
           </p>
           <button
             type="button"
             onClick={() => {
               setSearchQuery("");
-              setPriorityFilter("all");
+              setActiveFilter("all");
             }}
             className="text-xs font-medium text-[#0284c7] hover:text-[#0369a1] dark:text-sky-400 hover:underline cursor-pointer"
           >
-            แสดงเอกสารรอส่งไฟล์ตอบกลับทั้งหมด ({documents.length} ฉบับ)
+            แสดงเอกสารที่รอดำเนินการทั้งหมด ({documents.length} ฉบับ)
           </button>
         </div>
       ) : (
@@ -339,11 +439,11 @@ export default function LocalPoPendingAckSection({
                     ลงวันที่
                   </th>
                   <th scope="col" className="py-2.5 px-3.5 w-32 whitespace-nowrap">
-                    กำหนดส่งงาน
+                    กำหนดดำเนินการ
                   </th>
                   <th
                     scope="col"
-                    className="py-2.5 px-4 w-44 text-right whitespace-nowrap"
+                    className="py-2.5 px-4 w-48 text-right whitespace-nowrap"
                   >
                     ดำเนินการ
                   </th>
@@ -352,13 +452,20 @@ export default function LocalPoPendingAckSection({
               <tbody className="divide-y divide-[#f1f5f9] dark:divide-slate-800/70 text-[13.5px]">
                 {visibleDocs.map((doc) => {
                   const isAckLoading = acknowledgingId === doc.id;
+                  const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
+                  const isOverdue =
+                    dueMetaByDocId.get(doc.id)?.tone === "overdue";
                   const filesCount = doc.document_files?.length || 0;
                   const linksCount = doc.document_links?.length || 0;
                   return (
                     <tr
                       key={doc.id}
                       onClick={() => onViewDocument(doc)}
-                      className="hover:bg-[#f8fafc] dark:hover:bg-slate-800/40 transition-colors duration-150 cursor-pointer group"
+                      className={`transition-colors duration-150 cursor-pointer group ${
+                        isOverdue
+                          ? "bg-[#fef2f2]/45 dark:bg-rose-950/15 hover:bg-[#fef2f2]/80 dark:hover:bg-rose-950/25"
+                          : "hover:bg-[#f8fafc] dark:hover:bg-slate-800/40"
+                      }`}
                     >
                       <td className="py-3 px-4 whitespace-nowrap">
                         <PriorityBadge priority={doc.priority} />
@@ -374,8 +481,8 @@ export default function LocalPoPendingAckSection({
                       </td>
                       <td className="py-3 px-4 min-w-[240px]">
                         <div className="flex flex-col gap-0.5 transition-transform duration-150 group-hover:translate-x-[2px]">
-                          {(doc.doc_no || doc.is_pinned) && (
-                            <div className="flex items-center gap-1.5">
+                          {(doc.doc_no || doc.is_pinned || isAckOnly) && (
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {doc.is_pinned && (
                                 <Pin
                                   size={11}
@@ -387,6 +494,12 @@ export default function LocalPoPendingAckSection({
                                 <span className="font-mono text-[11px] text-[#64748b] dark:text-slate-400">
                                   {doc.doc_no}
                                 </span>
+                              )}
+                              {isAckOnly && (
+                                <ResponseTypeBadge
+                                  responseType={doc.response_type}
+                                  variant="compact"
+                                />
                               )}
                             </div>
                           )}
@@ -440,14 +553,20 @@ export default function LocalPoPendingAckSection({
                             whileTap={{ scale: 0.97 }}
                             disabled={isAckLoading}
                             onClick={() => onAcknowledge(doc.id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-xs font-medium shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                            className={`inline-flex items-center justify-center gap-1.5 min-w-[132px] px-3 py-1.5 rounded-[8px] text-white text-xs font-medium shadow-xs transition-colors disabled:opacity-50 cursor-pointer ${
+                              isAckOnly
+                                ? "bg-teal-600 hover:bg-teal-700 active:bg-teal-800"
+                                : "bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985]"
+                            }`}
                           >
                             {isAckLoading ? (
                               <CircularProgress size={12} color="inherit" />
+                            ) : isAckOnly ? (
+                              <CheckCircle2 size={13} strokeWidth={2} />
                             ) : (
                               <FileUp size={13} strokeWidth={2} />
                             )}
-                            <span>ส่งไฟล์ตอบกลับ</span>
+                            <span>{isAckOnly ? "กดรับทราบ" : "ส่งไฟล์ตอบกลับ"}</span>
                           </motion.button>
                         </div>
                       </td>
@@ -462,6 +581,7 @@ export default function LocalPoPendingAckSection({
           <div className="md:hidden divide-y divide-[#f1f5f9] dark:divide-slate-800/70">
             {visibleDocs.map((doc) => {
               const isAckLoading = acknowledgingId === doc.id;
+              const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
               const filesCount = doc.document_files?.length || 0;
               return (
                 <div
@@ -474,6 +594,10 @@ export default function LocalPoPendingAckSection({
                       <PriorityBadge priority={doc.priority} />
                       <DepartmentBadge code={doc.departments?.code} />
                       <DocumentTypeBadge name={doc.document_types?.name} />
+                      <ResponseTypeBadge
+                        responseType={doc.response_type}
+                        variant="compact"
+                      />
                     </div>
                     <span className="text-[11px] text-[#64748b] dark:text-slate-400 shrink-0">
                       {formatThaiShortDate(doc.doc_date)}
@@ -494,7 +618,7 @@ export default function LocalPoPendingAckSection({
                         <DueDateBadge
                           dueDate={doc.due_date}
                           variant="compact"
-                          prefixLabel="กำหนดส่ง"
+                          prefixLabel={isAckOnly ? "กำหนดรับทราบ" : "กำหนดส่ง"}
                         />
                       </div>
                     )}
@@ -530,14 +654,20 @@ export default function LocalPoPendingAckSection({
                         whileTap={{ scale: 0.97 }}
                         disabled={isAckLoading}
                         onClick={() => onAcknowledge(doc.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-medium shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] text-white text-xs font-medium shadow-xs transition-colors disabled:opacity-50 cursor-pointer ${
+                          isAckOnly
+                            ? "bg-teal-600 hover:bg-teal-700"
+                            : "bg-[#0284c7] hover:bg-[#0369a1]"
+                        }`}
                       >
                         {isAckLoading ? (
                           <CircularProgress size={12} color="inherit" />
+                        ) : isAckOnly ? (
+                          <CheckCircle2 size={13} strokeWidth={2} />
                         ) : (
                           <FileUp size={13} strokeWidth={2} />
                         )}
-                        <span>ส่งไฟล์ตอบกลับ</span>
+                        <span>{isAckOnly ? "กดรับทราบ" : "ส่งไฟล์ตอบกลับ"}</span>
                       </motion.button>
                     </div>
                   </div>
@@ -558,7 +688,7 @@ export default function LocalPoPendingAckSection({
                 <strong className="font-mono text-[#0f172a] dark:text-slate-200">
                   {filteredDocs.length}
                 </strong>{" "}
-                ฉบับที่รอส่งไฟล์ตอบกลับ
+                ฉบับที่รอดำเนินการ
               </span>
               <button
                 type="button"

@@ -115,6 +115,7 @@ export interface ExportAcknowledgementRow {
   doc_type: string;
   creator: string;
   priority: string;
+  response_type?: string;
   target_count: number;
   ack_count: number;
   pending_count: number;

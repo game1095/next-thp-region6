@@ -12,11 +12,26 @@ import {
   ShieldCheck,
   CheckCircle2,
   RefreshCw,
+  Paperclip,
+  Link2,
+  ArrowUpRight,
+  Sparkles,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { doc_priority, doc_response_type } from "@prisma/client";
 import CircularProgress from "@/components/ui/Spinner";
 import DueDateBadge from "@/components/shared/DueDateBadge";
-import { useSubmitDocumentResponseMutation } from "@/hooks/useDocuments";
+import PriorityBadge from "@/components/shared/PriorityBadge";
+import DepartmentBadge from "@/components/shared/DepartmentBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
+import { QUICK_ACK_NOTE_PRESETS } from "@/components/documents/LocalPoAckViewer";
+import { stripHtml } from "@/lib/html-utils";
+import {
+  useSubmitDocumentResponseMutation,
+  useAcknowledgeDocumentMutation,
+} from "@/hooks/useDocuments";
 import { useUploadPolicy } from "@/providers/UploadPolicyProvider";
 import {
   buildAcceptAttribute,
@@ -31,7 +46,19 @@ export interface ResponseModalDocument {
   id: number;
   doc_no?: string | null;
   title: string;
+  content?: string | null;
+  priority?: doc_priority | null;
+  department?: {
+    code?: string | null;
+    name?: string | null;
+  } | null;
+  doc_date?: Date | string | null;
+  filesCount?: number;
+  linksCount?: number;
   due_date?: Date | string | null;
+  response_type?: doc_response_type | null;
+  isAcknowledged?: boolean;
+  existingNote?: string | null;
   existingResponse?: {
     file_name?: string | null;
     file_url?: string | null;
@@ -45,6 +72,7 @@ interface DocumentResponseModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onOpenDetail?: () => void;
 }
 
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
@@ -66,15 +94,17 @@ export default function DocumentResponseModal({
   isOpen,
   onClose,
   onSuccess,
+  onOpenDetail,
 }: DocumentResponseModalProps) {
   return (
     <AnimatePresence>
       {isOpen && doc && (
         <DocumentResponseModalContent
-          key={`${doc.id}-${doc.existingResponse?.file_url ?? "new"}`}
+          key={`${doc.id}-${doc.response_type ?? "file_response"}-${doc.existingResponse?.file_url ?? (doc.isAcknowledged ? "acked" : "new")}`}
           document={doc}
           onClose={onClose}
           onSuccess={onSuccess}
+          onOpenDetail={onOpenDetail}
         />
       )}
     </AnimatePresence>
@@ -85,16 +115,20 @@ function DocumentResponseModalContent({
   document: doc,
   onClose,
   onSuccess,
+  onOpenDetail,
 }: {
   document: ResponseModalDocument;
   onClose: () => void;
   onSuccess: () => void;
+  onOpenDetail?: () => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const submitMutation = useSubmitDocumentResponseMutation();
+  const acknowledgeMutation = useAcknowledgeDocumentMutation();
   const responsePolicy = useUploadPolicy("responses");
 
+  const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
   const maxFileSizeMb = responsePolicy.maxFileSizeMb;
   const { maxFileBytes: maxBytes } = getPolicyBytes(responsePolicy);
   const allowedExtensions = responsePolicy.allowedExtensions;
@@ -107,7 +141,9 @@ function DocumentResponseModalContent({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [note, setNote] = useState(() => doc.existingResponse?.note || "");
+  const [note, setNote] = useState(
+    () => doc.existingResponse?.note || doc.existingNote || "",
+  );
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,7 +153,11 @@ function DocumentResponseModalContent({
   const canPreviewSelected = isSelectedPdf || isSelectedImage;
 
   const isReplacing = Boolean(doc.existingResponse?.file_url);
-  const isSubmitting = submitMutation.isPending;
+  const isUpdatingAck = isAckOnly && Boolean(doc.isAcknowledged);
+  const isSubmitting = submitMutation.isPending || acknowledgeMutation.isPending;
+  const plainContentPreview = doc.content ? stripHtml(doc.content) : "";
+  const hasAttachmentsOrLinks =
+    (doc.filesCount ?? 0) > 0 || (doc.linksCount ?? 0) > 0;
 
   // Revoke any active object URL when modal unmounts
   useEffect(() => {
@@ -223,12 +263,38 @@ function DocumentResponseModalContent({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!doc) return;
+
+    setError(null);
+
+    if (isAckOnly) {
+      try {
+        const res = await acknowledgeMutation.mutateAsync({
+          documentId: doc.id,
+          note: note.trim() || undefined,
+        });
+        if (res.success) {
+          onSuccess();
+          await sweetAlertSuccess(
+            isUpdatingAck
+              ? "อัปเดตหมายเหตุการรับทราบเรียบร้อยแล้ว"
+              : "รับทราบเอกสารเรียบร้อยแล้ว",
+            "ระบบบันทึกการรับทราบเอกสารของที่ทำการท่านและแจ้งสถานะให้ส่วนงานเจ้าของเรื่องแล้ว",
+          );
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "เกิดข้อผิดพลาดในการยืนยันรับทราบเอกสาร กรุณาลองใหม่อีกครั้ง";
+        setError(msg);
+      }
+      return;
+    }
+
     if (!selectedFile) {
       setError("กรุณาแนบไฟล์ตอบกลับก่อนกดยืนยัน");
       return;
     }
-
-    setError(null);
 
     try {
       const formData = new FormData();
@@ -287,37 +353,79 @@ function DocumentResponseModalContent({
             {/* Header */}
             <div className="px-6 py-4 border-b border-[#f1f5f9] dark:border-slate-800 bg-[#f8fafc]/80 dark:bg-slate-800/50 flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-[12px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/80 dark:border-sky-800/70 flex items-center justify-center shrink-0">
-                  <FileUp size={19} strokeWidth={1.75} />
+                <div
+                  className={`w-10 h-10 rounded-[12px] border flex items-center justify-center shrink-0 ${
+                    isAckOnly
+                      ? "bg-teal-50 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-400 border-teal-200/80 dark:border-teal-800/70"
+                      : "bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border-sky-200/80 dark:border-sky-800/70"
+                  }`}
+                >
+                  {isAckOnly ? (
+                    <CheckCircle2 size={19} strokeWidth={1.75} />
+                  ) : (
+                    <FileUp size={19} strokeWidth={1.75} />
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <h2
-                    id="response-modal-title"
-                    className="text-base font-semibold text-[#0f172a] dark:text-white leading-snug"
-                  >
-                    {isReplacing
-                      ? "ส่งไฟล์ตอบกลับใหม่ (แทนที่ไฟล์เดิม)"
-                      : isPdfOnlyPolicy
-                        ? "ส่งไฟล์ตอบกลับเอกสาร (PDF)"
-                        : "ส่งไฟล์ตอบกลับเอกสาร"}
-                  </h2>
-                  <p className="text-xs text-[#64748b] dark:text-slate-400 mt-0.5 line-clamp-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2
+                      id="response-modal-title"
+                      className="text-base font-semibold text-[#0f172a] dark:text-white leading-snug"
+                    >
+                      {isAckOnly
+                        ? isUpdatingAck
+                          ? "อัปเดตหมายเหตุการรับทราบ"
+                          : "ยืนยันการรับทราบเอกสาร"
+                        : isReplacing
+                          ? "ส่งไฟล์ตอบกลับใหม่ (แทนที่ไฟล์เดิม)"
+                          : isPdfOnlyPolicy
+                            ? "ส่งไฟล์ตอบกลับเอกสาร (PDF)"
+                            : "ส่งไฟล์ตอบกลับเอกสาร"}
+                    </h2>
+                    <ResponseTypeBadge
+                      responseType={doc.response_type}
+                      variant="compact"
+                    />
+                    {doc.priority && doc.priority !== "normal" && (
+                      <PriorityBadge priority={doc.priority} />
+                    )}
+                    {doc.department?.code && (
+                      <DepartmentBadge
+                        code={doc.department.code}
+                        name={doc.department.name}
+                      />
+                    )}
+                  </div>
+                  <p className="text-xs text-[#64748b] dark:text-slate-400 mt-1 line-clamp-2">
                     {doc.doc_no && (
                       <span className="font-mono text-[#0369a1] dark:text-sky-400 mr-1.5">
                         {doc.doc_no}
                       </span>
                     )}
-                    <span>{doc.title}</span>
+                    <span className="font-medium text-[#334155] dark:text-slate-200">
+                      {doc.title}
+                    </span>
                   </p>
-                  {doc.due_date && (
-                    <div className="mt-1.5">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {doc.due_date && (
                       <DueDateBadge
                         dueDate={doc.due_date}
                         variant="compact"
-                        prefixLabel="กำหนดส่ง"
+                        prefixLabel={isAckOnly ? "กำหนดรับทราบ" : "กำหนดส่ง"}
                       />
-                    </div>
-                  )}
+                    )}
+                    {onOpenDetail && !isAckOnly && (
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={onOpenDetail}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284c7] dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        <span>ดูรายละเอียดเอกสาร</span>
+                        <ArrowUpRight size={12} strokeWidth={2} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -339,7 +447,7 @@ function DocumentResponseModalContent({
               className="flex-1 overflow-y-auto p-6 space-y-4"
             >
               {/* Existing Response Banner when Replacing */}
-              {isReplacing && doc.existingResponse?.file_name && (
+              {!isAckOnly && isReplacing && doc.existingResponse?.file_name && (
                 <div className="p-3 rounded-[12px] bg-[#ecfdf5]/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <CheckCircle2
@@ -384,6 +492,92 @@ function DocumentResponseModalContent({
                 </div>
               )}
 
+              {isAckOnly ? (
+                /* FYI Acknowledge-Only Context & Confirmation Section (design.md v2.0) */
+                <div className="space-y-3">
+                  {/* Context Preview Card — prevents blind acknowledgement */}
+                  {(plainContentPreview || hasAttachmentsOrLinks || onOpenDetail) && (
+                    <div className="p-3.5 rounded-[14px] bg-[#f8fafc] dark:bg-slate-800/60 border border-[#e2e8f0] dark:border-slate-700/80 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#475569] dark:text-slate-300 flex items-center gap-1.5">
+                          <FileText
+                            size={13}
+                            strokeWidth={1.75}
+                            className="text-[#64748b] dark:text-slate-400"
+                          />
+                          <span>สรุปเนื้อหาเอกสาร</span>
+                        </span>
+                        {onOpenDetail && (
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={onOpenDetail}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#0284c7] dark:hover:border-sky-500 text-[11px] font-semibold text-[#0284c7] dark:text-sky-400 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <span>อ่านรายละเอียดเต็ม</span>
+                            <ArrowUpRight size={12} strokeWidth={2} />
+                          </button>
+                        )}
+                      </div>
+
+                      {plainContentPreview ? (
+                        <p className="text-xs text-[#334155] dark:text-slate-300 leading-relaxed line-clamp-3">
+                          {plainContentPreview}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[#94a3b8] italic">
+                          ไม่มีข้อความสรุป — กด &ldquo;อ่านรายละเอียดเต็ม&rdquo; เพื่อตรวจสอบไฟล์แนบหรือคำสั่งฉบับเต็ม
+                        </p>
+                      )}
+
+                      {hasAttachmentsOrLinks && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#e2e8f0]/70 dark:border-slate-700/60">
+                          {(doc.filesCount ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 text-[11px] font-medium text-[#475569] dark:text-slate-300">
+                              <Paperclip
+                                size={11}
+                                strokeWidth={1.75}
+                                className="text-[#0284c7]"
+                              />
+                              <span>ไฟล์แนบ {doc.filesCount} ไฟล์</span>
+                            </span>
+                          )}
+                          {(doc.linksCount ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 text-[11px] font-medium text-[#475569] dark:text-slate-300">
+                              <Link2
+                                size={11}
+                                strokeWidth={1.75}
+                                className="text-teal-600 dark:text-teal-400"
+                              />
+                              <span>ลิงก์แนบ {doc.linksCount} รายการ</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Reassurance Banner */}
+                  <div className="p-3.5 rounded-[14px] bg-teal-50/70 dark:bg-teal-950/25 border border-teal-200/80 dark:border-teal-800/60 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-full bg-teal-100/90 dark:bg-teal-950/80 text-[#0f766e] dark:text-teal-400 flex items-center justify-center shrink-0">
+                      <CheckCircle2 size={19} strokeWidth={1.85} />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs sm:text-[13px] font-semibold text-[#0f172a] dark:text-white">
+                        {isUpdatingAck
+                          ? "ที่ทำการของท่านกดรับทราบเอกสารนี้แล้ว"
+                          : "เอกสารประเภทโปรดทราบ — ไม่ต้องแนบไฟล์ตอบกลับ"}
+                      </p>
+                      <p className="text-[11.5px] text-[#64748b] dark:text-slate-400 leading-relaxed">
+                        {isUpdatingAck
+                          ? "ท่านสามารถเลือกข้อความด่วนหรือแก้ไขหมายเหตุประกอบการรับทราบด้านล่างได้ทันที"
+                          : "เมื่อกดยืนยัน ระบบจะบันทึกชื่อผู้รับทราบและวัน-เวลาปัจจุบันให้ส่วนงานเจ้าของเรื่องติดตามผลทันที"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Hidden Policy-Controlled File Input */}
               <input
                 ref={fileInputRef}
@@ -517,21 +711,54 @@ function DocumentResponseModalContent({
                   </AnimatePresence>
                 </div>
               )}
+                </>
+              )}
 
               {/* Optional Response Note */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="po-response-note"
                     className="text-xs font-semibold text-[#334155] dark:text-slate-300"
                   >
-                    หมายเหตุประกอบการส่ง{" "}
+                    {isAckOnly
+                      ? "หมายเหตุประกอบการรับทราบ"
+                      : "หมายเหตุประกอบการส่ง"}{" "}
                     <span className="font-normal text-[#94a3b8]">(ถ้ามี)</span>
                   </label>
                   <span className="text-[10.5px] font-mono text-[#94a3b8]">
                     {note.length}/500
                   </span>
                 </div>
+
+                {/* One-tap quick preset chips for acknowledge_only */}
+                {isAckOnly && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-[#94a3b8] mr-0.5">
+                      <Sparkles size={11} strokeWidth={1.75} />
+                      <span>ข้อความด่วน:</span>
+                    </span>
+                    {QUICK_ACK_NOTE_PRESETS.map((preset) => {
+                      const isActive = note.trim() === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => setNote(isActive ? "" : preset)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
+                            isActive
+                              ? "bg-teal-600 text-white border-teal-600 shadow-2xs"
+                              : "bg-white dark:bg-slate-800/80 text-[#475569] dark:text-slate-300 border-[#e2e8f0] dark:border-slate-700 hover:border-teal-400 hover:text-teal-700 dark:hover:text-teal-300"
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <textarea
                   id="po-response-note"
                   rows={2}
@@ -539,7 +766,11 @@ function DocumentResponseModalContent({
                   disabled={isSubmitting}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="เช่น ส่งรายงานผลการปฏิบัติงานเรียบร้อยแล้ว..."
+                  placeholder={
+                    isAckOnly
+                      ? "เช่น รับทราบและแจ้งเจ้าหน้าที่ในที่ทำการปฏิบัติตามเรียบร้อยแล้ว..."
+                      : "เช่น ส่งรายงานผลการปฏิบัติงานเรียบร้อยแล้ว..."
+                  }
                   className="w-full px-3 py-2 bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all resize-none"
                 />
               </div>
@@ -552,8 +783,9 @@ function DocumentResponseModalContent({
                   className="text-[#10b981] shrink-0 mt-0.5"
                 />
                 <span className="leading-relaxed">
-                  ระบบตรวจสอบลายเซ็นไฟล์ (Magic-Byte) และสแกนความปลอดภัยอัตโนมัติตามนโยบายผู้ดูแลระบบ
-                  โดยเก็บไฟล์ในพื้นที่ส่วนตัวที่เข้าถึงได้เฉพาะที่ทำการของท่านและส่วนงานเจ้าของเรื่องเท่านั้น
+                  {isAckOnly
+                    ? "ระบบบันทึกชื่อผู้กดรับทราบ ที่ทำการ และวัน-เวลาที่ยืนยันลงในประวัติการตรวจสอบ (Audit Log) เพื่อให้ส่วนงานเจ้าของเรื่องติดตามผลได้อย่างโปร่งใส"
+                    : "ระบบตรวจสอบลายเซ็นไฟล์ (Magic-Byte) และสแกนความปลอดภัยอัตโนมัติตามนโยบายผู้ดูแลระบบ โดยเก็บไฟล์ในพื้นที่ส่วนตัวที่เข้าถึงได้เฉพาะที่ทำการของท่านและส่วนงานเจ้าของเรื่องเท่านั้น"}
                 </span>
               </div>
 
@@ -570,13 +802,30 @@ function DocumentResponseModalContent({
                 <motion.button
                   type="submit"
                   whileTap={{ scale: 0.98 }}
-                  disabled={!selectedFile || isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  disabled={(!isAckOnly && !selectedFile) || isSubmitting}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                    isAckOnly
+                      ? "bg-teal-600 hover:bg-teal-700 active:bg-teal-800"
+                      : "bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985]"
+                  }`}
                 >
                   {isSubmitting ? (
                     <>
                       <CircularProgress size={13} color="inherit" />
-                      <span>กำลังตรวจสอบและอัปโหลด...</span>
+                      <span>
+                        {isAckOnly
+                          ? "กำลังบันทึกการรับทราบ..."
+                          : "กำลังตรวจสอบและอัปโหลด..."}
+                      </span>
+                    </>
+                  ) : isAckOnly ? (
+                    <>
+                      <CheckCircle2 size={14} strokeWidth={2} />
+                      <span>
+                        {isUpdatingAck
+                          ? "บันทึกหมายเหตุการรับทราบ"
+                          : "ยืนยันรับทราบเอกสาร"}
+                      </span>
                     </>
                   ) : (
                     <>

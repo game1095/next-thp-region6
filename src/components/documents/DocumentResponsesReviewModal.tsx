@@ -20,10 +20,15 @@ import {
   Building2,
   Inbox,
   PanelLeft,
+  User,
+  Calendar,
 } from "lucide-react";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import DueDateBadge from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
 import CircularProgress from "@/components/ui/Spinner";
 import { modalBackdropVariants, dropdownPopVariants } from "@/lib/animations";
 import type { DocumentItem } from "@/hooks/useDocuments";
@@ -176,6 +181,8 @@ function DocumentResponsesReviewContent({
   isLocalPoUser: boolean;
   localPos: ReviewLocalPoContact[];
 }) {
+  const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
+
   const contactByPoId = useMemo(() => {
     const map = new Map<number, string>();
     for (const po of localPos) {
@@ -218,10 +225,12 @@ function DocumentResponsesReviewContent({
     () => sortedAcks.filter((a) => Boolean(a.response_file_url)),
     [sortedAcks],
   );
-  const ackedCount = useMemo(
-    () => sortedAcks.filter((a) => a.is_acknowledged).length,
+  const acknowledgedAcks = useMemo(
+    () => sortedAcks.filter((a) => Boolean(a.is_acknowledged)),
     [sortedAcks],
   );
+  const navigableAcks = isAckOnly ? acknowledgedAcks : submittedAcks;
+  const ackedCount = acknowledgedAcks.length;
   const totalCount = sortedAcks.length;
   const pendingCount = totalCount - ackedCount;
   const pct = totalCount > 0 ? Math.round((ackedCount / totalCount) * 100) : 0;
@@ -237,7 +246,7 @@ function DocumentResponsesReviewContent({
     if (initialAckId && sortedAcks.some((a) => a.id === initialAckId)) {
       return initialAckId;
     }
-    return submittedAcks[0]?.id ?? sortedAcks[0]?.id ?? null;
+    return navigableAcks[0]?.id ?? sortedAcks[0]?.id ?? null;
   });
 
   const filteredAcks = useMemo(() => {
@@ -269,27 +278,29 @@ function DocumentResponsesReviewContent({
     return sortedAcks[0] ?? null;
   }, [sortedAcks, selectedAckId]);
 
-  const currentSubmittedIndex = useMemo(() => {
-    if (!activeAck?.response_file_url) return -1;
-    return submittedAcks.findIndex((a) => a.id === activeAck.id);
-  }, [activeAck, submittedAcks]);
+  const currentNavigableIndex = useMemo(() => {
+    if (!activeAck) return -1;
+    if (!isAckOnly && !activeAck.response_file_url) return -1;
+    if (isAckOnly && !activeAck.is_acknowledged) return -1;
+    return navigableAcks.findIndex((a) => a.id === activeAck.id);
+  }, [activeAck, navigableAcks, isAckOnly]);
 
   const handleStepSubmitted = useCallback(
     (delta: -1 | 1) => {
-      if (submittedAcks.length === 0) return;
-      if (currentSubmittedIndex === -1) {
-        setSelectedAckId(submittedAcks[0].id);
+      if (navigableAcks.length === 0) return;
+      if (currentNavigableIndex === -1) {
+        setSelectedAckId(navigableAcks[0].id);
         return;
       }
       const nextIdx =
-        (currentSubmittedIndex + delta + submittedAcks.length) %
-        submittedAcks.length;
-      setSelectedAckId(submittedAcks[nextIdx].id);
+        (currentNavigableIndex + delta + navigableAcks.length) %
+        navigableAcks.length;
+      setSelectedAckId(navigableAcks[nextIdx].id);
     },
-    [submittedAcks, currentSubmittedIndex],
+    [navigableAcks, currentNavigableIndex],
   );
 
-  // Keyboard shortcuts: Esc to close, Left/Right to flip submitted PDFs
+  // Keyboard shortcuts: Esc to close, Left/Right to flip submitted responses / acknowledged POs
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -305,7 +316,7 @@ function DocumentResponsesReviewContent({
       ) {
         return;
       }
-      if (submittedAcks.length > 1) {
+      if (navigableAcks.length > 1) {
         if (e.key === "ArrowRight" || e.key === "ArrowDown") {
           e.preventDefault();
           handleStepSubmitted(1);
@@ -317,7 +328,7 @@ function DocumentResponsesReviewContent({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, submittedAcks.length, handleStepSubmitted]);
+  }, [onClose, navigableAcks.length, handleStepSubmitted]);
 
   const activePoContact =
     activeAck?.local_po_id && contactByPoId.get(activeAck.local_po_id);
@@ -348,8 +359,18 @@ function DocumentResponsesReviewContent({
         {/* Top Document Context Bar */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc]/90 dark:bg-slate-900/90 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-[12px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
-              <FileCheck2 size={19} strokeWidth={1.8} />
+            <div
+              className={`w-10 h-10 rounded-[12px] border flex items-center justify-center shrink-0 ${
+                isAckOnly
+                  ? "bg-teal-50 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-400 border-teal-200/80 dark:border-teal-800/70"
+                  : "bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-800/70"
+              }`}
+            >
+              {isAckOnly ? (
+                <CheckCircle2 size={19} strokeWidth={1.8} />
+              ) : (
+                <FileCheck2 size={19} strokeWidth={1.8} />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -360,6 +381,10 @@ function DocumentResponsesReviewContent({
                     name={doc.departments.name}
                   />
                 )}
+                <ResponseTypeBadge
+                  responseType={doc.response_type}
+                  variant="compact"
+                />
                 {doc.doc_no && (
                   <span className="font-mono text-[11px] font-medium text-[#0369a1] dark:text-sky-400 bg-[#e0f2fe]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-full">
                     {doc.doc_no}
@@ -369,7 +394,7 @@ function DocumentResponsesReviewContent({
                   <DueDateBadge
                     dueDate={doc.due_date}
                     variant="compact"
-                    prefixLabel="กำหนดส่ง"
+                    prefixLabel={isAckOnly ? "กำหนดรับทราบ" : "กำหนดส่ง"}
                     showRelative
                   />
                 )}
@@ -445,7 +470,7 @@ function DocumentResponsesReviewContent({
               </button>
             )}
 
-            {/* Replace Own PDF (Local PO mode) */}
+            {/* Replace Own Response / Edit Note (Local PO mode) */}
             {isLocalPoUser && onReplaceOwnResponse && (
               <button
                 type="button"
@@ -453,10 +478,23 @@ function DocumentResponsesReviewContent({
                   onClose();
                   onReplaceOwnResponse(doc);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold transition-colors cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-white text-xs font-semibold transition-colors cursor-pointer ${
+                  isAckOnly
+                    ? "bg-teal-600 hover:bg-teal-700"
+                    : "bg-[#0284c7] hover:bg-[#0369a1]"
+                }`}
               >
-                <FileUp size={13} strokeWidth={2} />
-                <span>ส่งไฟล์ใหม่</span>
+                {isAckOnly ? (
+                  <>
+                    <CheckCircle2 size={13} strokeWidth={2} />
+                    <span>แก้ไขหมายเหตุ</span>
+                  </>
+                ) : (
+                  <>
+                    <FileUp size={13} strokeWidth={2} />
+                    <span>ส่งไฟล์ใหม่</span>
+                  </>
+                )}
               </button>
             )}
 
@@ -506,7 +544,7 @@ function DocumentResponsesReviewContent({
                         : "text-[#64748b] dark:text-slate-400 hover:text-emerald-700 font-medium"
                     }`}
                   >
-                    ส่งแล้ว ({ackedCount})
+                    {isAckOnly ? `รับทราบ (${ackedCount})` : `ส่งแล้ว (${ackedCount})`}
                   </button>
                   <button
                     type="button"
@@ -517,7 +555,7 @@ function DocumentResponsesReviewContent({
                         : "text-[#64748b] dark:text-slate-400 hover:text-amber-700 font-medium"
                     }`}
                   >
-                    รอส่ง ({pendingCount})
+                    {isAckOnly ? `รอรับทราบ (${pendingCount})` : `รอส่ง (${pendingCount})`}
                   </button>
                 </div>
 
@@ -595,7 +633,9 @@ function DocumentResponsesReviewContent({
                                 hasPdf
                                   ? "bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981]"
                                   : isAcked
-                                    ? "bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7]"
+                                    ? isAckOnly
+                                      ? "bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981]"
+                                      : "bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7]"
                                     : "bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b]"
                               }`}
                             >
@@ -631,19 +671,25 @@ function DocumentResponsesReviewContent({
                               hasPdf
                                 ? "bg-[#ecfdf5] dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                                 : isAcked
-                                  ? "bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300"
+                                  ? isAckOnly
+                                    ? "bg-[#ecfdf5] dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300"
                                   : "bg-[#fffbeb] dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
                             }`}
                           >
                             {hasPdf
                               ? (fileExt || "FILE").toUpperCase()
                               : isAcked
-                                ? "ยืนยันแล้ว (เดิม)"
-                                : "รอส่ง"}
+                                ? isAckOnly
+                                  ? "รับทราบแล้ว"
+                                  : "ยืนยันแล้ว (เดิม)"
+                                : isAckOnly
+                                  ? "รอรับทราบ"
+                                  : "รอส่ง"}
                           </span>
                         </div>
 
-                        {hasPdf && (
+                        {hasPdf ? (
                           <div className="mt-2 pt-2 border-t border-[#f1f5f9] dark:border-slate-800 space-y-1">
                             <div className="flex items-center justify-between gap-2 text-[10.5px]">
                               <span
@@ -669,7 +715,25 @@ function DocumentResponsesReviewContent({
                               </p>
                             )}
                           </div>
-                        )}
+                        ) : isAckOnly && isAcked ? (
+                          <div className="mt-2 pt-2 border-t border-[#f1f5f9] dark:border-slate-800 space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#334155] dark:text-slate-300">
+                              <span className="truncate font-medium">
+                                โดย {ack.users?.full_name || "เจ้าหน้าที่ ปณ."}
+                              </span>
+                            </div>
+                            {ack.acknowledged_at && (
+                              <p className="text-[10px] text-[#94a3b8]">
+                                รับทราบเมื่อ {formatAckDateTime(ack.acknowledged_at)}
+                              </p>
+                            )}
+                            {ack.response_note && (
+                              <p className="text-[10.5px] text-[#0f766e] dark:text-teal-300 bg-teal-50/80 dark:bg-teal-950/40 px-2 py-1 rounded-[6px] line-clamp-1">
+                                &ldquo;{ack.response_note}&rdquo;
+                              </p>
+                            )}
+                          </div>
+                        ) : null}
                       </button>
                     );
                   })
@@ -677,9 +741,13 @@ function DocumentResponsesReviewContent({
               </div>
 
               {/* Keyboard Shortcut Hint */}
-              {submittedAcks.length > 1 && (
+              {navigableAcks.length > 1 && (
                 <div className="px-3 py-2 border-t border-[#e2e8f0] dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 text-[10.5px] text-[#94a3b8] flex items-center justify-between shrink-0">
-                  <span>สลับไฟล์ที่ส่งแล้วได้ทันที</span>
+                  <span>
+                    {isAckOnly
+                      ? "สลับดูที่ทำการที่รับทราบแล้ว"
+                      : "สลับไฟล์ที่ส่งแล้วได้ทันที"}
+                  </span>
                   <span className="font-mono">← / →</span>
                 </div>
               )}
@@ -734,7 +802,7 @@ function DocumentResponsesReviewContent({
 
                   {/* Quick Prev/Next Switcher + Download + Open New Tab */}
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {submittedAcks.length > 1 && (
+                    {navigableAcks.length > 1 && (
                       <div className="inline-flex items-center bg-[#f8fafc] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 rounded-[9px] p-0.5 mr-1">
                         <button
                           type="button"
@@ -746,7 +814,7 @@ function DocumentResponsesReviewContent({
                           <ChevronLeft size={15} strokeWidth={2} />
                         </button>
                         <span className="px-2 font-mono text-[11px] font-semibold text-[#334155] dark:text-slate-200">
-                          {currentSubmittedIndex + 1}/{submittedAcks.length}
+                          {currentNavigableIndex + 1}/{navigableAcks.length}
                         </span>
                         <button
                           type="button"
@@ -861,6 +929,153 @@ function DocumentResponsesReviewContent({
                   );
                 })()}
               </>
+            ) : activeAck && isAckOnly && activeAck.is_acknowledged ? (
+              /* FYI Acknowledge-Only Verification Receipt View (design.md v2.0) */
+              <div className="flex-1 flex flex-col min-h-0">
+                {/* Sticky Toolbar with Prev/Next switcher */}
+                <div className="px-4 sm:px-5 py-3 bg-white dark:bg-slate-900 border-b border-[#e2e8f0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#10b981] dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
+                      <CheckCircle2 size={17} strokeWidth={2} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs sm:text-[13px] font-semibold text-[#0f172a] dark:text-white truncate">
+                          {activeAck.local_pos?.name || "ที่ทำการไปรษณีย์"}
+                        </span>
+                        {activeAck.local_pos?.po_code && (
+                          <span className="font-mono text-[10.5px] text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 px-1.5 py-0.2 rounded">
+                            {activeAck.local_pos.po_code}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#ecfdf5] dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70">
+                          รับทราบแล้ว
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#64748b] dark:text-slate-400 truncate mt-0.5">
+                        {activeAck.acknowledged_at
+                          ? `รับทราบเมื่อ ${formatAckDateTime(activeAck.acknowledged_at)}`
+                          : "ยืนยันรับทราบแล้ว"}
+                        {activeAck.users?.full_name
+                          ? ` · โดย ${activeAck.users.full_name}`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  {navigableAcks.length > 1 && (
+                    <div className="inline-flex items-center bg-[#f8fafc] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 rounded-[9px] p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStepSubmitted(-1)}
+                        title="ที่ทำการก่อนหน้า (←)"
+                        aria-label="ที่ทำการก่อนหน้า"
+                        className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#334155] dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 hover:text-[#0284c7] transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft size={15} strokeWidth={2} />
+                      </button>
+                      <span className="px-2 font-mono text-[11px] font-semibold text-[#334155] dark:text-slate-200">
+                        {currentNavigableIndex + 1}/{navigableAcks.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepSubmitted(1)}
+                        title="ที่ทำการถัดไป (→)"
+                        aria-label="ที่ทำการถัดไป"
+                        className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#334155] dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 hover:text-[#0284c7] transition-colors cursor-pointer"
+                      >
+                        <ChevronRight size={15} strokeWidth={2} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Elevated Acknowledgment Verification Card */}
+                <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center">
+                  <div className="max-w-lg w-full bg-white dark:bg-slate-900 rounded-[16px] border border-[#e2e8f0] dark:border-slate-800 p-6 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] space-y-5">
+                    <div className="text-center space-y-2.5">
+                      <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] ring-8 ring-emerald-50 dark:ring-emerald-950/30">
+                        <CheckCircle2 size={26} strokeWidth={1.85} />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748b] dark:text-slate-400">
+                          <Building2 size={13} strokeWidth={1.75} />
+                          <span>
+                            {activeAck.local_pos?.po_code
+                              ? `รหัส ${activeAck.local_pos.po_code}`
+                              : "ที่ทำการปลายทาง"}
+                          </span>
+                          {activeAck.local_pos?.province && (
+                            <span>· จ.{activeAck.local_pos.province}</span>
+                          )}
+                        </div>
+                        <h3 className="text-lg font-semibold text-[#0f172a] dark:text-white">
+                          {activeAck.local_pos?.name || "ไม่ระบุชื่อที่ทำการ"}
+                        </h3>
+                        <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                          กดยืนยันรับทราบเอกสาร (โปรดทราบ) เรียบร้อยแล้ว
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Structured Acknowledgment Metadata Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="p-3 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/60 border border-[#e2e8f0] dark:border-slate-700/70">
+                        <span className="text-[10.5px] font-medium text-[#64748b] dark:text-slate-400 flex items-center gap-1 mb-1">
+                          <User size={11} strokeWidth={1.8} />
+                          <span>ผู้กดรับทราบ</span>
+                        </span>
+                        <p className="text-xs font-semibold text-[#0f172a] dark:text-white truncate">
+                          {activeAck.users?.full_name || "เจ้าหน้าที่ประจำที่ทำการ"}
+                        </p>
+                      </div>
+
+                      <div className="p-3 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/60 border border-[#e2e8f0] dark:border-slate-700/70">
+                        <span className="text-[10.5px] font-medium text-[#64748b] dark:text-slate-400 flex items-center gap-1 mb-1">
+                          <Calendar size={11} strokeWidth={1.8} />
+                          <span>วัน-เวลาที่รับทราบ</span>
+                        </span>
+                        <p className="text-xs font-semibold font-mono text-[#0f172a] dark:text-white">
+                          {activeAck.acknowledged_at
+                            ? formatAckDateTime(activeAck.acknowledged_at)
+                            : "-"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {activeAck.response_note && (
+                      <div className="p-3.5 rounded-[12px] bg-teal-50/70 dark:bg-teal-950/35 border border-teal-200/80 dark:border-teal-800/60 flex items-start gap-2.5 text-xs text-[#0f766e] dark:text-teal-200">
+                        <MessageSquareText
+                          size={15}
+                          strokeWidth={1.85}
+                          className="shrink-0 mt-0.5 text-teal-600 dark:text-teal-400"
+                        />
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-semibold block text-[11px]">
+                            หมายเหตุจากที่ทำการ:
+                          </span>
+                          <p className="leading-relaxed whitespace-pre-wrap break-words">
+                            {activeAck.response_note}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {activePoContact && (
+                      <div className="flex justify-center pt-1">
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 text-xs text-[#334155] dark:text-slate-300">
+                          <Phone
+                            size={13}
+                            strokeWidth={1.75}
+                            className="text-[#0284c7]"
+                          />
+                          <span>ติดต่อ: {activePoContact}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             ) : activeAck ? (
               /* Pending or Legacy-Acked PO State */
               <div className="flex-1 flex items-center justify-center p-6">
@@ -897,7 +1112,9 @@ function DocumentResponsesReviewContent({
                     <p className="text-xs text-[#64748b] dark:text-slate-400 leading-relaxed pt-0.5">
                       {activeAck.is_acknowledged
                         ? `ยืนยันรายการไว้เมื่อ ${formatAckDateTime(activeAck.acknowledged_at)} (ข้อมูลเดิมก่อนเริ่มระบบแนบไฟล์ PDF)`
-                        : "ที่ทำการนี้ยังไม่ได้ส่งไฟล์ตอบกลับรูปแบบ PDF เข้าระบบ"}
+                        : isAckOnly
+                          ? "ที่ทำการนี้ยังไม่ได้กดรับทราบเอกสารฉบับนี้"
+                          : "ที่ทำการนี้ยังไม่ได้ส่งไฟล์ตอบกลับรูปแบบ PDF เข้าระบบ"}
                     </p>
                   </div>
 
@@ -912,16 +1129,26 @@ function DocumentResponsesReviewContent({
                     </div>
                   )}
 
-                  {submittedAcks.length > 0 && (
+                  {navigableAcks.length > 0 && (
                     <div className="pt-1">
                       <button
                         type="button"
-                        onClick={() => setSelectedAckId(submittedAcks[0].id)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        onClick={() => setSelectedAckId(navigableAcks[0].id)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-white text-xs font-semibold transition-colors cursor-pointer ${
+                          isAckOnly
+                            ? "bg-teal-600 hover:bg-teal-700"
+                            : "bg-[#0284c7] hover:bg-[#0369a1]"
+                        }`}
                       >
-                        <FileCheck2 size={14} strokeWidth={2} />
+                        {isAckOnly ? (
+                          <CheckCircle2 size={14} strokeWidth={2} />
+                        ) : (
+                          <FileCheck2 size={14} strokeWidth={2} />
+                        )}
                         <span>
-                          ดูไฟล์ที่ส่งมาแล้ว ({submittedAcks.length} แห่ง)
+                          {isAckOnly
+                            ? `ดูที่ทำการที่รับทราบแล้ว (${navigableAcks.length} แห่ง)`
+                            : `ดูไฟล์ที่ส่งมาแล้ว (${navigableAcks.length} แห่ง)`}
                         </span>
                       </button>
                     </div>

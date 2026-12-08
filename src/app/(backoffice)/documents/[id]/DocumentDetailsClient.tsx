@@ -8,6 +8,9 @@ import { useSession } from "next-auth/react";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge from "@/components/shared/DepartmentBadge";
 import DueDateBadge from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
 import { softDeleteDocument } from "@/actions/documents";
 import {
   ArrowLeft,
@@ -23,6 +26,8 @@ import {
   Link as LinkIcon,
   ExternalLink,
   X,
+  CheckCircle2,
+  FileUp,
 } from "lucide-react";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
 import LocalPoAckViewer from "@/components/documents/LocalPoAckViewer";
@@ -92,6 +97,7 @@ export default function DocumentDetailsClient({
     : null;
 
   const totalTarget = doc.document_acknowledgements.length;
+  const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
 
   return (
     <div className="max-w-5xl xl:max-w-6xl mx-auto space-y-6">
@@ -106,6 +112,37 @@ export default function DocumentDetailsClient({
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          {userPoId && userAck && (
+            userAck.is_acknowledged ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 text-xs font-semibold">
+                <CheckCircle2 size={14} strokeWidth={2} />
+                <span>{isAckOnly ? "รับทราบเอกสารแล้ว" : "ส่งไฟล์ตอบกลับแล้ว"}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setResponseModalOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer ${
+                  isAckOnly
+                    ? "bg-teal-600 hover:bg-teal-700"
+                    : "bg-[#0284c7] hover:bg-[#0369a1]"
+                }`}
+              >
+                {isAckOnly ? (
+                  <>
+                    <CheckCircle2 size={14} strokeWidth={2} />
+                    <span>กดรับทราบเอกสาร</span>
+                  </>
+                ) : (
+                  <>
+                    <FileUp size={14} strokeWidth={2} />
+                    <span>ส่งไฟล์ตอบกลับ</span>
+                  </>
+                )}
+              </button>
+            )
+          )}
+
           {pdfFiles.length > 0 && (
             <button
               type="button"
@@ -162,6 +199,12 @@ export default function DocumentDetailsClient({
               <span className="px-2 py-0.5 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
                 {doc.document_types.name}
               </span>
+            )}
+            {totalTarget > 0 && (
+              <ResponseTypeBadge
+                responseType={doc.response_type}
+                variant="compact"
+              />
             )}
             {doc.doc_no && (
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -347,7 +390,9 @@ export default function DocumentDetailsClient({
         {totalTarget > 0 && (
           <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
             <LocalPoAckViewer
+              documentId={doc.id}
               acknowledgements={doc.document_acknowledgements || []}
+              responseType={doc.response_type}
               userPoId={userPoId}
               userAck={userAck}
               onAcknowledge={
@@ -355,6 +400,7 @@ export default function DocumentDetailsClient({
                   ? () => setResponseModalOpen(true)
                   : undefined
               }
+              onAcknowledgeSuccess={() => router.refresh()}
               onPreviewPdf={(url) => setPdfPreviewUrl(url)}
             />
           </div>
@@ -420,13 +466,27 @@ export default function DocumentDetailsClient({
         />
       )}
 
-      {/* PO Response PDF Upload Modal */}
+      {/* PO Response / Acknowledge Modal */}
       <DocumentResponseModal
         document={{
           id: doc.id,
           doc_no: doc.doc_no,
           title: doc.title,
+          content: doc.content,
+          priority: doc.priority,
+          department: doc.departments
+            ? {
+                code: doc.departments.code,
+                name: doc.departments.name,
+              }
+            : null,
+          doc_date: doc.doc_date,
+          filesCount: doc.document_files?.length || 0,
+          linksCount: doc.document_links?.length || 0,
           due_date: doc.due_date,
+          response_type: doc.response_type,
+          isAcknowledged: Boolean(userAck?.is_acknowledged),
+          existingNote: userAck?.response_note,
           existingResponse: userAck?.response_file_url
             ? {
                 file_name: userAck.response_file_name,

@@ -8,7 +8,7 @@ import {
   uploadDocumentFiles,
   CreateDocumentInput,
 } from "@/actions/documents";
-import { doc_priority } from "@prisma/client";
+import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   ArrowLeft,
   Save,
@@ -35,6 +35,7 @@ import {
   getPolicyBytes,
 } from "@/lib/upload-policy";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
+import ResponseTypeSelector from "@/components/documents/ResponseTypeSelector";
 import DueDateField from "@/components/documents/DueDateField";
 
 interface Department {
@@ -106,8 +107,11 @@ export default function DocumentForm({
   const [linkTitleInput, setLinkTitleInput] = useState("");
   const [linkUrlInput, setLinkUrlInput] = useState("");
 
-  // Target POs for acknowledgement
+  // Target POs for acknowledgement (default responseType = "none" / ไม่ระบุ)
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
+  const [responseType, setResponseType] =
+    useState<doc_response_type>("none");
+  const requiresPoTracking = responseType !== "none";
 
   // Live Upload Policy (configured by Admin)
   const docPolicy = useUploadPolicy("documents");
@@ -314,12 +318,15 @@ export default function DocumentForm({
         title: title.trim(),
         doc_date: docDate,
         due_date:
-          selectedPos.length > 0 && dueDate.trim() ? dueDate.trim() : null,
+          requiresPoTracking && selectedPos.length > 0 && dueDate.trim()
+            ? dueDate.trim()
+            : null,
         department_id: Number(deptId),
         doc_type_id: Number(docTypeId),
         content: content.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
         priority,
+        response_type: responseType,
         is_pinned: isAdmin ? isPinned : false,
         is_published: isPublished,
         files: uploadedFiles,
@@ -327,7 +334,7 @@ export default function DocumentForm({
           link_title: l.link_title,
           link_url: l.link_url,
         })),
-        target_local_pos: selectedPos,
+        target_local_pos: requiresPoTracking ? selectedPos : [],
       };
 
       const res = await createDocument(payload);
@@ -368,7 +375,7 @@ export default function DocumentForm({
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             กรอกข้อมูลรายละเอียดเอกสาร แนบไฟล์ ลิงก์
-            และเลือกที่ทำการไปรษณีย์ปลายทางที่ต้องส่งไฟล์ตอบกลับ
+            และเลือกที่ทำการไปรษณีย์ปลายทางพร้อมรูปแบบการตอบกลับ (ส่งไฟล์ / โปรดทราบ)
           </p>
         </div>
 
@@ -706,36 +713,61 @@ export default function DocumentForm({
 
           {/* Section: Target Local POs for Acknowledgement */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-            <LocalPoSelector
-              localPos={localPos}
-              selectedPos={selectedPos}
-              onChange={setSelectedPos}
-              title="ส่งถึงที่ทำการไปรษณีย์เพื่อส่งไฟล์ตอบกลับ (PDF)"
-              subtitle="เลือกที่ทำการที่ต้องส่งไฟล์ตอบกลับ PDF สำหรับเอกสารฉบับนี้"
+            <ResponseTypeSelector
+              value={responseType}
+              onChange={setResponseType}
               disabled={loading}
             />
 
-            {/* Contextual Due Date Field: appears once at least 1 target PO is selected */}
-            <AnimatePresence mode="wait" initial={false}>
-              {selectedPos.length > 0 ? (
-                <motion.div
-                  key="form-due-date-active"
-                  initial={{ opacity: 0, y: 8, scale: 0.99 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <DueDateField
-                    id="new-doc-due-date"
-                    title="วันที่กำหนดส่งงาน"
-                    value={dueDate}
-                    onChange={setDueDate}
-                    docDate={docDate}
-                    recipientCount={selectedPos.length}
-                    disabled={loading}
-                  />
-                </motion.div>
-              ) : (
+            {requiresPoTracking ? (
+              <>
+                <LocalPoSelector
+                  localPos={localPos}
+                  selectedPos={selectedPos}
+                  onChange={setSelectedPos}
+                  title={
+                    responseType === "acknowledge_only"
+                      ? "ส่งถึงที่ทำการไปรษณีย์ (โปรดทราบ)"
+                      : "ส่งถึงที่ทำการไปรษณีย์เพื่อส่งไฟล์ตอบกลับ (PDF)"
+                  }
+                  subtitle={
+                    responseType === "acknowledge_only"
+                      ? "เลือกที่ทำการที่ต้องกดรับทราบเอกสารฉบับนี้"
+                      : "เลือกที่ทำการที่ต้องส่งไฟล์ตอบกลับ PDF สำหรับเอกสารฉบับนี้"
+                  }
+                  disabled={loading}
+                />
+
+                {/* Contextual Due Date Field: appears once at least 1 target PO is selected */}
+                <AnimatePresence mode="wait" initial={false}>
+                  {selectedPos.length > 0 ? (
+                    <motion.div
+                      key="form-due-date-active"
+                      initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <DueDateField
+                        id="new-doc-due-date"
+                        title={
+                          responseType === "acknowledge_only"
+                            ? "วันที่กำหนดรับทราบ"
+                            : "วันที่กำหนดส่งงาน"
+                        }
+                        subtitle={
+                          responseType === "acknowledge_only"
+                            ? `กำหนดรับทราบสำหรับ ${selectedPos.length} ที่ทำการที่เลือก (ไม่บังคับ · ติดตามได้ในปฏิทิน)`
+                            : undefined
+                        }
+                        value={dueDate}
+                        onChange={setDueDate}
+                        docDate={docDate}
+                        recipientCount={selectedPos.length}
+                        disabled={loading}
+                      />
+                    </motion.div>
+                  ) : (
                 <motion.div
                   key="form-due-date-hint"
                   initial={{ opacity: 0 }}
@@ -754,6 +786,20 @@ export default function DocumentForm({
                 </motion.div>
               )}
             </AnimatePresence>
+              </>
+            ) : (
+              <div className="p-3.5 rounded-[12px] border border-dashed border-[#cbd5e1] dark:border-slate-700 bg-[#f8fafc] dark:bg-slate-800/40 text-xs text-[#64748b] dark:text-slate-400 leading-relaxed flex items-start gap-2.5">
+                <CalendarClock
+                  size={15}
+                  strokeWidth={1.75}
+                  className="text-[#94a3b8] shrink-0 mt-0.5"
+                />
+                <span>
+                  เอกสารแจ้งเวียนทั่วไป (ไม่ระบุรูปแบบตอบกลับ) —
+                  เมื่อเผยแพร่แล้ว ทุกที่ทำการสามารถเปิดอ่านและดาวน์โหลดได้ทันทีโดยไม่ต้องส่งไฟล์หรือกดรับทราบ
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Form Actions */}

@@ -62,6 +62,8 @@ export default function LocalPoSelector({
   >("all");
   const [isExpanded, setIsExpanded] = useState(false);
 
+  const selectedPosSet = useMemo(() => new Set(selectedPos), [selectedPos]);
+
   // Extract unique provinces with counts
   const { provinces, provinceStats } = useMemo(() => {
     const provMap: Record<string, { total: number; selected: number }> = {};
@@ -72,7 +74,7 @@ export default function LocalPoSelector({
         provMap[prov] = { total: 0, selected: 0 };
       }
       provMap[prov].total += 1;
-      if (selectedPos.includes(po.id)) {
+      if (selectedPosSet.has(po.id)) {
         provMap[prov].selected += 1;
       }
     });
@@ -90,7 +92,7 @@ export default function LocalPoSelector({
       provinces: sortedProvinces,
       provinceStats: provMap,
     };
-  }, [localPos, selectedPos]);
+  }, [localPos, selectedPosSet]);
 
   // Filtered PO list
   const filteredPos = useMemo(() => {
@@ -103,7 +105,7 @@ export default function LocalPoSelector({
       }
 
       // 2. Selection mode filter
-      const isSelected = selectedPos.includes(po.id);
+      const isSelected = selectedPosSet.has(po.id);
       if (filterMode === "selected" && !isSelected) return false;
       if (filterMode === "unselected" && isSelected) return false;
 
@@ -121,12 +123,12 @@ export default function LocalPoSelector({
 
       return true;
     });
-  }, [localPos, selectedPos, activeProvince, filterMode, poSearch]);
+  }, [localPos, selectedPosSet, activeProvince, filterMode, poSearch]);
 
   // Toggle single PO
   const handleTogglePo = (id: number) => {
     if (disabled) return;
-    if (selectedPos.includes(id)) {
+    if (selectedPosSet.has(id)) {
       onChange(selectedPos.filter((item) => item !== id));
     } else {
       onChange([...selectedPos, id]);
@@ -147,13 +149,12 @@ export default function LocalPoSelector({
   const handleToggleCurrentGroup = () => {
     if (disabled || filteredPos.length === 0) return;
     const currentIds = filteredPos.map((p) => p.id);
-    const allCurrentSelected = currentIds.every((id) =>
-      selectedPos.includes(id),
-    );
+    const currentIdSet = new Set(currentIds);
+    const allCurrentSelected = currentIds.every((id) => selectedPosSet.has(id));
 
     if (allCurrentSelected) {
       // Deselect these
-      onChange(selectedPos.filter((id) => !currentIds.includes(id)));
+      onChange(selectedPos.filter((id) => !currentIdSet.has(id)));
     } else {
       // Select all in current filter
       const newSelected = Array.from(new Set([...selectedPos, ...currentIds]));
@@ -166,7 +167,7 @@ export default function LocalPoSelector({
   const isAllSelected = totalCount > 0 && selectedCount === totalCount;
   const currentGroupAllSelected =
     filteredPos.length > 0 &&
-    filteredPos.every((p) => selectedPos.includes(p.id));
+    filteredPos.every((p) => selectedPosSet.has(p.id));
 
   // Render the list of cards
   const renderCards = (isModalView = false) => {
@@ -201,7 +202,7 @@ export default function LocalPoSelector({
     }
 
     return filteredPos.map((po) => {
-      const checked = selectedPos.includes(po.id);
+      const checked = selectedPosSet.has(po.id);
       return (
         <label
           key={po.id}

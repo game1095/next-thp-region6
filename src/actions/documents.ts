@@ -2,7 +2,7 @@
 
 import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { doc_priority, user_role, Prisma } from '@prisma/client';
+import { doc_priority, doc_response_type, user_role, Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import path from 'path';
 import { logAudit } from '@/lib/audit';
@@ -33,6 +33,8 @@ export interface GetDocumentsFilter {
   docTypeIds?: number[];
   priority?: doc_priority;
   priorities?: doc_priority[];
+  responseType?: doc_response_type;
+  responseTypes?: doc_response_type[];
   publishStatus?: 'all' | 'published' | 'draft';
   publishStatuses?: ('published' | 'draft')[];
   startDate?: string;
@@ -54,6 +56,8 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     docTypeIds,
     priority,
     priorities,
+    responseType,
+    responseTypes,
     publishStatus,
     publishStatuses,
     startDate,
@@ -102,6 +106,15 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     new Set(
       (priorities || []).filter((p): p is doc_priority =>
         ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(String(p))
+      )
+    )
+  );
+  const validResponseTypes = Array.from(
+    new Set(
+      (responseTypes || []).filter((rt): rt is doc_response_type =>
+        rt === doc_response_type.none ||
+        rt === doc_response_type.file_response ||
+        rt === doc_response_type.acknowledge_only
       )
     )
   );
@@ -238,6 +251,17 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     where.priority = priority;
   }
 
+  if (validResponseTypes.length > 0) {
+    where.response_type = { in: validResponseTypes };
+  } else if (
+    responseType &&
+    (responseType === doc_response_type.none ||
+      responseType === doc_response_type.file_response ||
+      responseType === doc_response_type.acknowledge_only)
+  ) {
+    where.response_type = responseType;
+  }
+
   if (keyword && keyword.trim() !== '') {
     const q = keyword.trim();
     where.OR = [
@@ -296,8 +320,24 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
           ...(isLocalPoViewer && session.user.local_po_id
             ? { where: { local_po_id: session.user.local_po_id } }
             : {}),
-          include: {
-            local_pos: true,
+          select: {
+            id: true,
+            local_po_id: true,
+            is_acknowledged: true,
+            acknowledged_at: true,
+            response_file_name: true,
+            response_file_url: true,
+            response_file_size_kb: true,
+            response_note: true,
+            local_pos: {
+              select: {
+                id: true,
+                po_code: true,
+                name: true,
+                province: true,
+                postcode: true,
+              },
+            },
             users: {
               select: {
                 id: true,
@@ -349,8 +389,24 @@ export async function getDocumentById(id: number) {
         },
       },
       document_acknowledgements: {
-        include: {
-          local_pos: true,
+        select: {
+          id: true,
+          local_po_id: true,
+          is_acknowledged: true,
+          acknowledged_at: true,
+          response_file_name: true,
+          response_file_url: true,
+          response_file_size_kb: true,
+          response_note: true,
+          local_pos: {
+            select: {
+              id: true,
+              po_code: true,
+              name: true,
+              province: true,
+              postcode: true,
+            },
+          },
           users: {
             select: {
               id: true,
@@ -418,6 +474,7 @@ export interface CreateDocumentInput {
   contact_phone?: string;
   is_published?: boolean;
   priority?: doc_priority;
+  response_type?: doc_response_type;
   is_pinned?: boolean;
   files?: { file_name: string; file_url: string; file_size_kb?: number }[];
   links?: { link_title?: string; link_url: string }[];
@@ -569,13 +626,23 @@ export async function createDocument(input: CreateDocumentInput) {
   const userId = parseInt(session.user.id, 10);
   const userRole = session.user.role;
 
-  if (userRole === user_role.local_po_user) {
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw new Error('ข้อมูลผู้ใช้งานไม่ถูกต้อง');
+  }
+
+  // Fail-closed RBAC: only admin and department_user can create documents
+  if (userRole !== user_role.admin && userRole !== user_role.department_user) {
     throw new Error('ท่านไม่มีสิทธิ์สร้างเอกสาร');
   }
 
-  // Department Isolation check: if department_user, must belong to that department
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  // Department Isolation check: if department_user, must belong to a valid matching department
   if (userRole === user_role.department_user) {
-    if (session.user.department_id !== input.department_id) {
+    if (!session.user.department_id || session.user.department_id !== input.department_id) {
       throw new Error('ท่านไม่มีสิทธิ์สร้างเอกสารในส่วนงานอื่น');
     }
   }
@@ -583,31 +650,47 @@ export async function createDocument(input: CreateDocumentInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : session.user.department_id!;
 
+  const trimmedTitle = input.title?.trim() || '';
+  if (!trimmedTitle) {
+    throw new Error('กรุณาระบุชื่อเรื่องเอกสาร');
+  }
+  if (trimmedTitle.length > 500) {
+    throw new Error('ชื่อเรื่องเอกสารต้องไม่เกิน 500 ตัวอักษร');
+  }
+  const safeDocNo = input.doc_no?.trim().slice(0, 50) || undefined;
+  const safeContactPhone = input.contact_phone?.trim().slice(0, 50) || undefined;
+
   if (input.files?.length) {
+    const allFileCandidates: string[] = [];
     for (const f of input.files) {
       const parsed = parseStoredFileUrl(f.file_url);
       if (!parsed || parsed.category !== 'documents') {
         throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
       }
       if (userRole === user_role.department_user) {
-        const candidates = getCandidateDbUrls('documents', parsed.filename);
-        const ownedByOtherDept = await prisma.document_files.findFirst({
-          where: {
-            file_url: { in: candidates },
-            documents: {
-              department_id: { not: session.user.department_id ?? -1 },
-            },
+        allFileCandidates.push(...getCandidateDbUrls('documents', parsed.filename));
+      }
+    }
+    if (userRole === user_role.department_user && allFileCandidates.length > 0) {
+      const ownedByOtherDept = await prisma.document_files.findFirst({
+        where: {
+          file_url: { in: Array.from(new Set(allFileCandidates)) },
+          documents: {
+            department_id: { not: session.user.department_id ?? -1 },
           },
-          select: { id: true },
-        });
-        if (ownedByOtherDept) {
-          throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
-        }
+        },
+        select: { id: true },
+      });
+      if (ownedByOtherDept) {
+        throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
       }
     }
   }
 
   if (input.links?.length) {
+    if (input.links.length > 30) {
+      throw new Error('สามารถแนบลิงก์ได้สูงสุด 30 รายการต่อเอกสาร');
+    }
     for (const l of input.links) {
       if (!isSafeHttpUrl(l.link_url, { allowRelative: false })) {
         throw new Error('พบ URL ลิงก์แนบที่ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
@@ -617,28 +700,57 @@ export async function createDocument(input: CreateDocumentInput) {
 
   const sanitizedContent =
     input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
-  const parsedDueDate = parseOptionalDateOnly(input.due_date);
+  const normalizedResponseType: doc_response_type =
+    input.response_type === doc_response_type.acknowledge_only
+      ? doc_response_type.acknowledge_only
+      : input.response_type === doc_response_type.file_response
+        ? doc_response_type.file_response
+        : doc_response_type.none;
+  const parsedDueDate =
+    normalizedResponseType === doc_response_type.none
+      ? null
+      : parseOptionalDateOnly(input.due_date);
+  const requestedTargetLocalPos =
+    normalizedResponseType === doc_response_type.none
+      ? []
+      : Array.from(
+          new Set(
+            (input.target_local_pos || []).filter(
+              (id): id is number => Number.isInteger(id) && id > 0
+            )
+          )
+        );
+  const validTargetLocalPos =
+    requestedTargetLocalPos.length > 0
+      ? (
+          await prisma.local_pos.findMany({
+            where: { id: { in: requestedTargetLocalPos }, is_active: true },
+            select: { id: true },
+          })
+        ).map((po) => po.id)
+      : [];
 
   let document;
   try {
     document = await prisma.documents.create({
       data: {
-        doc_no: input.doc_no,
-        title: input.title,
+        doc_no: safeDocNo,
+        title: trimmedTitle,
         doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
         due_date: parsedDueDate,
         department_id: targetDeptId,
         doc_type_id: input.doc_type_id,
         content: sanitizedContent,
-        contact_phone: input.contact_phone,
+        contact_phone: safeContactPhone,
         is_published: input.is_published ?? true,
         priority: input.priority ?? doc_priority.normal,
+        response_type: normalizedResponseType,
         is_pinned: userRole === user_role.admin ? (input.is_pinned ?? false) : false,
         created_by: userId,
         document_files: input.files?.length
           ? {
               create: input.files.map((f) => ({
-                file_name: f.file_name,
+                file_name: f.file_name.slice(0, 255),
                 file_url: f.file_url,
                 file_size_kb: f.file_size_kb,
               })),
@@ -647,14 +759,14 @@ export async function createDocument(input: CreateDocumentInput) {
         document_links: input.links?.length
           ? {
               create: input.links.map((l) => ({
-                link_title: l.link_title,
+                link_title: l.link_title?.slice(0, 255),
                 link_url: l.link_url,
               })),
             }
           : undefined,
-        document_acknowledgements: input.target_local_pos?.length
+        document_acknowledgements: validTargetLocalPos.length
           ? {
-              create: input.target_local_pos.map((poId) => ({
+              create: validTargetLocalPos.map((poId) => ({
                 local_po_id: poId,
                 is_acknowledged: false,
               })),
@@ -678,6 +790,7 @@ export async function createDocument(input: CreateDocumentInput) {
     details: {
       title: document.title,
       doc_no: document.doc_no,
+      response_type: document.response_type,
       ...(document.due_date
         ? { due_date: document.due_date.toISOString().slice(0, 10) }
         : {}),
@@ -703,6 +816,7 @@ export interface UpdateDocumentInput {
   contact_phone?: string;
   is_published?: boolean;
   priority?: doc_priority;
+  response_type?: doc_response_type;
   is_pinned?: boolean;
   files?: { file_name: string; file_url: string; file_size_kb?: number }[];
   links?: { link_title?: string; link_url: string }[];
@@ -718,6 +832,20 @@ export async function updateDocument(input: UpdateDocumentInput) {
   const userId = parseInt(session.user.id, 10);
   const userRole = session.user.role;
 
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw new Error('ข้อมูลผู้ใช้งานไม่ถูกต้อง');
+  }
+
+  // Fail-closed RBAC: only admin and department_user can edit documents
+  if (userRole !== user_role.admin && userRole !== user_role.department_user) {
+    throw new Error('ท่านไม่มีสิทธิ์แก้ไขเอกสาร');
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
   const doc = await prisma.documents.findUnique({
     where: { id: input.id, deleted_at: null },
     include: {
@@ -730,14 +858,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
     throw new Error('ไม่พบเอกสาร หรือเอกสารถูกลบไปแล้ว');
   }
 
-  if (userRole === user_role.local_po_user) {
-    throw new Error('ท่านไม่มีสิทธิ์แก้ไขเอกสาร');
-  }
-
-  // RBAC check: Admin or same department user
+  // RBAC check: Admin or same department user (with non-null department_id)
   if (
     userRole !== user_role.admin &&
-    doc.department_id !== session.user.department_id
+    (!session.user.department_id || doc.department_id !== session.user.department_id)
   ) {
     throw new Error('ท่านไม่มีสิทธิ์แก้ไขเอกสารของส่วนงานอื่น');
   }
@@ -745,7 +869,24 @@ export async function updateDocument(input: UpdateDocumentInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : doc.department_id;
 
+  const trimmedTitle = input.title?.trim() || '';
+  if (!trimmedTitle) {
+    throw new Error('กรุณาระบุชื่อเรื่องเอกสาร');
+  }
+  if (trimmedTitle.length > 500) {
+    throw new Error('ชื่อเรื่องเอกสารต้องไม่เกิน 500 ตัวอักษร');
+  }
+  const safeDocNo =
+    input.doc_no !== undefined ? input.doc_no.trim().slice(0, 50) || null : undefined;
+  const safeContactPhone =
+    input.contact_phone !== undefined
+      ? input.contact_phone.trim().slice(0, 50) || null
+      : undefined;
+
   if (input.links?.length) {
+    if (input.links.length > 30) {
+      throw new Error('สามารถแนบลิงก์ได้สูงสุด 30 รายการต่อเอกสาร');
+    }
     for (const l of input.links) {
       if (!isSafeHttpUrl(l.link_url, { allowRelative: false })) {
         throw new Error('พบ URL ลิงก์แนบที่ไม่ถูกต้อง (รองรับเฉพาะ http:// หรือ https://)');
@@ -754,135 +895,176 @@ export async function updateDocument(input: UpdateDocumentInput) {
   }
 
   if (input.files !== undefined) {
+    const allFileCandidates: string[] = [];
     for (const f of input.files) {
       const parsed = parseStoredFileUrl(f.file_url);
       if (!parsed || parsed.category !== 'documents') {
         throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
       }
       if (userRole === user_role.department_user) {
-        const candidates = getCandidateDbUrls('documents', parsed.filename);
-        const ownedByOtherDept = await prisma.document_files.findFirst({
-          where: {
-            document_id: { not: input.id },
-            file_url: { in: candidates },
-            documents: {
-              department_id: { not: session.user.department_id ?? -1 },
-            },
+        allFileCandidates.push(...getCandidateDbUrls('documents', parsed.filename));
+      }
+    }
+    if (userRole === user_role.department_user && allFileCandidates.length > 0) {
+      const ownedByOtherDept = await prisma.document_files.findFirst({
+        where: {
+          document_id: { not: input.id },
+          file_url: { in: Array.from(new Set(allFileCandidates)) },
+          documents: {
+            department_id: { not: session.user.department_id ?? -1 },
           },
-          select: { id: true },
-        });
-        if (ownedByOtherDept) {
-          throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
-        }
+        },
+        select: { id: true },
+      });
+      if (ownedByOtherDept) {
+        throw new Error('ไม่สามารถแนบไฟล์ของส่วนงานอื่นได้');
       }
     }
   }
 
   const sanitizedContent =
     input.content !== undefined ? sanitizeRichHtml(input.content) : undefined;
-  const parsedDueDate =
-    input.due_date === undefined
+  const normalizedResponseType: doc_response_type | undefined =
+    input.response_type === undefined
       ? undefined
-      : parseOptionalDateOnly(input.due_date);
+      : input.response_type === doc_response_type.acknowledge_only
+        ? doc_response_type.acknowledge_only
+        : input.response_type === doc_response_type.file_response
+          ? doc_response_type.file_response
+          : doc_response_type.none;
+  const effectiveResponseType = normalizedResponseType ?? doc.response_type;
+  const parsedDueDate =
+    effectiveResponseType === doc_response_type.none
+      ? null
+      : input.due_date === undefined
+        ? undefined
+        : parseOptionalDateOnly(input.due_date);
 
-  // Update primary document record
-  await prisma.documents.update({
-    where: { id: input.id },
-    data: {
-      doc_no: input.doc_no,
-      title: input.title,
-      doc_date: input.doc_date ? new Date(input.doc_date) : undefined,
-      due_date: parsedDueDate,
-      department_id: targetDeptId,
-      doc_type_id: input.doc_type_id,
-      content: sanitizedContent,
-      contact_phone: input.contact_phone,
-      is_published: input.is_published ?? doc.is_published,
-      priority: input.priority ?? doc.priority,
-      is_pinned:
-        userRole === user_role.admin
-          ? (input.is_pinned ?? doc.is_pinned)
-          : doc.is_pinned,
-      updated_at: new Date(),
-    },
-  });
+  // Pre-validate requested target local POs before entering transaction
+  const nextTargetPosInput =
+    effectiveResponseType === doc_response_type.none
+      ? []
+      : input.target_local_pos;
+  let validatedTargetPos: number[] | undefined;
+  if (nextTargetPosInput !== undefined) {
+    const requestedIds = Array.from(
+      new Set(
+        nextTargetPosInput.filter(
+          (id): id is number => Number.isInteger(id) && id > 0
+        )
+      )
+    );
+    validatedTargetPos =
+      requestedIds.length > 0
+        ? (
+            await prisma.local_pos.findMany({
+              where: { id: { in: requestedIds }, is_active: true },
+              select: { id: true },
+            })
+          ).map((po) => po.id)
+        : [];
+  }
 
-  // Handle files update & delete removed physical files from storage
+  // Compute removed files so physical cleanup only runs AFTER the DB transaction commits
+  let removedFileUrls: string[] = [];
   if (input.files !== undefined) {
-    for (const f of input.files) {
-      const parsed = parseStoredFileUrl(f.file_url);
-      if (!parsed || parsed.category !== 'documents') {
-        throw new Error('พบ URL ไฟล์แนบที่ไม่ถูกต้อง');
+    const previousFileUrls = doc.document_files.map((f) => f.file_url);
+    const nextFileUrls = new Set(input.files.map((f) => f.file_url));
+    removedFileUrls = previousFileUrls.filter((url) => !nextFileUrls.has(url));
+  }
+
+  // Atomic transaction: all document + files + links + PO target updates commit or roll back together
+  await prisma.$transaction(async (tx) => {
+    await tx.documents.update({
+      where: { id: input.id },
+      data: {
+        doc_no: safeDocNo,
+        title: trimmedTitle,
+        doc_date: input.doc_date ? new Date(input.doc_date) : undefined,
+        due_date: parsedDueDate,
+        department_id: targetDeptId,
+        doc_type_id: input.doc_type_id,
+        content: sanitizedContent,
+        contact_phone: safeContactPhone,
+        is_published: input.is_published ?? doc.is_published,
+        priority: input.priority ?? doc.priority,
+        ...(normalizedResponseType !== undefined
+          ? { response_type: normalizedResponseType }
+          : {}),
+        is_pinned:
+          userRole === user_role.admin
+            ? (input.is_pinned ?? doc.is_pinned)
+            : doc.is_pinned,
+        updated_at: new Date(),
+      },
+    });
+
+    if (input.files !== undefined) {
+      await tx.document_files.deleteMany({
+        where: { document_id: input.id },
+      });
+      if (input.files.length > 0) {
+        await tx.document_files.createMany({
+          data: input.files.map((f) => ({
+            document_id: input.id,
+            file_name: f.file_name.slice(0, 255),
+            file_url: f.file_url,
+            file_size_kb: f.file_size_kb,
+          })),
+        });
       }
     }
 
-    const previousFileUrls = doc.document_files.map((f) => f.file_url);
-    const nextFileUrls = new Set(input.files.map((f) => f.file_url));
-    const removedFileUrls = previousFileUrls.filter((url) => !nextFileUrls.has(url));
-
-    await prisma.document_files.deleteMany({
-      where: { document_id: input.id },
-    });
-    if (input.files.length > 0) {
-      await prisma.document_files.createMany({
-        data: input.files.map((f) => ({
-          document_id: input.id,
-          file_name: f.file_name,
-          file_url: f.file_url,
-          file_size_kb: f.file_size_kb,
-        })),
+    if (input.links !== undefined) {
+      await tx.document_links.deleteMany({
+        where: { document_id: input.id },
       });
+      if (input.links.length > 0) {
+        await tx.document_links.createMany({
+          data: input.links.map((l) => ({
+            document_id: input.id,
+            link_title: l.link_title?.slice(0, 255),
+            link_url: l.link_url,
+          })),
+        });
+      }
     }
 
-    if (removedFileUrls.length > 0) {
-      await deleteUnreferencedStoredFiles(removedFileUrls);
+    if (validatedTargetPos !== undefined) {
+      const validTargetSet = new Set(validatedTargetPos);
+      const existingPoIds = doc.document_acknowledgements
+        .map((a) => a.local_po_id)
+        .filter((id): id is number => id !== null);
+      const existingPoSet = new Set(existingPoIds);
+
+      const toAdd = validatedTargetPos.filter((id) => !existingPoSet.has(id));
+      const toRemove = existingPoIds.filter((id) => !validTargetSet.has(id));
+
+      if (toRemove.length > 0) {
+        await tx.document_acknowledgements.deleteMany({
+          where: {
+            document_id: input.id,
+            local_po_id: { in: toRemove },
+            is_acknowledged: false, // Keep acknowledged records for integrity
+          },
+        });
+      }
+
+      if (toAdd.length > 0) {
+        await tx.document_acknowledgements.createMany({
+          data: toAdd.map((poId) => ({
+            document_id: input.id,
+            local_po_id: poId,
+            is_acknowledged: false,
+          })),
+          skipDuplicates: true,
+        });
+      }
     }
-  }
+  });
 
-  // Handle links update
-  if (input.links !== undefined) {
-    await prisma.document_links.deleteMany({
-      where: { document_id: input.id },
-    });
-    if (input.links.length > 0) {
-      await prisma.document_links.createMany({
-        data: input.links.map((l) => ({
-          document_id: input.id,
-          link_title: l.link_title,
-          link_url: l.link_url,
-        })),
-      });
-    }
-  }
-
-  // Handle target local POs
-  if (input.target_local_pos !== undefined) {
-    const existingPoIds = doc.document_acknowledgements
-      .map((a) => a.local_po_id)
-      .filter((id): id is number => id !== null);
-
-    const toAdd = input.target_local_pos.filter((id) => !existingPoIds.includes(id));
-    const toRemove = existingPoIds.filter((id) => !input.target_local_pos!.includes(id));
-
-    if (toRemove.length > 0) {
-      await prisma.document_acknowledgements.deleteMany({
-        where: {
-          document_id: input.id,
-          local_po_id: { in: toRemove },
-          is_acknowledged: false, // Keep acknowledged records for integrity
-        },
-      });
-    }
-
-    if (toAdd.length > 0) {
-      await prisma.document_acknowledgements.createMany({
-        data: toAdd.map((poId) => ({
-          document_id: input.id,
-          local_po_id: poId,
-          is_acknowledged: false,
-        })),
-      });
-    }
+  if (removedFileUrls.length > 0) {
+    await deleteUnreferencedStoredFiles(removedFileUrls);
   }
 
   // Audit Log
@@ -894,6 +1076,9 @@ export async function updateDocument(input: UpdateDocumentInput) {
     details: {
       title: input.title,
       doc_no: input.doc_no,
+      ...(normalizedResponseType !== undefined
+        ? { response_type: normalizedResponseType }
+        : {}),
       ...(parsedDueDate !== undefined
         ? {
             due_date: parsedDueDate
@@ -1301,12 +1486,151 @@ export async function getTrashDocumentsCount() {
 }
 
 /**
- * Direct click-only acknowledgement is disabled to enforce PDF response submission.
- * Always use `submitDocumentResponse(formData)` instead.
+ * Secure Server Action for `local_po_user` to acknowledge an FYI ("โปรดทราบ") document.
+ * Strictly enforces:
+ * 1. Action Guard (Same-Origin, Anti-Bot, Rate Limit)
+ * 2. Strict RBAC (`local_po_user` with valid `local_po_id`) & published/assignment verification
+ * 3. Strict response_type === `acknowledge_only` enforcement (file_response docs must use `submitDocumentResponse`)
+ * 4. Optional note sanitization & tamper-evident Audit Log
  */
-export async function acknowledgeDocument(_documentId: number) {
-  void _documentId;
-  throw new Error('กรุณาส่งไฟล์ตอบกลับตามนโยบายที่ระบบกำหนดเพื่อยืนยันการดำเนินการเอกสาร');
+export async function acknowledgeDocument(documentId: number, note?: string) {
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    throw new Error('กรุณาเข้าสู่ระบบก่อนกดรับทราบเอกสาร');
+  }
+
+  if (session.user.role !== user_role.local_po_user || !session.user.local_po_id) {
+    throw new Error('เฉพาะเจ้าหน้าที่ประจำที่ทำการไปรษณีย์เท่านั้นที่สามารถกดรับทราบเอกสารได้');
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const safeDocId = Number(documentId);
+  if (!Number.isInteger(safeDocId) || safeDocId <= 0) {
+    throw new Error('ไม่พบรหัสเอกสารที่ต้องการกดรับทราบ');
+  }
+
+  const userId = parseInt(session.user.id, 10);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw new Error('ข้อมูลผู้ใช้งานไม่ถูกต้อง');
+  }
+  const localPoId = session.user.local_po_id;
+
+  const sanitizedNote =
+    typeof note === 'string'
+      ? note
+          .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+          .trim()
+          .slice(0, 500) || null
+      : null;
+
+  const now = new Date();
+
+  // Atomic TOCTOU-safe acknowledgement inside transaction:
+  // Re-verifies document status/type on the update predicate and preserves original
+  // acknowledged_at & acknowledged_by when only updating a note after initial ack.
+  const result = await prisma.$transaction(async (tx) => {
+    const ack = await tx.document_acknowledgements.findFirst({
+      where: {
+        document_id: safeDocId,
+        local_po_id: localPoId,
+        documents: {
+          deleted_at: null,
+          is_published: true,
+        },
+      },
+      select: {
+        id: true,
+        local_po_id: true,
+        is_acknowledged: true,
+        acknowledged_at: true,
+        response_note: true,
+        documents: {
+          select: {
+            response_type: true,
+          },
+        },
+      },
+    });
+
+    if (!ack) {
+      throw new Error('เอกสารฉบับนี้ไม่ได้ส่งถึงที่ทำการของท่าน หรือยังไม่ได้เผยแพร่');
+    }
+
+    if (ack.documents?.response_type !== doc_response_type.acknowledge_only) {
+      throw new Error(
+        ack.documents?.response_type === doc_response_type.file_response
+          ? 'เอกสารฉบับนี้กำหนดให้ส่งไฟล์ตอบกลับ ไม่สามารถกดรับทราบเพียงอย่างเดียวได้'
+          : 'เอกสารฉบับนี้ไม่ได้กำหนดให้กดรับทราบ'
+      );
+    }
+
+    const wasAcknowledged = Boolean(ack.is_acknowledged);
+    const updated = await tx.document_acknowledgements.updateMany({
+      where: {
+        id: ack.id,
+        local_po_id: localPoId,
+        documents: {
+          deleted_at: null,
+          is_published: true,
+          response_type: doc_response_type.acknowledge_only,
+        },
+      },
+      data: wasAcknowledged
+        ? {
+            // Preserve original acknowledged_by & acknowledged_at for audit integrity
+            response_note: sanitizedNote,
+          }
+        : {
+            is_acknowledged: true,
+            acknowledged_by: userId,
+            acknowledged_at: now,
+            response_note: sanitizedNote,
+          },
+    });
+
+    if (updated.count !== 1) {
+      throw new Error('สถานะเอกสารมีการเปลี่ยนแปลง กรุณารีเฟรชหน้าแล้วลองใหม่อีกครั้ง');
+    }
+
+    return {
+      ackId: ack.id,
+      localPoId: ack.local_po_id,
+      wasAcknowledged,
+      effectiveAcknowledgedAt: wasAcknowledged && ack.acknowledged_at ? ack.acknowledged_at : now,
+      previousNote: ack.response_note ?? null,
+    };
+  });
+
+  await logAudit({
+    userId,
+    action: result.wasAcknowledged ? 'UPDATE_ACKNOWLEDGE' : 'ACKNOWLEDGE_DOCUMENT',
+    tableName: 'document_acknowledgements',
+    recordId: result.ackId,
+    details: {
+      document_id: safeDocId,
+      local_po_id: result.localPoId,
+      response_type: doc_response_type.acknowledge_only,
+      ...(sanitizedNote ? { note: sanitizedNote } : {}),
+      ...(result.wasAcknowledged && result.previousNote !== sanitizedNote
+        ? { previous_note: result.previousNote }
+        : {}),
+    },
+  });
+
+  revalidatePath('/dashboard');
+  revalidatePath('/documents');
+  revalidatePath('/documents/tracking');
+  revalidatePath(`/documents/${safeDocId}`);
+
+  return {
+    success: true,
+    acknowledged_at: result.effectiveAcknowledgedAt.toISOString(),
+    note: sanitizedNote,
+  };
 }
 
 const BLOCKED_RESPONSE_MIMES = new Set<string>([
@@ -1349,6 +1673,9 @@ export async function submitDocumentResponse(formData: FormData) {
   });
 
   const userId = parseInt(session.user.id, 10);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw new Error('ข้อมูลผู้ใช้งานไม่ถูกต้อง');
+  }
   const localPoId = session.user.local_po_id;
 
   const rawDocId = formData.get('documentId');
@@ -1371,11 +1698,24 @@ export async function submitDocumentResponse(formData: FormData) {
       id: true,
       local_po_id: true,
       response_file_url: true,
+      documents: {
+        select: {
+          response_type: true,
+        },
+      },
     },
   });
 
   if (!ack) {
     throw new Error('เอกสารฉบับนี้ไม่ได้ส่งถึงที่ทำการของท่าน หรือยังไม่ได้เผยแพร่');
+  }
+
+  if (ack.documents?.response_type !== doc_response_type.file_response) {
+    throw new Error(
+      ack.documents?.response_type === doc_response_type.acknowledge_only
+        ? 'เอกสารฉบับนี้เป็นประเภทโปรดทราบ กรุณากดปุ่มรับทราบแทนการอัปโหลดไฟล์'
+        : 'เอกสารฉบับนี้ไม่ได้กำหนดให้ส่งไฟล์ตอบกลับ'
+    );
   }
 
   const file = formData.get('file') as File | null;
@@ -1456,17 +1796,38 @@ export async function submitDocumentResponse(formData: FormData) {
     prefix: 'resp',
   });
 
-  // Atomically read the current response_file_url & swap inside a transaction
-  // so concurrent submissions for the same PO never leak orphaned files.
+  // Atomically verify document status/type & swap response_file_url inside a transaction
+  // so concurrent document edits or PO submissions never bypass policy or leak orphaned files.
   let previousFileUrl: string | null = null;
   try {
     previousFileUrl = await prisma.$transaction(async (tx) => {
-      const current = await tx.document_acknowledgements.findUnique({
-        where: { id: ack.id },
+      const current = await tx.document_acknowledgements.findFirst({
+        where: {
+          id: ack.id,
+          local_po_id: localPoId,
+          documents: {
+            deleted_at: null,
+            is_published: true,
+            response_type: doc_response_type.file_response,
+          },
+        },
         select: { response_file_url: true },
       });
-      await tx.document_acknowledgements.update({
-        where: { id: ack.id },
+
+      if (!current) {
+        throw new Error('สถานะหรือรูปแบบการตอบกลับของเอกสารมีการเปลี่ยนแปลง กรุณารีเฟรชหน้าแล้วลองใหม่');
+      }
+
+      const updated = await tx.document_acknowledgements.updateMany({
+        where: {
+          id: ack.id,
+          local_po_id: localPoId,
+          documents: {
+            deleted_at: null,
+            is_published: true,
+            response_type: doc_response_type.file_response,
+          },
+        },
         data: {
           is_acknowledged: true,
           acknowledged_by: userId,
@@ -1478,7 +1839,12 @@ export async function submitDocumentResponse(formData: FormData) {
           response_note: sanitizedNote,
         },
       });
-      return current?.response_file_url ?? null;
+
+      if (updated.count !== 1) {
+        throw new Error('สถานะหรือรูปแบบการตอบกลับของเอกสารมีการเปลี่ยนแปลง กรุณารีเฟรชหน้าแล้วลองใหม่');
+      }
+
+      return current.response_file_url ?? null;
     });
   } catch (err) {
     // Roll back newly saved physical file if DB transaction fails
@@ -1507,7 +1873,6 @@ export async function submitDocumentResponse(formData: FormData) {
     },
   });
 
-  revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1915,6 +2280,8 @@ export interface GetTrackingDocumentsFilter {
   departmentIds?: number[];
   priority?: doc_priority;
   priorities?: doc_priority[];
+  responseType?: doc_response_type;
+  responseTypes?: doc_response_type[];
   publishStatus?: 'all' | 'published' | 'draft';
   publishStatuses?: ('published' | 'draft')[];
   keyword?: string;
@@ -2016,6 +2383,16 @@ export async function getTrackingDocuments(
       ),
     ),
   );
+  const validResponseTypes = Array.from(
+    new Set(
+      (filter.responseTypes || []).filter(
+        (rt): rt is doc_response_type =>
+          rt === doc_response_type.none ||
+          rt === doc_response_type.file_response ||
+          rt === doc_response_type.acknowledge_only,
+      ),
+    ),
+  );
   const validPublishStatuses = Array.from(
     new Set(
       (filter.publishStatuses || []).filter(
@@ -2068,6 +2445,20 @@ export async function getTrackingDocuments(
     )
   ) {
     baseWhere.priority = filter.priority;
+  }
+
+  if (validResponseTypes.length > 0) {
+    baseWhere.response_type = { in: validResponseTypes };
+  } else if (
+    filter.responseType &&
+    (filter.responseType === doc_response_type.none ||
+      filter.responseType === doc_response_type.file_response ||
+      filter.responseType === doc_response_type.acknowledge_only)
+  ) {
+    baseWhere.response_type = filter.responseType;
+  } else {
+    // Tracking calendar only tracks actionable response types (exclude "none")
+    baseWhere.response_type = { not: doc_response_type.none };
   }
 
   if (isLocalPoViewer) {

@@ -6,7 +6,7 @@ import {
   uploadDocumentFiles,
   CreateDocumentInput,
 } from "@/actions/documents";
-import { doc_priority } from "@prisma/client";
+import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   FilePlus2,
   AlertTriangle,
@@ -18,10 +18,10 @@ import {
   Link as LinkIcon,
   Save,
   Pin,
-  Search,
   Paperclip,
-  CheckCircle2,
   CalendarClock,
+  Send,
+  Globe,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -37,6 +37,8 @@ import {
 import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect";
 import { departmentColors } from "@/components/shared/DepartmentBadge";
 import LocalPoSelector from "@/components/documents/LocalPoSelector";
+import ResponseTypeSelector from "@/components/documents/ResponseTypeSelector";
+import ResponseTypeBadge from "@/components/shared/ResponseTypeBadge";
 import DueDateField from "@/components/documents/DueDateField";
 import DueDateBadge, {
   formatThaiDueDate,
@@ -69,12 +71,25 @@ interface DocumentCreateModalProps {
   departments: Department[];
   docTypes: DocType[];
   localPos: LocalPo[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   currentUser: any;
   initialDueDate?: string;
 }
 
-export default function DocumentCreateModal({
-  isOpen,
+export default function DocumentCreateModal(props: DocumentCreateModalProps) {
+  return (
+    <AnimatePresence>
+      {props.isOpen && (
+        <DocumentCreateModalContent
+          key={`create-${props.initialDueDate || "default"}`}
+          {...props}
+        />
+      )}
+    </AnimatePresence>
+  );
+}
+
+function DocumentCreateModalContent({
   onClose,
   onSuccess,
   departments,
@@ -89,21 +104,26 @@ export default function DocumentCreateModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"compose" | "distribute">(
+    "compose",
+  );
 
   // Form Fields
   const [docNo, setDocNo] = useState("");
   const [title, setTitle] = useState("");
-  const [docDate, setDocDate] = useState(
+  const [docDate, setDocDate] = useState(() =>
     new Date().toISOString().substring(0, 10),
   );
   const [dueDate, setDueDate] = useState(initialDueDate);
   const [deptId, setDeptId] = useState<number>(
-    currentUser?.department_id || departments[0]?.id || 1,
+    () => currentUser?.department_id || departments[0]?.id || 1,
   );
-  const [docTypeId, setDocTypeId] = useState<number>(docTypes[0]?.id || 1);
+  const [docTypeId, setDocTypeId] = useState<number>(
+    () => docTypes[0]?.id || 1,
+  );
   const [content, setContent] = useState("");
   const [contactPhone, setContactPhone] = useState(
-    currentUser?.phone_number || "",
+    () => currentUser?.phone_number || "",
   );
   const [priority, setPriority] = useState<doc_priority>("normal");
   const [isPinned, setIsPinned] = useState(false);
@@ -119,32 +139,11 @@ export default function DocumentCreateModal({
   const [linkTitleInput, setLinkTitleInput] = useState("");
   const [linkUrlInput, setLinkUrlInput] = useState("");
 
-  // Target POs for Acknowledgement
+  // Target POs for Acknowledgement (default responseType = "none" / ไม่ระบุ)
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
-
-  // Reset form when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      setDocNo("");
-      setTitle("");
-      setDocDate(new Date().toISOString().substring(0, 10));
-      setDueDate(initialDueDate);
-      setDeptId(currentUser?.department_id || departments[0]?.id || 1);
-      setDocTypeId(docTypes[0]?.id || 1);
-      setContent("");
-      setContactPhone(currentUser?.phone_number || "");
-      setPriority("normal");
-      setIsPinned(false);
-      setIsPublished(true);
-      setPendingFiles([]);
-      setLinks([]);
-      setLinkTitleInput("");
-      setLinkUrlInput("");
-      setSelectedPos([]);
-      prevSelectedPosCountRef.current = 0;
-      setError(null);
-    }
-  }, [isOpen, currentUser, departments, docTypes, initialDueDate]);
+  const [responseType, setResponseType] =
+    useState<doc_response_type>("none");
+  const requiresPoTracking = responseType !== "none";
 
   // Smoothly reveal the contextual due-date card when user selects their first target PO
   useEffect(() => {
@@ -164,33 +163,44 @@ export default function DocumentCreateModal({
   // Handle ESC key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !submitting) {
+      if (e.key === "Escape" && !submitting) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, submitting, onClose]);
+  }, [submitting, onClose]);
 
   const isAdmin = currentUser?.role === "admin";
 
-  const priorityOptions: SelectOption[] = [
-    { value: "normal", label: "ปกติ", dotColor: "#64748b" },
-    { value: "urgent", label: "ด่วน", dotColor: "#0284c7" },
-    { value: "very_urgent", label: "ด่วนมาก", dotColor: "#ea580c" },
-    { value: "most_urgent", label: "ด่วนที่สุด", dotColor: "#dc2626" },
-  ];
+  const priorityOptions = useMemo<SelectOption[]>(
+    () => [
+      { value: "normal", label: "ปกติ", dotColor: "#64748b" },
+      { value: "urgent", label: "ด่วน", dotColor: "#0284c7" },
+      { value: "very_urgent", label: "ด่วนมาก", dotColor: "#ea580c" },
+      { value: "most_urgent", label: "ด่วนที่สุด", dotColor: "#dc2626" },
+    ],
+    [],
+  );
 
-  const departmentOptions: SelectOption[] = departments.map((dept) => ({
-    value: dept.id,
-    label: dept.code,
-    dotColor: departmentColors[dept.code]?.border || "#94a3b8",
-  }));
+  const departmentOptions = useMemo<SelectOption[]>(
+    () =>
+      departments.map((dept) => ({
+        value: dept.id,
+        label: dept.code,
+        dotColor: departmentColors[dept.code]?.border || "#94a3b8",
+      })),
+    [departments],
+  );
 
-  const docTypeOptions: SelectOption[] = docTypes.map((dt) => ({
-    value: dt.id,
-    label: dt.name,
-  }));
+  const docTypeOptions = useMemo<SelectOption[]>(
+    () =>
+      docTypes.map((dt) => ({
+        value: dt.id,
+        label: dt.name,
+      })),
+    [docTypes],
+  );
 
   // Live Upload Policy (configured by Admin)
   const docPolicy = useUploadPolicy("documents");
@@ -291,19 +301,19 @@ export default function DocumentCreateModal({
 
   const handleAddLink = () => {
     let url = linkUrlInput.trim();
-    let title = linkTitleInput.trim();
+    let linkTitle = linkTitleInput.trim();
 
     if (
       !url &&
-      (title.startsWith("http://") ||
-        title.startsWith("https://") ||
-        title.includes(".com") ||
-        title.includes(".th") ||
-        title.includes(".net") ||
-        title.includes(".go.th"))
+      (linkTitle.startsWith("http://") ||
+        linkTitle.startsWith("https://") ||
+        linkTitle.includes(".com") ||
+        linkTitle.includes(".th") ||
+        linkTitle.includes(".net") ||
+        linkTitle.includes(".go.th"))
     ) {
-      url = title;
-      title = "";
+      url = linkTitle;
+      linkTitle = "";
     }
 
     if (!url) {
@@ -315,7 +325,7 @@ export default function DocumentCreateModal({
     }
 
     const formattedUrl = formatLinkUrl(url);
-    const finalTitle = title || formattedUrl;
+    const finalTitle = linkTitle || formattedUrl;
 
     setLinks((prev) => [
       ...prev,
@@ -339,6 +349,7 @@ export default function DocumentCreateModal({
 
     if (!title.trim()) {
       setError("กรุณากรอกชื่อเรื่องบันทึกข้อความ");
+      setMobileTab("compose");
       return;
     }
 
@@ -370,6 +381,7 @@ export default function DocumentCreateModal({
           pendingTitle.startsWith("https://") ||
           pendingTitle.includes(".com") ||
           pendingTitle.includes(".th") ||
+          pendingTitle.includes(".net") ||
           pendingTitle.includes(".go.th"))
       ) {
         pendingUrl = pendingTitle;
@@ -389,12 +401,15 @@ export default function DocumentCreateModal({
         title: title.trim(),
         doc_date: docDate || undefined,
         due_date:
-          selectedPos.length > 0 && dueDate.trim() ? dueDate.trim() : null,
+          requiresPoTracking && selectedPos.length > 0 && dueDate.trim()
+            ? dueDate.trim()
+            : null,
         department_id: Number(deptId),
         doc_type_id: Number(docTypeId),
         content: content.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
         priority,
+        response_type: responseType,
         is_pinned: isAdmin ? isPinned : false,
         is_published: isPublished,
         files: uploadedFileRecords,
@@ -402,7 +417,7 @@ export default function DocumentCreateModal({
           link_title: l.link_title,
           link_url: l.link_url,
         })),
-        target_local_pos: selectedPos,
+        target_local_pos: requiresPoTracking ? selectedPos : [],
       };
 
       const res = await createDocument(payload);
@@ -410,9 +425,10 @@ export default function DocumentCreateModal({
         sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
         onSuccess(res.documentId);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      let errMsg = err.message || "เกิดข้อผิดพลาดในการสร้างเอกสาร";
+      let errMsg =
+        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการสร้างเอกสาร";
       if (errMsg.includes("Body exceeded") || errMsg.includes("limit")) {
         errMsg = `ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน ${docPolicy.maxFileSizeMb} MB/ไฟล์ และรวมไม่เกิน ${docPolicy.maxBatchSizeMb} MB/ครั้ง)`;
       }
@@ -429,614 +445,765 @@ export default function DocumentCreateModal({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex">
-          <motion.div
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => !submitting && onClose()}
-          />
+    <div className="fixed inset-0 z-50 flex">
+      {/* Backdrop (design.md v2.0) */}
+      <motion.div
+        variants={modalBackdropVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        className="fixed inset-0 bg-[#0f172a]/50 backdrop-blur-sm"
+        onClick={() => !submitting && onClose()}
+      />
 
-          {/* Full-Screen Modal Container: 2-Column Split Workspace */}
-          <motion.div
-            variants={modalDialogVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="relative w-screen h-dvh bg-white dark:bg-slate-900 flex flex-col z-10 overflow-hidden"
+      {/* Full-Screen Split Workspace */}
+      <motion.div
+        variants={modalDialogVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        role="dialog"
+        aria-modal="true"
+        aria-label="สร้างบันทึกข้อความใหม่"
+        className="relative w-screen h-dvh bg-white dark:bg-slate-900 flex flex-col z-10 overflow-hidden"
+      >
+        {/* Compact Top Header */}
+        <div className="px-4 sm:px-6 py-3.5 border-b border-[#e2e8f0] dark:border-slate-800 flex items-center justify-between gap-3 bg-[#f8fafc]/90 dark:bg-slate-800/60 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center border border-sky-200/70 dark:border-sky-800/60 shrink-0">
+              <FilePlus2 size={18} strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-[15px] font-semibold text-[#0f172a] dark:text-white flex items-center gap-2 truncate">
+                <span>สร้างบันทึกข้อความ / คำสั่งใหม่</span>
+                <span className="hidden sm:inline-flex text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60">
+                  สารบรรณ ปข.6
+                </span>
+              </h2>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="p-1.5 text-[#94a3b8] hover:text-[#334155] dark:hover:text-slate-200 rounded-[8px] hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            title="ปิดหน้าต่าง (Esc)"
+            aria-label="ปิดหน้าต่าง"
           >
-            {/* Sticky Header */}
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shadow-2xs border border-sky-100 dark:border-sky-900/60 shrink-0">
-                  <FilePlus2 size={20} strokeWidth={1.75} />
-                </div>
+            <X size={18} strokeWidth={1.75} />
+          </button>
+        </div>
+
+        {/* Mobile Tab Switcher (only visible below lg) */}
+        <div className="lg:hidden px-4 py-2 border-b border-[#e2e8f0] dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-[10px] bg-[#f1f5f9] dark:bg-slate-800 text-xs">
+            <button
+              type="button"
+              onClick={() => setMobileTab("compose")}
+              className={`py-1.5 px-2.5 rounded-[7px] transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                mobileTab === "compose"
+                  ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
+                  : "text-[#64748b] dark:text-slate-400 font-medium"
+              }`}
+            >
+              <FileText size={13} strokeWidth={1.75} />
+              <span>เนื้อหาและไฟล์ ({pendingFiles.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTab("distribute")}
+              className={`py-1.5 px-2.5 rounded-[7px] transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                mobileTab === "distribute"
+                  ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
+                  : "text-[#64748b] dark:text-slate-400 font-medium"
+              }`}
+            >
+              <Send size={13} strokeWidth={1.75} />
+              <span>
+                {requiresPoTracking
+                  ? `ส่งถึง ปณ. (${selectedPos.length})`
+                  : "การส่งและเผยแพร่"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Split Form Body: Left 7-col (Compose + Files/Links) | Right 5-col (Distribution + Settings) */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden"
+        >
+          {/* ========================================================= */}
+          {/* LEFT COLUMN (7/12): Title-First Composer + Files & Links  */}
+          {/* ========================================================= */}
+          <div
+            className={`lg:col-span-7 flex-col p-5 sm:p-6 overflow-y-auto space-y-5 lg:border-r border-[#e2e8f0] dark:border-slate-800 min-h-0 ${
+              mobileTab === "compose" ? "flex" : "hidden lg:flex"
+            }`}
+          >
+            {error && (
+              <div className="p-3 rounded-[12px] bg-[#fef2f2] dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 shrink-0">
+                <AlertTriangle
+                  size={15}
+                  strokeWidth={1.9}
+                  className="text-[#ef4444] shrink-0"
+                />
+                <span className="font-medium">{error}</span>
+              </div>
+            )}
+
+            {/* Hero Title Field (first thing users type) */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="create-doc-title"
+                className="block text-xs font-semibold text-[#334155] dark:text-slate-300"
+              >
+                ชื่อเรื่องบันทึกข้อความ / คำสั่ง{" "}
+                <span className="text-[#ef4444]">*</span>
+              </label>
+              <input
+                id="create-doc-title"
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="ระบุชื่อเรื่อง เช่น แนวทางปฏิบัติการนำจ่ายพัสดุและมาตรการป้องกันความปลอดภัย..."
+                className="w-full px-3.5 py-2.5 bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[12px] text-[15px] font-semibold text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] placeholder:text-[#94a3b8] placeholder:font-normal transition-all"
+              />
+            </div>
+
+            {/* Compact Document Metadata Grid (2 clean rows x 3 cols) */}
+            <div className="p-3.5 rounded-[14px] bg-[#f8fafc] dark:bg-slate-800/40 border border-[#e2e8f0] dark:border-slate-800 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>สร้างบันทึกข้อความ / ออกเลขคำสั่งใหม่</span>
-                    <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
-                      ระบบสารบรรณ ปข.6
-                    </span>
-                  </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    กรอกข้อมูลสารบรรณ แนบไฟล์เอกสารหลายรายการ
-                    และกำหนดที่ทำการปลายทางที่ต้องส่งไฟล์ตอบกลับ
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    เลขที่เอกสาร / คำสั่ง
+                  </label>
+                  <input
+                    type="text"
+                    value={docNo}
+                    onChange={(e) => setDocNo(e.target.value)}
+                    placeholder="เช่น ปข.6(รป) 124/2569"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs font-mono text-[#0f172a] dark:text-white placeholder:font-sans placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    ลงวันที่ <span className="text-[#ef4444]">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={docDate}
+                    onChange={(e) => setDocDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs font-mono text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    ชั้นความเร็ว <span className="text-[#ef4444]">*</span>
+                  </label>
+                  <CustomSelect
+                    value={priority}
+                    onChange={(val) => setPriority(val as doc_priority)}
+                    options={priorityOptions}
+                    size="md"
+                    fullWidth
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    ส่วนงาน <span className="text-[#ef4444]">*</span>
+                  </label>
+                  <CustomSelect
+                    disabled={!isAdmin}
+                    value={deptId}
+                    onChange={(val) => setDeptId(Number(val))}
+                    options={departmentOptions}
+                    size="md"
+                    fullWidth
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    ประเภทบันทึก <span className="text-[#ef4444]">*</span>
+                  </label>
+                  <CustomSelect
+                    value={docTypeId}
+                    onChange={(val) => setDocTypeId(Number(val))}
+                    options={docTypeOptions}
+                    size="md"
+                    fullWidth
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
+                    โทรศัพท์ติดต่อ
+                  </label>
+                  <input
+                    type="text"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="เช่น 055-245-010 ต่อ 12"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Main Content Writing Area */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="create-doc-content"
+                  className="text-xs font-semibold text-[#334155] dark:text-slate-300"
+                >
+                  รายละเอียดเนื้อหา / คำสั่ง หรือข้อความแจ้งเวียน
+                </label>
+                <span className="text-[11px] text-[#94a3b8] font-mono">
+                  {content.length > 0
+                    ? `${content.length.toLocaleString()} ตัวอักษร`
+                    : "ไม่บังคับ"}
+                </span>
+              </div>
+              <textarea
+                id="create-doc-content"
+                rows={5}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="กรอกสรุปสาระสำคัญ ข้อความคำสั่ง หรือแนวปฏิบัติที่ต้องการแจ้งเวียนให้ที่ทำการไปรษณีย์ทราบ..."
+                className="w-full min-h-[150px] p-3.5 bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[12px] text-[13.5px] text-[#0f172a] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] placeholder:text-[#94a3b8] transition-all resize-y"
+              />
+            </div>
+
+            {/* Attachments (Compact Dropzone + 2-Column File Chips) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#334155] dark:text-slate-300 inline-flex items-center gap-1.5">
+                  <Paperclip
+                    size={14}
+                    strokeWidth={1.75}
+                    className="text-[#0284c7]"
+                  />
+                  <span>ไฟล์แนบเอกสาร</span>
+                  <span className="text-[10.5px] font-normal text-[#94a3b8]">
+                    ({formatAllowedExtensionsUpper(docPolicy.allowedExtensions)}{" "}
+                    · ≤{docPolicy.maxFileSizeMb} MB/ไฟล์)
+                  </span>
+                </span>
+                <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300">
+                  {pendingFiles.length}/{docPolicy.maxFilesPerUpload} ไฟล์
+                </span>
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={buildAcceptAttribute(docPolicy.allowedExtensions)}
+                onChange={handleFileSelect}
+                className="hidden"
+                id="create-modal-file-input"
+              />
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`px-4 py-3.5 rounded-[12px] border-2 border-dashed flex items-center justify-center gap-3 cursor-pointer transition-colors ${
+                  isDragOver
+                    ? "border-[#0284c7] bg-[#e0f2fe]/40 dark:bg-sky-950/40"
+                    : "border-[#cbd5e1] dark:border-slate-700 bg-[#f8fafc] dark:bg-slate-800/40 hover:border-[#0284c7] hover:bg-[#eff6ff]/40 dark:hover:bg-slate-800/70"
+                }`}
+              >
+                <div className="w-8 h-8 rounded-full bg-[#e0f2fe] dark:bg-sky-950/70 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <UploadCloud size={17} strokeWidth={1.75} />
+                </div>
+                <div className="text-left">
+                  <p className="text-xs font-semibold text-[#0f172a] dark:text-slate-100">
+                    คลิกเลือกไฟล์ หรือลากไฟล์มาวางที่นี่
+                  </p>
+                  <p className="text-[10.5px] text-[#64748b] dark:text-slate-400">
+                    เลือกได้หลายไฟล์พร้อมกัน (รวมไม่เกิน{" "}
+                    {docPolicy.maxBatchSizeMb} MB)
                   </p>
                 </div>
               </div>
 
-              <button
-                onClick={onClose}
-                disabled={submitting}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
-                title="ปิดหน้าต่าง (Esc)"
-              >
-                <X size={18} strokeWidth={1.75} />
-              </button>
+              {pendingFiles.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {pendingFiles.map((file, idx) => {
+                    const isPdf = file.name.toLowerCase().endsWith(".pdf");
+                    return (
+                      <div
+                        key={`${file.name}-${idx}`}
+                        className="flex items-center justify-between gap-2 p-2 rounded-[10px] border border-[#e2e8f0] dark:border-slate-700 bg-white dark:bg-slate-800/70 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div
+                            className={`w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 ${
+                              isPdf
+                                ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600"
+                                : "bg-[#e0f2fe] dark:bg-sky-950/40 text-[#0284c7]"
+                            }`}
+                          >
+                            <FileText size={14} strokeWidth={1.75} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-[#0f172a] dark:text-slate-100 truncate text-[11.5px]">
+                              {file.name}
+                            </p>
+                            <p className="text-[10px] text-[#94a3b8] font-mono">
+                              {formatFileSize(file.size)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemovePendingFile(idx);
+                          }}
+                          className="p-1 rounded-[6px] text-[#94a3b8] hover:text-[#ef4444] hover:bg-[#fef2f2] dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
+                          title="ลบไฟล์นี้ออก"
+                          aria-label="ลบไฟล์"
+                        >
+                          <Trash2 size={13.5} strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Split Form Body: Left (Document Content) + Right (Files, Links, Acknowledgement) */}
-            <form
-              onSubmit={handleSubmit}
-              className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden"
-            >
-              {/* ========================================================= */}
-              {/* LEFT COLUMN: Main Document Details & Writing Workspace   */}
-              {/* ========================================================= */}
-              <div className="lg:col-span-6 xl:col-span-6 flex flex-col p-5 sm:p-6 overflow-y-auto space-y-4 border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-800 min-h-0">
-                {error && (
-                  <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2 shrink-0">
-                    <AlertTriangle
-                      size={16}
-                      strokeWidth={1.75}
-                      className="shrink-0"
-                    />
-                    <span className="font-medium">{error}</span>
-                  </div>
-                )}
-
-                {/* 1. ข้อมูลสารบรรณและชั้นความเร็ว */}
-                <div className="space-y-3 shrink-0">
-                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider block">
-                      1. ข้อมูลสารบรรณและชั้นความเร็ว
+            {/* Related Links Strip (always visible by default) */}
+            <div className="pt-1 border-t border-[#f1f5f9] dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#334155] dark:text-slate-300 inline-flex items-center gap-1.5">
+                  <LinkIcon
+                    size={14}
+                    strokeWidth={1.75}
+                    className="text-[#0284c7]"
+                  />
+                  <span>ลิงก์ที่เกี่ยวข้อง</span>
+                  {links.length > 0 && (
+                    <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b]">
+                      {links.length}
                     </span>
-                    <span className="text-[11px] text-slate-400 font-medium">
-                      สารบรรณ ปข.6
-                    </span>
-                  </div>
-
-                  {/* Row 1: เลขที่, วันที่, ชั้นความเร็ว */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        เลขที่เอกสาร / คำสั่ง
-                      </label>
-                      <input
-                        type="text"
-                        value={docNo}
-                        onChange={(e) => setDocNo(e.target.value)}
-                        placeholder="เช่น ปข.6(รป) 124/2569"
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-medium"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        ลงวันที่ <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={docDate}
-                        onChange={(e) => setDocDate(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all font-medium"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        ชั้นความเร็ว <span className="text-rose-500">*</span>
-                      </label>
-                      <CustomSelect
-                        value={priority}
-                        onChange={(val) => setPriority(val as doc_priority)}
-                        options={priorityOptions}
-                        size="md"
-                        fullWidth
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 2: ส่วนงาน, ประเภท, เบอร์โทร */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        ส่วน <span className="text-rose-500">*</span>
-                      </label>
-                      <CustomSelect
-                        disabled={!isAdmin}
-                        value={deptId}
-                        onChange={(val) => setDeptId(Number(val))}
-                        options={departmentOptions}
-                        size="md"
-                        fullWidth
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        ประเภทบันทึก <span className="text-rose-500">*</span>
-                      </label>
-                      <CustomSelect
-                        value={docTypeId}
-                        onChange={(val) => setDocTypeId(Number(val))}
-                        options={docTypeOptions}
-                        size="md"
-                        fullWidth
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        หมายเลขโทรศัพท์ติดต่อ
-                      </label>
-                      <input
-                        type="text"
-                        value={contactPhone}
-                        onChange={(e) => setContactPhone(e.target.value)}
-                        placeholder="เช่น 055-245-010 ต่อ 12"
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 3: ชื่อเรื่อง */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ชื่อเรื่อง <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="ระบุชื่อเรื่อง เช่น แนวทางปฏิบัติการนำจ่ายพัสดุและมาตรการป้องกันความปลอดภัย..."
-                      className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 placeholder:text-slate-400 transition-all"
-                    />
-                  </div>
-                </div>
-
-                {/* 2. Main Content Workspace (Scrollable / flexible height for long details) */}
-                <div className="flex-1 flex flex-col min-h-[260px] space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      รายละเอียดเนื้อหา / คำสั่ง หรือข้อความแจ้งเวียน
-                    </label>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {content.length > 0
-                        ? `${content.length.toLocaleString()} ตัวอักษร`
-                        : "รองรับเนื้อหายาว"}
-                    </span>
-                  </div>
-                  <div className="flex-1 relative">
-                    <textarea
-                      value={content}
-                      onChange={(e) => setContent(e.target.value)}
-                      placeholder="กรอกสรุปสาระสำคัญ ข้อความคำสั่ง หรือแนวปฏิบัติที่ต้องการแจ้งเวียนให้ที่ทำการไปรษณีย์ทราบ (รองรับเนื้อหายาวได้อย่างราบรื่น โดยไม่บดบังส่วนอื่น)..."
-                      className="w-full h-full min-h-[220px] p-3.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 placeholder:text-slate-400 transition-all resize-none font-normal"
-                    />
-                  </div>
-                </div>
-
-                {/* 3. Publishing and Pinning Toggles */}
-                <div
-                  className={`p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 grid grid-cols-1 ${
-                    isAdmin ? "sm:grid-cols-2" : ""
-                  } gap-2.5 shrink-0`}
-                >
-                  <label className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/40 cursor-pointer hover:border-sky-300 dark:hover:border-sky-600 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={isPublished}
-                      onChange={(e) => setIsPublished(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                    />
-                    <div>
-                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                        เผยแพร่ทันที (Publish)
-                      </span>
-                      <span className="text-[10px] text-slate-400 block">
-                        {isPublished
-                          ? "เอกสารเปิดให้เข้าถึงได้ทันที"
-                          : "บันทึกเป็นแบบร่าง (Draft)"}
-                      </span>
-                    </div>
-                  </label>
-
-                  {isAdmin && (
-                    <label className="flex items-center gap-3 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/40 cursor-pointer hover:border-amber-300 dark:hover:border-amber-600 transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={isPinned}
-                        onChange={(e) => setIsPinned(e.target.checked)}
-                        className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                      />
-                      <div className="flex items-start gap-1.5">
-                        <Pin
-                          size={13}
-                          strokeWidth={1.75}
-                          className="text-amber-500 shrink-0 mt-0.5"
-                        />
-                        <div>
-                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                            ปักหมุดเอกสารนี้
-                          </span>
-                          <span className="text-[10px] text-slate-400 block">
-                            {isPinned
-                              ? "ตรึงไว้ด้านบนสุดของรายการ"
-                              : "เรียงตามลำดับปกติ"}
-                          </span>
-                        </div>
-                      </div>
-                    </label>
                   )}
-                </div>
+                </span>
               </div>
 
-              {/* ========================================================= */}
-              {/* RIGHT COLUMN: Attachments, Links & Distribution Sidebar   */}
-              {/* ========================================================= */}
-              <div className="lg:col-span-6 xl:col-span-6 p-5 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50 dark:bg-slate-900/40 min-h-0">
-                {/* 1. ไฟล์แนบเอกสาร (อัปโหลดได้หลายไฟล์) */}
-                <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <Paperclip size={14} strokeWidth={1.75} />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                          2. ไฟล์แนบเอกสาร
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          {formatAllowedExtensionsUpper(docPolicy.allowedExtensions)} (สูงสุด {docPolicy.maxFileSizeMb} MB/ไฟล์ · รวม {docPolicy.maxBatchSizeMb} MB)
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-200/60 dark:border-sky-800">
-                      {pendingFiles.length}/{docPolicy.maxFilesPerUpload} ไฟล์
-                    </span>
-                  </div>
-
-                  {/* Hidden Input & Drag & Drop Area */}
+              <div className="space-y-2">
+                <div className="flex flex-col sm:flex-row items-center gap-2">
                   <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    accept={buildAcceptAttribute(docPolicy.allowedExtensions)}
-                    onChange={handleFileSelect}
-                    className="hidden"
-                    id="create-modal-file-input"
+                    type="text"
+                    placeholder="ชื่อลิงก์ (เช่น ระบบลงทะเบียน)"
+                    value={linkTitleInput}
+                    onChange={(e) => setLinkTitleInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddLink();
+                      }
+                    }}
+                    className="w-full sm:w-2/5 px-3 py-1.5 text-xs bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[9px] text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="URL (https://...)"
+                    value={linkUrlInput}
+                    onChange={(e) => setLinkUrlInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddLink();
+                      }
+                    }}
+                    className="w-full sm:flex-1 px-3 py-1.5 text-xs bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[9px] text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddLink}
+                    className="w-full sm:w-auto px-3 py-1.5 rounded-[9px] bg-[#e0f2fe] hover:bg-sky-200/80 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0369a1] dark:text-sky-300 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Plus size={13.5} strokeWidth={2} />
+                    <span>เพิ่ม</span>
+                  </button>
+                </div>
+
+                {links.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {links.map((link, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-center justify-between px-3 py-1.5 rounded-[9px] bg-[#f8fafc] dark:bg-slate-800/60 border border-[#e2e8f0] dark:border-slate-700/80 text-xs"
+                      >
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#0284c7] dark:text-sky-400 truncate min-w-0">
+                          <LinkIcon
+                            size={12}
+                            strokeWidth={1.75}
+                            className="text-[#94a3b8] shrink-0"
+                          />
+                          <span className="truncate">{link.link_title}</span>
+                          <span className="text-[#94a3b8] font-normal text-[10.5px] truncate">
+                            ({link.link_url})
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLink(idx)}
+                          className="text-[#94a3b8] hover:text-[#ef4444] p-1 transition-colors shrink-0 cursor-pointer ml-1"
+                          title="ลบลิงก์นี้"
+                          aria-label="ลบลิงก์"
+                        >
+                          <Trash2 size={13} strokeWidth={1.75} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* ========================================================= */}
+          {/* RIGHT COLUMN (5/12): Distribution, Deadline & Publishing  */}
+          {/* ========================================================= */}
+          <div
+            className={`lg:col-span-5 flex-col p-4 sm:p-5 overflow-y-auto space-y-4 bg-[#f8fafc] dark:bg-slate-950/40 min-h-0 ${
+              mobileTab === "distribute" ? "flex" : "hidden lg:flex"
+            }`}
+          >
+            {/* 1. Response Type Selector */}
+            <ResponseTypeSelector
+              value={responseType}
+              onChange={setResponseType}
+              disabled={submitting}
+            />
+
+            {/* 2. Target Post Offices & Contextual Due Date (shown only when responseType !== "none") */}
+            <AnimatePresence mode="wait" initial={false}>
+              {requiresPoTracking ? (
+                <motion.div
+                  key="po-tracking-active"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-4"
+                >
+                  <LocalPoSelector
+                    localPos={localPos}
+                    selectedPos={selectedPos}
+                    onChange={setSelectedPos}
+                    title={
+                      responseType === "acknowledge_only"
+                        ? "ที่ทำการไปรษณีย์ปลายทาง (โปรดทราบ)"
+                        : "ที่ทำการไปรษณีย์ปลายทาง (ส่งไฟล์ตอบกลับ)"
+                    }
+                    subtitle={
+                      responseType === "acknowledge_only"
+                        ? "เลือกที่ทำการที่ต้องกดรับทราบเอกสารฉบับนี้"
+                        : "เลือกที่ทำการที่ต้องดำเนินการและส่งไฟล์ตอบกลับ"
+                    }
+                    disabled={submitting}
                   />
 
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDragOver(true);
-                    }}
-                    onDragLeave={() => setIsDragOver(false)}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`p-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer transition-colors ${
-                      isDragOver
-                        ? "border-sky-500 bg-sky-50/60 dark:bg-sky-950/40"
-                        : "border-slate-200 dark:border-slate-700 hover:border-sky-500 hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-600 flex items-center justify-center">
-                      <UploadCloud size={18} strokeWidth={1.75} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        คลิกเลือกไฟล์ หรือลากไฟล์มาวาง
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        เลือกไฟล์แนบได้หลายไฟล์พร้อมกัน
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* List of Pending Files */}
-                  {pendingFiles.length > 0 && (
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {pendingFiles.map((file, idx) => {
-                        const isPdf = file.name.toLowerCase().endsWith(".pdf");
-                        return (
-                          <div
-                            key={idx}
-                            className="flex items-center justify-between p-2 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/50 text-xs transition-colors"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div
-                                className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${
-                                  isPdf
-                                    ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600"
-                                    : "bg-sky-50 dark:bg-sky-950/40 text-sky-600"
-                                }`}
-                              >
-                                <FileText size={14} strokeWidth={1.75} />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-medium text-slate-800 dark:text-slate-200 truncate text-[11px]">
-                                  {file.name}
-                                </p>
-                                <p className="text-[10px] text-slate-400 font-mono">
-                                  {formatFileSize(file.size)}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleRemovePendingFile(idx);
-                              }}
-                              className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                              title="ลบไฟล์นี้ออก"
-                            >
-                              <Trash2 size={14} strokeWidth={1.75} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. ลิงก์ที่เกี่ยวข้อง (Website / ระบบภายนอก) */}
-                <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <LinkIcon size={14} strokeWidth={1.75} />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                          3. ลิงก์ที่เกี่ยวข้อง
-                        </span>
-                        <span className="text-[10px] text-slate-400 block">
-                          เว็บไซต์ หรือระบบภายนอก
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                      {links.length} ลิงก์
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex flex-col sm:flex-row items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="ชื่อลิงก์ (เช่น ระบบลงทะเบียน)"
-                        value={linkTitleInput}
-                        onChange={(e) => setLinkTitleInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleAddLink();
-                          }
-                        }}
-                        className="w-full sm:w-1/2 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-                      />
-                      <input
-                        type="text"
-                        placeholder="URL (https://...)"
-                        value={linkUrlInput}
-                        onChange={(e) => setLinkUrlInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleAddLink();
-                          }
-                        }}
-                        className="w-full sm:flex-1 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddLink}
-                        className="w-full sm:w-auto px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer shrink-0 border border-sky-200/60 dark:border-sky-800"
-                      >
-                        <Plus size={14} strokeWidth={1.75} />
-                        <span>เพิ่ม</span>
-                      </button>
-                    </div>
-
-                    {links.length > 0 && (
-                      <ul className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                        {links.map((link, idx) => (
-                          <li
-                            key={idx}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 text-xs"
-                          >
-                            <span className="inline-flex items-center gap-1.5 font-medium text-sky-600 dark:text-sky-400 truncate min-w-0">
-                              <LinkIcon
-                                size={12}
-                                strokeWidth={1.75}
-                                className="text-slate-400 shrink-0"
-                              />
-                              <span className="truncate">
-                                {link.link_title}
-                              </span>
-                              <span className="text-slate-400 font-normal text-[10px] truncate">
-                                ({link.link_url})
-                              </span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveLink(idx)}
-                              className="text-slate-400 hover:text-rose-600 p-1 transition-colors shrink-0 cursor-pointer ml-1"
-                              title="ลบลิงก์นี้"
-                            >
-                              <Trash2 size={13} strokeWidth={1.75} />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. กำหนดที่ทำการไปรษณีย์ปลายทางที่ต้องส่งไฟล์ตอบกลับ */}
-                <LocalPoSelector
-                  localPos={localPos}
-                  selectedPos={selectedPos}
-                  onChange={setSelectedPos}
-                  disabled={submitting}
-                />
-
-                {/* 4. วันที่กำหนดส่งงาน (Contextual: แสดงเมื่อมีการเลือกที่ทำการปลายทาง) */}
-                <div ref={dueDateSectionRef}>
-                  <AnimatePresence mode="wait" initial={false}>
-                    {selectedPos.length > 0 ? (
-                      <motion.div
-                        key="due-date-active"
-                        initial={{ opacity: 0, y: 8, scale: 0.99 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                        transition={{ duration: 0.2 }}
-                      >
-                        <DueDateField
-                          id="create-doc-due-date"
-                          title="5. วันที่กำหนดส่งงาน"
-                          value={dueDate}
-                          onChange={setDueDate}
-                          docDate={docDate}
-                          recipientCount={selectedPos.length}
-                          disabled={submitting}
-                          compact
-                        />
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="due-date-hint"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.15 }}
-                        className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed text-[11px] transition-colors ${
-                          initialDueDate
-                            ? "bg-[#eff6ff]/80 dark:bg-sky-950/30 border-sky-300/80 dark:border-sky-800/80 text-[#0369a1] dark:text-sky-300"
-                            : "bg-white/60 dark:bg-slate-800/30 border-[#cbd5e1]/80 dark:border-slate-700/70 text-[#64748b] dark:text-slate-400"
-                        }`}
-                      >
-                        <div
-                          className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
+                  <div ref={dueDateSectionRef}>
+                    <AnimatePresence mode="wait" initial={false}>
+                      {selectedPos.length > 0 ? (
+                        <motion.div
+                          key="due-date-active"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.18 }}
+                        >
+                          <DueDateField
+                            id="create-doc-due-date"
+                            title={
+                              responseType === "acknowledge_only"
+                                ? "วันที่กำหนดรับทราบ"
+                                : "วันที่กำหนดส่งงาน"
+                            }
+                            subtitle={
+                              responseType === "acknowledge_only"
+                                ? `กำหนดรับทราบสำหรับ ${selectedPos.length} ที่ทำการที่เลือก (ไม่บังคับ · ติดตามได้ในปฏิทิน)`
+                                : undefined
+                            }
+                            value={dueDate}
+                            onChange={setDueDate}
+                            docDate={docDate}
+                            recipientCount={selectedPos.length}
+                            disabled={submitting}
+                            compact
+                          />
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="due-date-hint"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.15 }}
+                          className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] border border-dashed text-[11px] transition-colors ${
                             initialDueDate
-                              ? "bg-[#e0f2fe] dark:bg-sky-900/60 text-[#0284c7] dark:text-sky-400"
-                              : "bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8]"
+                              ? "bg-[#eff6ff]/80 dark:bg-sky-950/30 border-sky-300/80 dark:border-sky-800/80 text-[#0369a1] dark:text-sky-300"
+                              : "bg-white/70 dark:bg-slate-900/40 border-[#cbd5e1]/80 dark:border-slate-700/70 text-[#64748b] dark:text-slate-400"
                           }`}
                         >
-                          <CalendarClock size={13} strokeWidth={1.75} />
-                        </div>
-                        <span className="leading-snug">
-                          {initialDueDate ? (
-                            <>
-                              เตรียมวันที่กำหนดส่งจากปฏิทินไว้ที่{" "}
-                              <strong className="font-semibold">
-                                {formatThaiDueDate(initialDueDate, "short")}
-                              </strong>{" "}
-                              — เลือกที่ทำการปลายทางด้านบนอย่างน้อย 1 แห่ง
-                              เพื่อเปิดกำหนดวันส่งงาน
-                            </>
-                          ) : (
-                            "เลือกที่ทำการไปรษณีย์ปลายทางด้านบน เพื่อเปิดกำหนดวันที่ส่งงานสำหรับติดตามผล (ถ้ามี)"
-                          )}
-                        </span>
-                      </motion.div>
+                          <div
+                            className={`w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 ${
+                              initialDueDate
+                                ? "bg-[#e0f2fe] dark:bg-sky-900/60 text-[#0284c7] dark:text-sky-400"
+                                : "bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8]"
+                            }`}
+                          >
+                            <CalendarClock size={13} strokeWidth={1.75} />
+                          </div>
+                          <span className="leading-snug">
+                            {initialDueDate ? (
+                              <>
+                                เตรียมกำหนดส่งจากปฏิทินไว้ที่{" "}
+                                <strong className="font-semibold">
+                                  {formatThaiDueDate(initialDueDate, "short")}
+                                </strong>{" "}
+                                — เลือก ปณ. ด้านบนเพื่อเปิดใช้งาน
+                              </>
+                            ) : (
+                              "เลือกที่ทำการปลายทางด้านบน เพื่อกำหนดวันส่งงาน/รับทราบในปฏิทิน (ถ้ามี)"
+                            )}
+                          </span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="po-tracking-none"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className={`p-3.5 rounded-[12px] border border-dashed text-[11.5px] leading-relaxed flex items-start gap-2.5 ${
+                    initialDueDate
+                      ? "bg-[#eff6ff]/70 dark:bg-sky-950/30 border-sky-300/80 dark:border-sky-800/70 text-[#0369a1] dark:text-sky-300"
+                      : "bg-white/80 dark:bg-slate-900/50 border-[#cbd5e1] dark:border-slate-700 text-[#64748b] dark:text-slate-400"
+                  }`}
+                >
+                  <CalendarClock
+                    size={15}
+                    strokeWidth={1.75}
+                    className={`shrink-0 mt-0.5 ${
+                      initialDueDate ? "text-[#0284c7]" : "text-[#94a3b8]"
+                    }`}
+                  />
+                  <span>
+                    {initialDueDate ? (
+                      <>
+                        เตรียมกำหนดส่งจากปฏิทินไว้ที่{" "}
+                        <strong className="font-semibold">
+                          {formatThaiDueDate(initialDueDate, "short")}
+                        </strong>{" "}
+                        — เลือกรูปแบบ &ldquo;ส่งไฟล์ตอบกลับ&rdquo; หรือ
+                        &ldquo;โปรดทราบ&rdquo; ด้านบนเพื่อระบุที่ทำการปลายทาง
+                      </>
+                    ) : (
+                      "เอกสารแจ้งเวียนทั่วไป (ไม่ระบุรูปแบบตอบกลับ) — เมื่อเผยแพร่แล้ว ทุกที่ทำการสามารถเปิดอ่านและดาวน์โหลดได้ทันทีโดยไม่ต้องส่งไฟล์หรือกดรับทราบ"
                     )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </form>
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            {/* Sticky Footer */}
-            <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
-              <div className="text-xs text-slate-500 dark:text-slate-400 hidden sm:flex items-center gap-2">
-                <span>
-                  ไฟล์แนบ{" "}
-                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
-                    {pendingFiles.length}
-                  </strong>{" "}
-                  ไฟล์
+            {/* 4. Publishing & Pinning Controls (Linear-style toggle switches) */}
+            <div className="p-3.5 rounded-[14px] bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-800 space-y-2.5">
+              <span className="text-[11px] font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider block">
+                การเผยแพร่และแสดงผล
+              </span>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isPublished}
+                onClick={() => setIsPublished((v) => !v)}
+                className="w-full flex items-center justify-between gap-3 p-2.5 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/60 hover:bg-[#f1f5f9]/80 dark:hover:bg-slate-800 border border-[#e2e8f0]/80 dark:border-slate-700/60 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      isPublished
+                        ? "bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981]"
+                        : "bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8]"
+                    }`}
+                  >
+                    <Globe size={14} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold text-[#0f172a] dark:text-slate-100 block">
+                      เผยแพร่ทันที (Publish)
+                    </span>
+                    <span className="text-[10.5px] text-[#64748b] dark:text-slate-400 block truncate">
+                      {isPublished
+                        ? "ที่ทำการปลายทางเห็นเอกสารทันที"
+                        : "บันทึกเป็นแบบร่าง (Draft) ไว้ก่อน"}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                    isPublished
+                      ? "bg-[#10b981] justify-end"
+                      : "bg-slate-300 dark:bg-slate-700 justify-start"
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-white shadow-xs block" />
                 </span>
-                <span>•</span>
-                <span>
-                  ลิงก์{" "}
-                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
-                    {links.length}
-                  </strong>{" "}
-                  รายการ
-                </span>
-                <span>•</span>
+              </button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPinned}
+                  onClick={() => setIsPinned((v) => !v)}
+                  className="w-full flex items-center justify-between gap-3 p-2.5 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/60 hover:bg-[#f1f5f9]/80 dark:hover:bg-slate-800 border border-[#e2e8f0]/80 dark:border-slate-700/60 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                        isPinned
+                          ? "bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b]"
+                          : "bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8]"
+                      }`}
+                    >
+                      <Pin size={14} strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-[#0f172a] dark:text-slate-100 block">
+                        ปักหมุดเอกสารนี้
+                      </span>
+                      <span className="text-[10.5px] text-[#64748b] dark:text-slate-400 block truncate">
+                        {isPinned
+                          ? "ตรึงไว้บนสุดของรายการเอกสาร"
+                          : "เรียงตามวันที่ตามลำดับปกติ"}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                      isPinned
+                        ? "bg-[#f59e0b] justify-end"
+                        : "bg-slate-300 dark:bg-slate-700 justify-start"
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-white shadow-xs block" />
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+
+        {/* Sticky Footer */}
+        <div className="px-4 sm:px-6 py-3 border-t border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc]/90 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
+          <div className="text-xs text-[#64748b] dark:text-slate-400 hidden md:flex flex-wrap items-center gap-2">
+            <span>
+              ไฟล์แนบ{" "}
+              <strong className="font-mono font-semibold text-[#334155] dark:text-slate-200">
+                {pendingFiles.length}
+              </strong>
+            </span>
+            <span className="text-[#cbd5e1] dark:text-slate-700">•</span>
+            <span>
+              ลิงก์{" "}
+              <strong className="font-mono font-semibold text-[#334155] dark:text-slate-200">
+                {links.length}
+              </strong>
+            </span>
+            <span className="text-[#cbd5e1] dark:text-slate-700">•</span>
+            {requiresPoTracking ? (
+              <>
                 <span>
                   ส่งถึง ปณ.{" "}
-                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
+                  <strong className="font-mono font-semibold text-[#334155] dark:text-slate-200">
                     {selectedPos.length}
                   </strong>{" "}
                   แห่ง
                 </span>
+                <span className="text-[#cbd5e1] dark:text-slate-700">•</span>
+                <ResponseTypeBadge
+                  responseType={responseType}
+                  variant="compact"
+                />
                 {selectedPos.length > 0 && dueDate && (
                   <>
-                    <span>•</span>
+                    <span className="text-[#cbd5e1] dark:text-slate-700">•</span>
                     <DueDateBadge
                       dueDate={dueDate}
                       variant="compact"
-                      prefixLabel="กำหนดส่ง"
+                      prefixLabel={
+                        responseType === "acknowledge_only"
+                          ? "กำหนดรับทราบ"
+                          : "กำหนดส่ง"
+                      }
                       showRelative={false}
                     />
                   </>
                 )}
-              </div>
+              </>
+            ) : (
+              <ResponseTypeBadge responseType="none" variant="compact" />
+            )}
+          </div>
 
-              <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  disabled={submitting}
-                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <CircularProgress size={14} color="inherit" />
-                      <span>กำลังอัปโหลดและบันทึก...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save size={15} strokeWidth={1.75} />
-                      <span>สร้างและบันทึกเอกสาร</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </motion.div>
+          <div className="flex items-center justify-end gap-2 w-full md:w-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="px-4 py-2 rounded-[10px] border border-[#e2e8f0] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#64748b] dark:text-slate-300 hover:bg-[#f1f5f9] dark:hover:bg-slate-700 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-xs font-semibold transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <CircularProgress size={14} color="inherit" />
+                  <span>กำลังอัปโหลดและบันทึก...</span>
+                </>
+              ) : (
+                <>
+                  <Save size={15} strokeWidth={1.75} />
+                  <span>สร้างและบันทึกเอกสาร</span>
+                </>
+              )}
+            </motion.button>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
+      </motion.div>
+    </div>
   );
 }

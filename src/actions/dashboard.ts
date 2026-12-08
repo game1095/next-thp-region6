@@ -2,7 +2,49 @@
 
 import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { user_role, Prisma } from '@prisma/client';
+import { doc_response_type, user_role, Prisma } from '@prisma/client';
+import { assertServerActionGuard } from '@/lib/action-guard';
+
+const DASHBOARD_RELATIONS_SELECT = {
+  departments: {
+    select: { id: true, code: true, name: true },
+  },
+  document_types: {
+    select: { id: true, name: true },
+  },
+  document_files: {
+    select: { id: true, file_name: true, file_url: true, file_size_kb: true },
+  },
+  document_links: {
+    select: { id: true, link_title: true, link_url: true },
+  },
+} as const;
+
+const DASHBOARD_ACK_SELECT = {
+  id: true,
+  local_po_id: true,
+  is_acknowledged: true,
+  acknowledged_at: true,
+  response_file_name: true,
+  response_file_url: true,
+  response_file_size_kb: true,
+  response_note: true,
+  local_pos: {
+    select: {
+      id: true,
+      po_code: true,
+      name: true,
+      province: true,
+      postcode: true,
+    },
+  },
+  users: {
+    select: {
+      id: true,
+      full_name: true,
+    },
+  },
+} satisfies Prisma.document_acknowledgementsSelect;
 
 export async function getDashboardData() {
   const session = await getCachedSession();
@@ -41,10 +83,7 @@ export async function getDashboardData() {
           document_links: true,
           users: { select: { id: true, full_name: true, username: true } },
           document_acknowledgements: {
-            include: {
-              local_pos: true,
-              users: { select: { id: true, full_name: true } },
-            },
+            select: DASHBOARD_ACK_SELECT,
           },
         },
       }),
@@ -109,10 +148,7 @@ export async function getDashboardData() {
           document_links: true,
           users: { select: { id: true, full_name: true, username: true } },
           document_acknowledgements: {
-            include: {
-              local_pos: true,
-              users: { select: { id: true, full_name: true } },
-            },
+            select: DASHBOARD_ACK_SELECT,
           },
         },
       }),
@@ -147,23 +183,21 @@ export async function getDashboardData() {
         where: {
           local_po_id: localPoId,
           is_acknowledged: false,
-          documents: { deleted_at: null, is_published: true },
+          documents: {
+            deleted_at: null,
+            is_published: true,
+            response_type: { not: doc_response_type.none },
+          },
         },
         take: 50,
         include: {
           documents: {
             include: {
-              departments: true,
-              document_types: true,
-              document_files: true,
-              document_links: true,
-              users: { select: { id: true, full_name: true, username: true } },
+              ...DASHBOARD_RELATIONS_SELECT,
+              users: { select: { id: true, full_name: true } },
               document_acknowledgements: {
                 where: { local_po_id: localPoId },
-                include: {
-                  local_pos: true,
-                  users: { select: { id: true, full_name: true } },
-                },
+                select: DASHBOARD_ACK_SELECT,
               },
             },
           },
@@ -178,14 +212,18 @@ export async function getDashboardData() {
         where: {
           local_po_id: localPoId,
           is_acknowledged: true,
-          documents: { deleted_at: null },
+          documents: { deleted_at: null, is_published: true },
         },
       }),
       prisma.document_acknowledgements.count({
         where: {
           local_po_id: localPoId,
           is_acknowledged: false,
-          documents: { deleted_at: null, is_published: true },
+          documents: {
+            deleted_at: null,
+            is_published: true,
+            response_type: { not: doc_response_type.none },
+          },
         },
       }),
       // All documents targeted to this PO or not specifying recipient
@@ -201,17 +239,11 @@ export async function getDashboardData() {
         take: 15,
         orderBy: [{ is_pinned: 'desc' }, { doc_date: 'desc' }, { id: 'desc' }],
         include: {
-          departments: true,
-          document_types: true,
-          document_files: true,
-          document_links: true,
-          users: { select: { id: true, full_name: true, username: true } },
+          ...DASHBOARD_RELATIONS_SELECT,
+          users: { select: { id: true, full_name: true } },
           document_acknowledgements: {
             where: { local_po_id: localPoId },
-            include: {
-              local_pos: true,
-              users: { select: { id: true, full_name: true } },
-            },
+            select: DASHBOARD_ACK_SELECT,
           },
         },
       }),
@@ -248,6 +280,11 @@ export async function searchDashboardDocuments(
     return { documents: [], totalCount: 0 };
   }
 
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
   const role = session.user.role;
   const deptId = session.user.department_id;
   const localPoId = session.user.local_po_id;
@@ -268,6 +305,7 @@ export async function searchDashboardDocuments(
     }
     where.is_published = true;
     if (filterTab === 'pending') {
+      where.response_type = { not: doc_response_type.none };
       where.document_acknowledgements = {
         some: {
           local_po_id: localPoId,
@@ -341,19 +379,19 @@ export async function searchDashboardDocuments(
         { id: 'desc' },
       ],
       include: {
-        departments: true,
-        document_types: true,
-        document_files: true,
-        document_links: true,
-        users: { select: { id: true, full_name: true, username: true } },
+        ...DASHBOARD_RELATIONS_SELECT,
+        users: {
+          select: {
+            id: true,
+            full_name: true,
+            ...(role !== user_role.local_po_user ? { username: true } : {}),
+          },
+        },
         document_acknowledgements: {
           ...(role === user_role.local_po_user && localPoId
             ? { where: { local_po_id: localPoId } }
             : {}),
-          include: {
-            local_pos: true,
-            users: { select: { id: true, full_name: true } },
-          },
+          select: DASHBOARD_ACK_SELECT,
         },
       },
     }),

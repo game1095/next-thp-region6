@@ -1514,6 +1514,12 @@ export async function getAcknowledgementExportDataAdmin() {
       doc_type: doc.document_types?.name || '-',
       creator: doc.users?.full_name || '-',
       priority: doc.priority,
+      response_type:
+        doc.response_type === 'acknowledge_only'
+          ? 'โปรดทราบ'
+          : doc.response_type === 'file_response'
+            ? 'ส่งไฟล์ตอบกลับ'
+            : 'ไม่ระบุ',
       target_count: total,
       ack_count: acked.length,
       pending_count: pending.length,

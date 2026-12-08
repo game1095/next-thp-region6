@@ -64,12 +64,13 @@ export default function ExportSection({
       "ประเภทบันทึก",
       "ผู้จัดทำ",
       "ชั้นความเร็ว",
+      "รูปแบบการตอบกลับ",
       "จำนวน ปณ. ปลายทาง",
-      "ส่งไฟล์แล้ว (แห่ง)",
-      "รอส่งไฟล์ (แห่ง)",
-      "เปอร์เซ็นต์ส่งไฟล์",
-      "รายชื่อ ปณ. ที่ส่งไฟล์แล้ว",
-      "รายชื่อ ปณ. ที่รอส่งไฟล์",
+      "ดำเนินการแล้ว (แห่ง)",
+      "รอดำเนินการ (แห่ง)",
+      "เปอร์เซ็นต์ดำเนินการ",
+      "รายชื่อ ปณ. ที่ดำเนินการแล้ว",
+      "รายชื่อ ปณ. ที่รอดำเนินการ",
     ];
 
     const rows = exportData.map((d) => [
@@ -82,6 +83,7 @@ export default function ExportSection({
       escapeCsvCell(d.doc_type),
       escapeCsvCell(d.creator),
       escapeCsvCell(d.priority),
+      escapeCsvCell(d.response_type || "ไม่ระบุ"),
       d.target_count,
       d.ack_count,
       d.pending_count,
@@ -204,12 +206,13 @@ export default function ExportSection({
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 font-semibold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-2.5 px-3.5">เลขที่ / เรื่อง</th>
+                  <th className="py-2.5 px-3.5">รูปแบบตอบกลับ</th>
                   <th className="py-2.5 px-3.5">ส่วนงาน</th>
                   <th className="py-2.5 px-3.5">ลงวันที่</th>
                   <th className="py-2.5 px-3.5">กำหนดส่งงาน</th>
                   <th className="py-2.5 px-3.5 text-center">เป้าหมาย (ปณ.)</th>
-                  <th className="py-2.5 px-3.5 text-center">ส่งไฟล์แล้ว</th>
-                  <th className="py-2.5 px-3.5 text-center">รอส่งไฟล์</th>
+                  <th className="py-2.5 px-3.5 text-center">ดำเนินการแล้ว</th>
+                  <th className="py-2.5 px-3.5 text-center">รอดำเนินการ</th>
                   <th className="py-2.5 px-3.5">ความคืบหน้า</th>
                 </tr>
               </thead>
@@ -217,7 +220,7 @@ export default function ExportSection({
                 {exportLoading ? (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={9}
                       className="py-8 text-center text-slate-400"
                     >
                       <CircularProgress size={20} className="mb-2" />
@@ -227,7 +230,7 @@ export default function ExportSection({
                 ) : filteredExportRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={9}
                       className="py-8 text-center text-slate-400"
                     >
                       ไม่พบข้อมูลสำหรับส่งออกรายงาน
@@ -236,6 +239,8 @@ export default function ExportSection({
                 ) : (
                   filteredExportRows.map((r) => {
                     const pct = parseInt(r.percentage, 10) || 0;
+                    const isAckOnly = r.response_type === "โปรดทราบ";
+                    const isFileResp = r.response_type === "ส่งไฟล์ตอบกลับ";
                     return (
                       <tr
                         key={r.id}
@@ -247,6 +252,19 @@ export default function ExportSection({
                           </span>
                           <span className="font-medium text-slate-900 dark:text-white truncate block">
                             {r.title}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3.5 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                              isAckOnly
+                                ? "bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-800/70"
+                                : isFileResp
+                                  ? "bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/70"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            {r.response_type || "ไม่ระบุ"}
                           </span>
                         </td>
                         <td className="py-2.5 px-3.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">

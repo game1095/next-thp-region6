@@ -54,6 +54,9 @@ import DueDateBadge, {
   formatThaiDueDate,
   getDueDateMeta,
 } from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
 import DocumentCreateModal from "@/components/documents/DocumentCreateModal";
 import DocumentDetailModal from "@/components/documents/DocumentDetailModal";
 import DocumentEditModal from "@/components/documents/DocumentEditModal";
@@ -239,10 +242,48 @@ function buildWeekCells(anchorDateKey: string, currentMonth: number): CalendarCe
   return cells;
 }
 
+/**
+ * Lightweight O(N) single-pass count helper (zero array allocations or sorting).
+ * Used in hot paths: calendar grid pills, lens filtering, and monthly KPI aggregation.
+ */
+function getAckCounts(doc: DocumentItem) {
+  const acks = doc.document_acknowledgements || [];
+  const totalTarget = acks.length;
+  let ackCount = 0;
+  let submittedPdfCount = 0;
+  for (let i = 0; i < totalTarget; i++) {
+    const a = acks[i];
+    if (a.is_acknowledged) ackCount++;
+    if (a.response_file_url) submittedPdfCount++;
+  }
+  const pendingCount = totalTarget - ackCount;
+  const pct = totalTarget > 0 ? Math.round((ackCount / totalTarget) * 100) : 0;
+  return {
+    totalTarget,
+    ackCount,
+    submittedPdfCount,
+    pendingCount,
+    pct,
+    isAllAcked: totalTarget > 0 && ackCount === totalTarget,
+    hasPendingAck: totalTarget > 0 && ackCount < totalTarget,
+  };
+}
+
 function getAckStats(doc: DocumentItem) {
   const acks = doc.document_acknowledgements || [];
   const totalTarget = acks.length;
-  const ackCount = acks.filter((a) => a.is_acknowledged).length;
+  const acknowledgedAcks = acks
+    .filter((a) => Boolean(a.is_acknowledged))
+    .sort((a, b) => {
+      const aTime = a.acknowledged_at
+        ? new Date(a.acknowledged_at).getTime()
+        : 0;
+      const bTime = b.acknowledged_at
+        ? new Date(b.acknowledged_at).getTime()
+        : 0;
+      return bTime - aTime;
+    });
+  const ackCount = acknowledgedAcks.length;
   const pendingAcks = acks.filter((a) => !a.is_acknowledged);
   const submittedPdfAcks = acks
     .filter((a) => Boolean(a.response_file_url))
@@ -261,6 +302,7 @@ function getAckStats(doc: DocumentItem) {
   return {
     totalTarget,
     ackCount,
+    acknowledgedAcks,
     submittedPdfCount: submittedPdfAcks.length,
     submittedPdfAcks,
     pendingCount: pendingAcks.length,
@@ -274,12 +316,25 @@ function getAckStats(doc: DocumentItem) {
   };
 }
 
+type ResponseTypeFilter = "all" | "file_response" | "acknowledge_only";
+
+function matchesResponseTypeFilter(
+  doc: DocumentItem,
+  filter: ResponseTypeFilter,
+): boolean {
+  if (filter === "all") return true;
+  const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
+  return filter === "acknowledge_only" ? isAckOnly : !isAckOnly;
+}
+
 function matchesTrackingLens(doc: DocumentItem, lens: TrackingLens): boolean {
   if (lens === "all") return true;
-  const meta = getDueDateMeta(doc.due_date);
-  const ack = getAckStats(doc);
-  if (lens === "overdue") return meta?.tone === "overdue";
-  if (lens === "soon") return meta?.tone === "today" || meta?.tone === "soon";
+  if (lens === "overdue") return getDueDateMeta(doc.due_date)?.tone === "overdue";
+  if (lens === "soon") {
+    const tone = getDueDateMeta(doc.due_date)?.tone;
+    return tone === "today" || tone === "soon";
+  }
+  const ack = getAckCounts(doc);
   if (lens === "pending_ack") return ack.hasPendingAck;
   if (lens === "completed_ack") return ack.isAllAcked;
   return true;
@@ -334,12 +389,15 @@ export default function DocumentTrackingClient({
     "selected" | "urgent" | "month"
   >("selected");
 
-  // Expandable Fullscreen Calendar & Inspector Drawer Toggle
+  // Expandable Fullscreen Calendar & Inspector Panel Toggles
   const [isExpanded, setIsExpanded] = useState(false);
+  const [showInlineInspector, setShowInlineInspector] = useState(true);
   const [showExpandedInspector, setShowExpandedInspector] = useState(false);
 
-  // Operational Tracking Lens (client-side instant filter)
+  // Operational Tracking Lens & Response-Type Switcher (client-side instant filters)
   const [trackingLens, setTrackingLens] = useState<TrackingLens>("all");
+  const [responseTypeFilter, setResponseTypeFilter] =
+    useState<ResponseTypeFilter>("all");
 
   // Multi-select Server Filters
   const [keyword, setKeyword] = useState("");
@@ -499,15 +557,25 @@ export default function DocumentTrackingClient({
     );
   }, [viewYear, viewMonth]);
 
-  // Apply operational tracking lens
+  // Apply operational tracking lens + response-type filter
   const filteredCalendarDocs = useMemo(
-    () => calendarDocuments.filter((doc) => matchesTrackingLens(doc, trackingLens)),
-    [calendarDocuments, trackingLens],
+    () =>
+      calendarDocuments.filter(
+        (doc) =>
+          matchesTrackingLens(doc, trackingLens) &&
+          matchesResponseTypeFilter(doc, responseTypeFilter),
+      ),
+    [calendarDocuments, trackingLens, responseTypeFilter],
   );
 
   const filteredUrgentDocs = useMemo(
-    () => urgentDocuments.filter((doc) => matchesTrackingLens(doc, trackingLens)),
-    [urgentDocuments, trackingLens],
+    () =>
+      urgentDocuments.filter(
+        (doc) =>
+          matchesTrackingLens(doc, trackingLens) &&
+          matchesResponseTypeFilter(doc, responseTypeFilter),
+      ),
+    [urgentDocuments, trackingLens, responseTypeFilter],
   );
 
   // Build calendar cells and group documents by YYYY-MM-DD due_date
@@ -530,8 +598,51 @@ export default function DocumentTrackingClient({
       list.push(doc);
       map.set(key, list);
     }
+    // Keep file_response documents cleanly grouped before acknowledge_only within each day
+    for (const [, list] of map) {
+      if (list.length > 1) {
+        list.sort((a, b) => {
+          const aAckOnly = isAcknowledgeOnlyResponse(a.response_type) ? 1 : 0;
+          const bAckOnly = isAcknowledgeOnlyResponse(b.response_type) ? 1 : 0;
+          return aAckOnly - bAckOnly;
+        });
+      }
+    }
     return map;
   }, [filteredCalendarDocs]);
+
+  // Pre-compute lightweight per-day counts & overdue flag once using O(N) getAckCounts
+  // (avoids calling sorting-heavy getAckStats inside every calendar cell render)
+  const cellSummaryByDate = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        fileCount: number;
+        ackOnlyCount: number;
+        hasOverdueIncomplete: boolean;
+      }
+    >();
+    for (const [dateKey, dayDocs] of docsByDate) {
+      let fileCount = 0;
+      let ackOnlyCount = 0;
+      let hasOverdueIncomplete = false;
+      for (const d of dayDocs) {
+        if (isAcknowledgeOnlyResponse(d.response_type)) {
+          ackOnlyCount += 1;
+        } else {
+          fileCount += 1;
+        }
+        if (!hasOverdueIncomplete) {
+          const m = getDueDateMeta(d.due_date);
+          if (m?.tone === "overdue" && !getAckCounts(d).isAllAcked) {
+            hasOverdueIncomplete = true;
+          }
+        }
+      }
+      map.set(dateKey, { fileCount, ackOnlyCount, hasOverdueIncomplete });
+    }
+    return map;
+  }, [docsByDate]);
 
   // Documents strictly inside the currently viewed month
   const monthPrefix = `${viewYear}-${String(viewMonth).padStart(2, "0")}-`;
@@ -544,24 +655,64 @@ export default function DocumentTrackingClient({
     [calendarDocuments, monthPrefix],
   );
 
-  const currentMonthDocs = useMemo(
+  const monthByResponseTypeDocs = useMemo(
     () =>
       allCurrentMonthDocs.filter((doc) =>
-        matchesTrackingLens(doc, trackingLens),
+        matchesResponseTypeFilter(doc, responseTypeFilter),
       ),
-    [allCurrentMonthDocs, trackingLens],
+    [allCurrentMonthDocs, responseTypeFilter],
   );
 
-  // Operational metrics for the viewed month (pending ack vs completed ack)
+  const currentMonthDocs = useMemo(
+    () =>
+      monthByResponseTypeDocs.filter((doc) =>
+        matchesTrackingLens(doc, trackingLens),
+      ),
+    [monthByResponseTypeDocs, trackingLens],
+  );
+
+  // Response-type breakdown for the viewed month (respects trackingLens so counts stay truthful)
+  const monthResponseTypeCounts = useMemo(() => {
+    let fileResponse = 0;
+    let ackOnly = 0;
+    for (const doc of allCurrentMonthDocs) {
+      if (!matchesTrackingLens(doc, trackingLens)) continue;
+      if (isAcknowledgeOnlyResponse(doc.response_type)) {
+        ackOnly += 1;
+      } else {
+        fileResponse += 1;
+      }
+    }
+    return {
+      all: fileResponse + ackOnly,
+      fileResponse,
+      ackOnly,
+    };
+  }, [allCurrentMonthDocs, trackingLens]);
+
+  // Operational metrics for the viewed month (pending ack vs completed ack, split by response type)
   const monthTrackingMetrics = useMemo(() => {
     let pendingAckDocs = 0;
+    let pendingFileDocs = 0;
+    let pendingAckOnlyDocs = 0;
     let completedAckDocs = 0;
+    let completedFileDocs = 0;
+    let completedAckOnlyDocs = 0;
     let overdueInMonth = 0;
     let soonInMonth = 0;
-    for (const doc of allCurrentMonthDocs) {
-      const ack = getAckStats(doc);
-      if (ack.hasPendingAck) pendingAckDocs += 1;
-      if (ack.isAllAcked) completedAckDocs += 1;
+    for (const doc of monthByResponseTypeDocs) {
+      const ack = getAckCounts(doc);
+      const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
+      if (ack.hasPendingAck) {
+        pendingAckDocs += 1;
+        if (isAckOnly) pendingAckOnlyDocs += 1;
+        else pendingFileDocs += 1;
+      }
+      if (ack.isAllAcked) {
+        completedAckDocs += 1;
+        if (isAckOnly) completedAckOnlyDocs += 1;
+        else completedFileDocs += 1;
+      }
       const meta = getDueDateMeta(doc.due_date);
       if (meta?.tone === "overdue") overdueInMonth += 1;
       if (meta?.tone === "today" || meta?.tone === "soon") soonInMonth += 1;
@@ -571,13 +722,17 @@ export default function DocumentTrackingClient({
       withTargets > 0 ? Math.round((completedAckDocs / withTargets) * 100) : 0;
     return {
       pendingAckDocs,
+      pendingFileDocs,
+      pendingAckOnlyDocs,
       completedAckDocs,
+      completedFileDocs,
+      completedAckOnlyDocs,
       withTargets,
       completionPct,
       overdueInMonth,
       soonInMonth,
     };
-  }, [allCurrentMonthDocs]);
+  }, [monthByResponseTypeDocs]);
 
   const groupedCurrentMonthDocs = useMemo(() => {
     const groups: { dateKey: string; docs: DocumentItem[] }[] = [];
@@ -605,6 +760,7 @@ export default function DocumentTrackingClient({
   const activeFilterCount =
     (showDepartmentFilter ? selectedDeptIds.length : 0) +
     selectedPriorities.length +
+    (responseTypeFilter !== "all" ? 1 : 0) +
     (showPublishFilter ? selectedPublishStatuses.length : 0) +
     (trackingLens !== "all" ? 1 : 0);
 
@@ -615,6 +771,7 @@ export default function DocumentTrackingClient({
     setDebouncedKeyword("");
     setSelectedDeptIds([]);
     setSelectedPriorities([]);
+    setResponseTypeFilter("all");
     setSelectedPublishStatuses([]);
     setTrackingLens("all");
   };
@@ -662,6 +819,8 @@ export default function DocumentTrackingClient({
     }
     if (isExpanded) {
       setShowExpandedInspector(true);
+    } else if (!showInlineInspector) {
+      setShowInlineInspector(true);
     }
   };
 
@@ -681,7 +840,21 @@ export default function DocumentTrackingClient({
       id: doc.id,
       doc_no: doc.doc_no,
       title: doc.title,
+      content: doc.content,
+      priority: doc.priority,
+      department: doc.departments
+        ? {
+            code: doc.departments.code,
+            name: doc.departments.name,
+          }
+        : null,
+      doc_date: doc.doc_date,
+      filesCount: doc.document_files?.length || 0,
+      linksCount: doc.document_links?.length || 0,
       due_date: doc.due_date,
+      response_type: doc.response_type,
+      isAcknowledged: Boolean(myAck?.is_acknowledged),
+      existingNote: myAck?.response_note,
       existingResponse: myAck?.response_file_url
         ? {
             file_name: myAck.response_file_name,
@@ -771,11 +944,19 @@ export default function DocumentTrackingClient({
   // Rich Tracking Card (used in Inspector, Week Board, and Monthly List)
   const renderTrackingCard = (
     doc: DocumentItem,
-    options?: { showJumpToDate?: boolean; compact?: boolean },
+    options?: {
+      showJumpToDate?: boolean;
+      compact?: boolean;
+      showDueDate?: boolean;
+      showPoChips?: boolean;
+    },
   ) => {
     const ack = getAckStats(doc);
+    const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
     const dueKey = extractDateKey(doc.due_date);
     const dueMeta = getDueDateMeta(doc.due_date);
+    const showDue = options?.showDueDate ?? !options?.compact;
+    const showPoChips = options?.showPoChips ?? !options?.compact;
     const hasPdf = doc.document_files.some(
       (f) =>
         f.file_name?.toLowerCase().endsWith(".pdf") ||
@@ -788,7 +969,9 @@ export default function DocumentTrackingClient({
         ? "border-l-[3px] border-l-[#ef4444]"
         : dueMeta?.tone === "today" || dueMeta?.tone === "soon"
           ? "border-l-[3px] border-l-[#f59e0b]"
-          : "border-l-[3px] border-l-[#0284c7]";
+          : isAckOnly
+            ? "border-l-[3px] border-l-[#0f766e]"
+            : "border-l-[3px] border-l-[#0284c7]";
 
     return (
       <div
@@ -808,13 +991,19 @@ export default function DocumentTrackingClient({
                 name={doc.departments.name}
               />
             )}
+            {ack.totalTarget > 0 && (
+              <ResponseTypeBadge
+                responseType={doc.response_type}
+                variant="compact"
+              />
+            )}
             {doc.is_published === false && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[#fffbeb] dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/70">
                 แบบร่าง
               </span>
             )}
           </div>
-          {!options?.compact && (
+          {showDue && (
             <DueDateBadge
               dueDate={doc.due_date}
               variant="compact"
@@ -863,7 +1052,7 @@ export default function DocumentTrackingClient({
           })()}
         </div>
 
-        {/* Acknowledgement Tracking Progress (Sender) or Own PDF Response Action (Local PO) */}
+        {/* Acknowledgement Tracking Progress (Sender) or Own Response/Ack Action (Local PO) */}
         {isLocalPoUser ? (
           (() => {
             const myAck = doc.document_acknowledgements?.[0];
@@ -877,10 +1066,16 @@ export default function DocumentTrackingClient({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
                       <CheckCircle2 size={12} strokeWidth={2} />
-                      <span>{hasOwnPdf ? "ส่งไฟล์แล้ว" : "ยืนยันแล้ว (เดิม)"}</span>
+                      <span>
+                        {isAckOnly
+                          ? "รับทราบแล้ว"
+                          : hasOwnPdf
+                            ? "ส่งไฟล์แล้ว"
+                            : "ยืนยันแล้ว (เดิม)"}
+                      </span>
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
-                      {hasOwnPdf && (
+                      {!isAckOnly && hasOwnPdf && (
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
@@ -902,8 +1097,17 @@ export default function DocumentTrackingClient({
                         onClick={() => handleOpenResponseModal(doc)}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-white dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#0284c7] text-[#334155] dark:text-slate-200 hover:text-[#0284c7] text-[11px] font-medium transition-colors cursor-pointer"
                       >
-                        <FileUp size={11} strokeWidth={2} />
-                        <span>ส่งใหม่</span>
+                        {isAckOnly ? (
+                          <>
+                            <CheckCircle2 size={11} strokeWidth={2} />
+                            <span>หมายเหตุ</span>
+                          </>
+                        ) : (
+                          <>
+                            <FileUp size={11} strokeWidth={2} />
+                            <span>ส่งใหม่</span>
+                          </>
+                        )}
                       </motion.button>
                     </div>
                   </div>
@@ -911,16 +1115,29 @@ export default function DocumentTrackingClient({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                       <Clock3 size={12} strokeWidth={2} />
-                      <span>รอส่งไฟล์ตอบกลับ</span>
+                      <span>{isAckOnly ? "รอรับทราบ" : "รอส่งไฟล์ตอบกลับ"}</span>
                     </span>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenResponseModal(doc)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] text-white text-[11px] font-semibold shadow-xs transition-colors cursor-pointer shrink-0 ${
+                        isAckOnly
+                          ? "bg-teal-600 hover:bg-teal-700 active:bg-teal-800"
+                          : "bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985]"
+                      }`}
                     >
-                      <FileUp size={12} strokeWidth={2} />
-                      <span>ส่งไฟล์ตอบกลับ</span>
+                      {isAckOnly ? (
+                        <>
+                          <CheckCircle2 size={12} strokeWidth={2} />
+                          <span>กดรับทราบ</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileUp size={12} strokeWidth={2} />
+                          <span>ส่งไฟล์ตอบกลับ</span>
+                        </>
+                      )}
                     </motion.button>
                   </div>
                 )}
@@ -939,13 +1156,17 @@ export default function DocumentTrackingClient({
                       className="text-[#10b981]"
                     />
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                      ส่งไฟล์ครบแล้ว
+                      {isAckOnly ? "รับทราบครบแล้ว" : "ส่งไฟล์ครบแล้ว"}
                     </span>
                   </>
                 ) : (
                   <>
                     <Users size={11} strokeWidth={1.75} />
-                    <span>รอส่งไฟล์ {ack.pendingCount} ปณ.</span>
+                    <span>
+                      {isAckOnly
+                        ? `รอรับทราบ ${ack.pendingCount} ปณ.`
+                        : `รอส่งไฟล์ ${ack.pendingCount} ปณ.`}
+                    </span>
                   </>
                 )}
               </span>
@@ -955,7 +1176,9 @@ export default function DocumentTrackingClient({
                     ack.isAllAcked
                       ? "text-[#10b981]"
                       : ack.ackCount > 0
-                        ? "text-[#0284c7] dark:text-sky-400"
+                        ? isAckOnly
+                          ? "text-[#0f766e] dark:text-teal-400"
+                          : "text-[#0284c7] dark:text-sky-400"
                         : "text-[#f59e0b]"
                   }
                 >
@@ -970,53 +1193,74 @@ export default function DocumentTrackingClient({
                   ack.isAllAcked
                     ? "bg-[#10b981]"
                     : ack.pct >= 50
-                      ? "bg-[#0284c7]"
+                      ? isAckOnly
+                        ? "bg-teal-500"
+                        : "bg-[#0284c7]"
                       : "bg-[#f59e0b]"
                 }`}
                 style={{ width: `${ack.pct}%` }}
               />
             </div>
 
-            {/* 1-Click Submitted PDF Chips (Click any PO chip to inspect its PDF immediately) */}
-            {ack.submittedPdfAcks.length > 0 && !options?.compact && (
-              <div
-                className="flex flex-wrap items-center gap-1 pt-0.5"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {ack.submittedPdfAcks.slice(0, 3).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() =>
-                      setReviewModalState({ doc, initialAckId: item.id })
-                    }
-                    title={`คลิกเปิดดูไฟล์ PDF ของ ${item.local_pos?.name || "ที่ทำการ"}${item.response_file_name ? ` (${item.response_file_name})` : ""}`}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium bg-[#ecfdf5] hover:bg-emerald-100 dark:bg-emerald-950/45 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 max-w-[140px] transition-colors cursor-pointer"
-                  >
-                    <FileText
-                      size={9.5}
-                      strokeWidth={2.2}
-                      className="text-emerald-600 dark:text-emerald-400 shrink-0"
-                    />
-                    <span className="truncate">
-                      {item.local_pos?.name || "ที่ทำการ"}
-                    </span>
-                  </button>
-                ))}
-                {ack.submittedPdfAcks.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setReviewModalState({ doc })}
-                    className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 hover:underline px-1 cursor-pointer"
-                  >
-                    +{ack.submittedPdfAcks.length - 3} ไฟล์
-                  </button>
-                )}
-              </div>
-            )}
+            {/* 1-Click Completed PO Chips (Submitted PDF or Acknowledged FYI) */}
+            {(() => {
+              const completedChips = isAckOnly
+                ? ack.acknowledgedAcks
+                : ack.submittedPdfAcks;
+              if (completedChips.length === 0 || !showPoChips) return null;
+              return (
+                <div
+                  className="flex flex-wrap items-center gap-1 pt-0.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {completedChips.slice(0, 3).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        setReviewModalState({ doc, initialAckId: item.id })
+                      }
+                      title={
+                        isAckOnly
+                          ? `คลิกดูรายละเอียดการรับทราบของ ${item.local_pos?.name || "ที่ทำการ"}`
+                          : `คลิกเปิดดูไฟล์ PDF ของ ${item.local_pos?.name || "ที่ทำการ"}${item.response_file_name ? ` (${item.response_file_name})` : ""}`
+                      }
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium bg-[#ecfdf5] hover:bg-emerald-100 dark:bg-emerald-950/45 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 max-w-[140px] transition-colors cursor-pointer"
+                    >
+                      {isAckOnly ? (
+                        <CheckCircle2
+                          size={9.5}
+                          strokeWidth={2.2}
+                          className="text-emerald-600 dark:text-emerald-400 shrink-0"
+                        />
+                      ) : (
+                        <FileText
+                          size={9.5}
+                          strokeWidth={2.2}
+                          className="text-emerald-600 dark:text-emerald-400 shrink-0"
+                        />
+                      )}
+                      <span className="truncate">
+                        {item.local_pos?.name || "ที่ทำการ"}
+                      </span>
+                    </button>
+                  ))}
+                  {completedChips.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setReviewModalState({ doc })}
+                      className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 hover:underline px-1 cursor-pointer"
+                    >
+                      +{completedChips.length - 3}{" "}
+                      {isAckOnly ? "ปณ." : "ไฟล์"}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Pending PO Chips (Click to open follow-up contact in Review Modal) */}
-            {ack.pendingAcks.length > 0 && !options?.compact && (
+            {ack.pendingAcks.length > 0 && showPoChips && (
               <div
                 className="flex flex-wrap items-center gap-1 pt-0.5"
                 onClick={(e) => e.stopPropagation()}
@@ -1029,7 +1273,7 @@ export default function DocumentTrackingClient({
                       setReviewModalState({ doc, initialAckId: item.id })
                     }
                     className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium bg-[#fffbeb] hover:bg-amber-100/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 max-w-[130px] truncate transition-colors cursor-pointer"
-                    title={`รอส่งไฟล์: ${item.local_pos?.name || "ที่ทำการ"}`}
+                    title={`${isAckOnly ? "รอรับทราบ" : "รอส่งไฟล์"}: ${item.local_pos?.name || "ที่ทำการ"}`}
                   >
                     {item.local_pos?.name || "ที่ทำการ"}
                   </button>
@@ -1045,7 +1289,8 @@ export default function DocumentTrackingClient({
                     }
                     className="text-[10px] font-mono text-[#94a3b8] hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer"
                   >
-                    +{ack.pendingAcks.length - 2} รอส่ง
+                    +{ack.pendingAcks.length - 2}{" "}
+                    {isAckOnly ? "รอรับทราบ" : "รอส่ง"}
                   </button>
                 )}
               </div>
@@ -1088,30 +1333,47 @@ export default function DocumentTrackingClient({
           </span>
 
           <div className="flex items-center gap-1 shrink-0">
-            {!isLocalPoUser && ack.totalTarget > 0 && (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setReviewModalState({ doc })}
-                title={
-                  ack.submittedPdfCount > 0
-                    ? `เปิดตรวจไฟล์ตอบกลับ PDF (${ack.submittedPdfCount} ไฟล์)`
-                    : "ดูรายชื่อที่ทำการที่รอส่งไฟล์"
-                }
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] font-semibold transition-colors cursor-pointer ${
-                  ack.submittedPdfCount > 0
-                    ? "bg-[#ecfdf5] hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800/70"
-                    : "bg-[#f8fafc] hover:bg-[#e0f2fe]/60 dark:bg-slate-800 dark:hover:bg-sky-950/50 text-[#64748b] hover:text-[#0369a1] dark:text-slate-300 border border-[#e2e8f0] dark:border-slate-700"
-                }`}
-              >
-                <FileCheck2 size={12} strokeWidth={2} />
-                <span>
-                  {ack.submittedPdfCount > 0
-                    ? `ตรวจไฟล์ (${ack.submittedPdfCount})`
-                    : "ติดตาม ปณ."}
-                </span>
-              </motion.button>
-            )}
+            {!isLocalPoUser && ack.totalTarget > 0 && (() => {
+              const hasProgress = isAckOnly
+                ? ack.ackCount > 0
+                : ack.submittedPdfCount > 0;
+              return (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => setReviewModalState({ doc })}
+                  title={
+                    isAckOnly
+                      ? ack.ackCount > 0
+                        ? `ติดตามการรับทราบ (${ack.ackCount}/${ack.totalTarget} ปณ.)`
+                        : "ดูรายชื่อที่ทำการที่รอรับทราบ"
+                      : ack.submittedPdfCount > 0
+                        ? `เปิดตรวจไฟล์ตอบกลับ PDF (${ack.submittedPdfCount} ไฟล์)`
+                        : "ดูรายชื่อที่ทำการที่รอส่งไฟล์"
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                    hasProgress
+                      ? "bg-[#ecfdf5] hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800/70"
+                      : "bg-[#f8fafc] hover:bg-[#e0f2fe]/60 dark:bg-slate-800 dark:hover:bg-sky-950/50 text-[#64748b] hover:text-[#0369a1] dark:text-slate-300 border border-[#e2e8f0] dark:border-slate-700"
+                  }`}
+                >
+                  {isAckOnly ? (
+                    <CheckCircle2 size={12} strokeWidth={2} />
+                  ) : (
+                    <FileCheck2 size={12} strokeWidth={2} />
+                  )}
+                  <span>
+                    {isAckOnly
+                      ? ack.ackCount > 0
+                        ? `รับทราบ (${ack.ackCount})`
+                        : "ติดตาม ปณ."
+                      : ack.submittedPdfCount > 0
+                        ? `ตรวจไฟล์ (${ack.submittedPdfCount})`
+                        : "ติดตาม ปณ."}
+                  </span>
+                </motion.button>
+              );
+            })()}
             {options?.showJumpToDate && dueKey && (
               <button
                 type="button"
@@ -1163,23 +1425,99 @@ export default function DocumentTrackingClient({
     );
   };
 
-  // Calendar Event Pill (enhanced with completion status + micro progress bar)
+  // Group cards into 2 distinct sections when both file_response & acknowledge_only are present
+  const renderGroupedTrackingCards = (
+    docs: DocumentItem[],
+    options?: {
+      showJumpToDate?: boolean;
+      compact?: boolean;
+      showDueDate?: boolean;
+      showPoChips?: boolean;
+      gridClassName?: string;
+    },
+  ) => {
+    const fileDocs: DocumentItem[] = [];
+    const ackOnlyDocs: DocumentItem[] = [];
+    for (const d of docs) {
+      if (isAcknowledgeOnlyResponse(d.response_type)) {
+        ackOnlyDocs.push(d);
+      } else {
+        fileDocs.push(d);
+      }
+    }
+
+    const listWrapperClass = options?.gridClassName ?? "space-y-2.5";
+
+    if (fileDocs.length > 0 && ackOnlyDocs.length > 0) {
+      return (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0369a1] dark:text-sky-300">
+                <span className="w-5 h-5 rounded-[6px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center">
+                  <FileUp size={11} strokeWidth={2.1} />
+                </span>
+                <span>ต้องส่งไฟล์ตอบกลับ</span>
+              </span>
+              <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60">
+                {fileDocs.length} ฉบับ
+              </span>
+            </div>
+            <div className={listWrapperClass}>
+              {fileDocs.map((doc) => renderTrackingCard(doc, options))}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[#e2e8f0]/80 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0f766e] dark:text-teal-300">
+                <span className="w-5 h-5 rounded-[6px] bg-teal-50 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-400 flex items-center justify-center">
+                  <CheckCircle2 size={11} strokeWidth={2.1} />
+                </span>
+                <span>เพื่อทราบ / กดรับทราบ</span>
+              </span>
+              <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/50 text-[#0f766e] dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/60">
+                {ackOnlyDocs.length} ฉบับ
+              </span>
+            </div>
+            <div className={listWrapperClass}>
+              {ackOnlyDocs.map((doc) => renderTrackingCard(doc, options))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className={listWrapperClass}>
+        {docs.map((doc) => renderTrackingCard(doc, options))}
+      </div>
+    );
+  };
+
+  // Calendar Event Pill (clearly distinguishes file_response [Sky] vs acknowledge_only [Teal])
   const renderCalendarEventPill = (
     doc: DocumentItem,
     cellDateKey: string,
     expandedMode: boolean,
   ) => {
     const meta = getDueDateMeta(doc.due_date);
-    const ack = getAckStats(doc);
+    const ack = getAckCounts(doc);
+    const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
+    const hasReviewableProgress = isAckOnly
+      ? ack.ackCount > 0
+      : ack.submittedPdfCount > 0;
     const isDraft = doc.is_published === false;
 
     const pillClass = ack.isAllAcked
-      ? "bg-[#ecfdf5] dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200 border-emerald-200/90 dark:border-emerald-800/70 hover:border-emerald-400"
+      ? "bg-[#ecfdf5] dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200 border-emerald-200/90 dark:border-emerald-800/70 hover:border-emerald-400 border-l-[3px] border-l-[#10b981]"
       : meta?.tone === "overdue"
-        ? "bg-[#fef2f2] dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-rose-200/90 dark:border-rose-800/70 hover:border-rose-400"
+        ? "bg-[#fef2f2] dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-rose-200/90 dark:border-rose-800/70 hover:border-rose-400 border-l-[3px] border-l-[#ef4444]"
         : meta?.tone === "today" || meta?.tone === "soon"
-          ? "bg-[#fffbeb] dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-200/90 dark:border-amber-800/70 hover:border-amber-400"
-          : "bg-[#eff6ff] dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-200 border-sky-200/90 dark:border-sky-800/70 hover:border-sky-400";
+          ? "bg-[#fffbeb] dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-200/90 dark:border-amber-800/70 hover:border-amber-400 border-l-[3px] border-l-[#f59e0b]"
+          : isAckOnly
+            ? "bg-teal-50/90 dark:bg-teal-950/45 text-[#0f766e] dark:text-teal-200 border-teal-200/90 dark:border-teal-800/70 hover:border-teal-400 border-l-[3px] border-l-[#0f766e]"
+            : "bg-[#eff6ff] dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-200 border-sky-200/90 dark:border-sky-800/70 hover:border-sky-400 border-l-[3px] border-l-[#0284c7]";
 
     const barColor = ack.isAllAcked
       ? "bg-[#10b981]"
@@ -1187,16 +1525,13 @@ export default function DocumentTrackingClient({
         ? "bg-[#ef4444]"
         : meta?.tone === "today" || meta?.tone === "soon"
           ? "bg-[#f59e0b]"
-          : "bg-[#0284c7]";
+          : isAckOnly
+            ? "bg-teal-600"
+            : "bg-[#0284c7]";
 
-    const priorityDot =
-      doc.priority === "most_urgent"
-        ? "bg-[#dc2626] animate-pulse"
-        : doc.priority === "very_urgent"
-          ? "bg-[#ea580c]"
-          : doc.priority === "urgent"
-            ? "bg-[#0284c7]"
-            : barColor;
+    const typeMicroBadgeClass = isAckOnly
+      ? "bg-teal-100/95 dark:bg-teal-900/70 text-[#0f766e] dark:text-teal-200 border-teal-200/90 dark:border-teal-700/70"
+      : "bg-sky-100/95 dark:bg-sky-900/70 text-[#0369a1] dark:text-sky-200 border-sky-200/90 dark:border-sky-700/70";
 
     return (
       <div
@@ -1206,7 +1541,7 @@ export default function DocumentTrackingClient({
         onClick={(e) => {
           e.stopPropagation();
           setSelectedDateKey(cellDateKey);
-          if (!isLocalPoUser && ack.submittedPdfCount > 0) {
+          if (!isLocalPoUser && hasReviewableProgress) {
             setReviewModalState({ doc });
           } else {
             setSelectedDoc(doc);
@@ -1217,61 +1552,100 @@ export default function DocumentTrackingClient({
             e.preventDefault();
             e.stopPropagation();
             setSelectedDateKey(cellDateKey);
-            if (!isLocalPoUser && ack.submittedPdfCount > 0) {
+            if (!isLocalPoUser && hasReviewableProgress) {
               setReviewModalState({ doc });
             } else {
               setSelectedDoc(doc);
             }
           }
         }}
-        title={`${doc.doc_no ? `${doc.doc_no} — ` : ""}${doc.title}${
+        title={`${isAckOnly ? "[เพื่อทราบ] " : "[ต้องส่งไฟล์ตอบกลับ] "}${doc.doc_no ? `${doc.doc_no} — ` : ""}${doc.title}${
           isLocalPoUser
             ? ack.isAllAcked
-              ? " (ส่งไฟล์ตอบกลับแล้ว)"
-              : " (รอส่งไฟล์ตอบกลับ)"
+              ? isAckOnly
+                ? " (รับทราบแล้ว)"
+                : " (ส่งไฟล์ตอบกลับแล้ว)"
+              : isAckOnly
+                ? " (รอรับทราบ)"
+                : " (รอส่งไฟล์ตอบกลับ)"
             : ack.totalTarget > 0
-              ? ` (ส่งไฟล์แล้ว ${ack.ackCount}/${ack.totalTarget} ปณ. — คลิกเพื่อตรวจไฟล์)`
+              ? isAckOnly
+                ? ` (รับทราบแล้ว ${ack.ackCount}/${ack.totalTarget} ปณ. — คลิกเพื่อติดตาม)`
+                : ` (ส่งไฟล์แล้ว ${ack.ackCount}/${ack.totalTarget} ปณ. — คลิกเพื่อตรวจไฟล์)`
               : ""
         }`}
         className={`w-full text-left rounded-[7px] border transition-all cursor-pointer overflow-hidden ${pillClass} ${
           isDraft ? "border-dashed opacity-85" : ""
-        } ${expandedMode ? "px-2 py-1.5 space-y-1" : "px-1.5 py-1"}`}
+        } ${expandedMode ? "px-2 py-1.5 space-y-1" : "px-1.5 py-1 space-y-1"}`}
       >
+        {/* Line 1: Full-width readable title with subtle status anchor */}
         <div className="flex items-center gap-1 min-w-0">
           {ack.isAllAcked ? (
             <CheckCircle2
-              size={expandedMode ? 12 : 10}
+              size={expandedMode ? 12 : 10.5}
               strokeWidth={2.2}
               className="text-[#10b981] shrink-0"
             />
-          ) : (
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${priorityDot}`}
-            />
-          )}
-          {doc.departments?.code && (
-            <span className="hidden sm:inline font-semibold text-[10px] opacity-80 shrink-0">
-              {doc.departments.code}
-            </span>
-          )}
+          ) : doc.priority === "most_urgent" ? (
+            <span className="w-1.5 h-1.5 rounded-full bg-[#dc2626] animate-pulse shrink-0" />
+          ) : null}
           <span
-            className={`truncate font-medium flex-1 leading-tight ${
-              expandedMode ? "text-[11.5px]" : "text-[10.5px]"
+            className={`truncate font-medium flex-1 leading-snug ${
+              expandedMode ? "text-[11.5px]" : "text-[11px]"
             }`}
           >
             {doc.title}
           </span>
+        </div>
+
+        {/* Line 2: Compact semantic metadata row (Type Micro-Badge + Dept + Progress Count) */}
+        <div className="flex items-center justify-between gap-1 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <span
+              className={`inline-flex items-center gap-0.5 rounded-[4px] border font-semibold leading-none shrink-0 ${typeMicroBadgeClass} ${
+                expandedMode
+                  ? "px-1.5 py-[2px] text-[9.5px]"
+                  : "px-1 py-[1.5px] text-[8.5px]"
+              }`}
+            >
+              {isAckOnly ? (
+                <CheckCircle2
+                  size={expandedMode ? 9 : 8}
+                  strokeWidth={2.3}
+                  className="shrink-0"
+                />
+              ) : (
+                <FileUp
+                  size={expandedMode ? 9 : 8}
+                  strokeWidth={2.3}
+                  className="shrink-0"
+                />
+              )}
+              <span>
+                {expandedMode
+                  ? isAckOnly
+                    ? "เพื่อทราบ"
+                    : "ส่งไฟล์"
+                  : isAckOnly
+                    ? "ทราบ"
+                    : "ไฟล์"}
+              </span>
+            </span>
+            {doc.departments?.code && (
+              <span className="hidden sm:inline font-semibold text-[9.5px] opacity-75 truncate">
+                {doc.departments.code}
+              </span>
+            )}
+          </div>
+
           {!isLocalPoUser && ack.totalTarget > 0 && (
             <span
-              className={`hidden md:inline-flex items-center gap-0.5 font-mono shrink-0 ${
-                ack.submittedPdfCount > 0
-                  ? "px-1 py-0.2 rounded bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 font-semibold"
+              className={`inline-flex items-center gap-0.5 font-mono shrink-0 ${
+                hasReviewableProgress
+                  ? "px-1 py-[0.5px] rounded bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 font-semibold"
                   : "opacity-80"
               } ${expandedMode ? "text-[10px]" : "text-[9.5px]"}`}
             >
-              {ack.submittedPdfCount > 0 && (
-                <FileCheck2 size={9.5} strokeWidth={2.2} />
-              )}
               <span>
                 {ack.ackCount}/{ack.totalTarget}
               </span>
@@ -1292,6 +1666,84 @@ export default function DocumentTrackingClient({
     );
   };
 
+  // Prominent 3-Way Segmented Response-Type Switcher (All / File Response / Acknowledge Only)
+  const renderResponseTypeBar = () => (
+    <div
+      role="tablist"
+      aria-label="กรองตามรูปแบบการตอบกลับ"
+      className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#f1f5f9] dark:bg-slate-800 text-xs"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={responseTypeFilter === "all"}
+        onClick={() => setResponseTypeFilter("all")}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+          responseTypeFilter === "all"
+            ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
+            : "text-[#64748b] dark:text-slate-400 hover:text-[#0f172a] dark:hover:text-white font-medium"
+        }`}
+      >
+        <span>ทุกรูปแบบ</span>
+        <span className="font-mono text-[10.5px] opacity-75">
+          {monthResponseTypeCounts.all}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={responseTypeFilter === "file_response"}
+        onClick={() =>
+          setResponseTypeFilter((prev) =>
+            prev === "file_response" ? "all" : "file_response",
+          )
+        }
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+          responseTypeFilter === "file_response"
+            ? "bg-white dark:bg-slate-700 text-[#0369a1] dark:text-sky-300 font-semibold shadow-2xs ring-1 ring-sky-200/80 dark:ring-sky-800/70"
+            : "text-[#64748b] dark:text-slate-400 hover:text-[#0369a1] dark:hover:text-sky-300 font-medium"
+        }`}
+      >
+        <FileUp
+          size={12.5}
+          strokeWidth={2}
+          className="text-[#0284c7] dark:text-sky-400 shrink-0"
+        />
+        <span>ต้องส่งไฟล์ตอบกลับ</span>
+        <span className="font-mono text-[10.5px] px-1.5 py-0.2 rounded-full bg-[#e0f2fe] dark:bg-sky-950/70 text-[#0369a1] dark:text-sky-300 font-semibold">
+          {monthResponseTypeCounts.fileResponse}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={responseTypeFilter === "acknowledge_only"}
+        onClick={() =>
+          setResponseTypeFilter((prev) =>
+            prev === "acknowledge_only" ? "all" : "acknowledge_only",
+          )
+        }
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] transition-all cursor-pointer ${
+          responseTypeFilter === "acknowledge_only"
+            ? "bg-white dark:bg-slate-700 text-[#0f766e] dark:text-teal-300 font-semibold shadow-2xs ring-1 ring-teal-200/80 dark:ring-teal-800/70"
+            : "text-[#64748b] dark:text-slate-400 hover:text-[#0f766e] dark:hover:text-teal-300 font-medium"
+        }`}
+      >
+        <CheckCircle2
+          size={12.5}
+          strokeWidth={2}
+          className="text-teal-600 dark:text-teal-400 shrink-0"
+        />
+        <span>เพื่อทราบ</span>
+        <span className="font-mono text-[10.5px] px-1.5 py-0.2 rounded-full bg-teal-50 dark:bg-teal-950/70 text-[#0f766e] dark:text-teal-300 font-semibold border border-teal-200/70 dark:border-teal-800/60">
+          {monthResponseTypeCounts.ackOnly}
+        </span>
+      </button>
+    </div>
+  );
+
   // Reusable Tracking Lens Bar
   const renderTrackingLensBar = () => {
     const lenses: {
@@ -1304,7 +1756,7 @@ export default function DocumentTrackingClient({
       {
         key: "all",
         label: "ทั้งหมด",
-        count: allCurrentMonthDocs.length,
+        count: monthByResponseTypeDocs.length,
         activeClass:
           "bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] border-[#0f172a] dark:border-white",
       },
@@ -1326,7 +1778,7 @@ export default function DocumentTrackingClient({
       },
       {
         key: "pending_ack",
-        label: isLocalPoUser ? "รอส่งไฟล์ตอบกลับ" : "รอ ปณ. ส่งไฟล์",
+        label: isLocalPoUser ? "รอดำเนินการ" : "รอ ปณ. ตอบกลับ/รับทราบ",
         count: monthTrackingMetrics.pendingAckDocs,
         dotClass: "bg-[#0284c7]",
         activeClass:
@@ -1334,7 +1786,7 @@ export default function DocumentTrackingClient({
       },
       {
         key: "completed_ack",
-        label: isLocalPoUser ? "ส่งไฟล์แล้ว" : "ส่งไฟล์ครบแล้ว",
+        label: isLocalPoUser ? "ดำเนินการแล้ว" : "ดำเนินการครบแล้ว",
         count: monthTrackingMetrics.completedAckDocs,
         dotClass: "bg-[#10b981]",
         activeClass:
@@ -1419,11 +1871,11 @@ export default function DocumentTrackingClient({
                 ? 0
                 : Math.max(0, dayDocs.length - maxVisiblePerCell);
 
-              const hasOverdueIncomplete = dayDocs.some((d) => {
-                const m = getDueDateMeta(d.due_date);
-                const a = getAckStats(d);
-                return m?.tone === "overdue" && !a.isAllAcked;
-              });
+              const cellSummary = cellSummaryByDate.get(cell.dateKey);
+              const hasOverdueIncomplete =
+                cellSummary?.hasOverdueIncomplete ?? false;
+              const dayFileCount = cellSummary?.fileCount ?? 0;
+              const dayAckOnlyCount = cellSummary?.ackOnlyCount ?? 0;
 
               return (
                 <div
@@ -1445,7 +1897,7 @@ export default function DocumentTrackingClient({
                           : "bg-white dark:bg-slate-900 hover:bg-[#f8fafc] dark:hover:bg-slate-800/40"
                   }`}
                 >
-                  {/* Top Day Number + Workload Counter + Quick Add */}
+                  {/* Top Day Number + Split Type Workload Counters + Quick Add */}
                   <div className="flex items-center justify-between gap-1 shrink-0">
                     <div className="flex items-center gap-1">
                       <span
@@ -1463,6 +1915,12 @@ export default function DocumentTrackingClient({
                       >
                         {cell.dayNumber}
                       </span>
+                      {hasOverdueIncomplete && (
+                        <span
+                          title="มีรายการเลยกำหนดที่ยังไม่ครบถ้วน"
+                          className="w-1.5 h-1.5 rounded-full bg-[#ef4444] shrink-0"
+                        />
+                      )}
                       {isToday && expandedMode && (
                         <span className="text-[10px] font-semibold text-[#0284c7] dark:text-sky-400 hidden md:inline">
                           วันนี้
@@ -1471,15 +1929,22 @@ export default function DocumentTrackingClient({
                     </div>
 
                     <div className="flex items-center gap-1">
-                      {dayDocs.length > 0 && (
+                      {dayFileCount > 0 && (
                         <span
-                          className={`text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded-full ${
-                            hasOverdueIncomplete
-                              ? "bg-[#fef2f2] dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60"
-                              : "bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-400"
-                          }`}
+                          title={`ต้องส่งไฟล์ตอบกลับ ${dayFileCount} ฉบับ`}
+                          className="inline-flex items-center gap-0.5 text-[9.5px] font-mono font-semibold px-1.5 py-[1px] rounded-full bg-[#e0f2fe]/90 dark:bg-sky-950/70 text-[#0369a1] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60"
                         >
-                          {dayDocs.length}
+                          <FileUp size={8.5} strokeWidth={2.2} />
+                          <span>{dayFileCount}</span>
+                        </span>
+                      )}
+                      {dayAckOnlyCount > 0 && (
+                        <span
+                          title={`เพื่อทราบ ${dayAckOnlyCount} ฉบับ`}
+                          className="inline-flex items-center gap-0.5 text-[9.5px] font-mono font-semibold px-1.5 py-[1px] rounded-full bg-teal-50/95 dark:bg-teal-950/70 text-[#0f766e] dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/60"
+                        >
+                          <CheckCircle2 size={8.5} strokeWidth={2.2} />
+                          <span>{dayAckOnlyCount}</span>
                         </span>
                       )}
                       {canManage && (
@@ -1533,24 +1998,46 @@ export default function DocumentTrackingClient({
             })}
           </div>
 
-          {/* Legend Footer */}
+          {/* Legend Footer — Type Key + Deadline Status Key */}
           <div className="px-4 py-2.5 bg-[#f8fafc]/80 dark:bg-slate-800/30 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748b] dark:text-slate-400 shrink-0">
-            <div className="flex flex-wrap items-center gap-3.5">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+              {/* Type Distinction Key */}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-[1.5px] rounded-[4px] bg-sky-100/95 dark:bg-sky-900/70 text-[#0369a1] dark:text-sky-200 border border-sky-200/90 dark:border-sky-700/70 text-[9.5px] font-semibold leading-none">
+                  <FileUp size={8.5} strokeWidth={2.2} />
+                  <span>ไฟล์</span>
+                </span>
+                <span className="font-medium text-[#334155] dark:text-slate-300">
+                  ต้องส่งไฟล์ตอบกลับ
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-[1.5px] rounded-[4px] bg-teal-100/95 dark:bg-teal-900/70 text-[#0f766e] dark:text-teal-200 border border-teal-200/90 dark:border-teal-700/70 text-[9.5px] font-semibold leading-none">
+                  <CheckCircle2 size={8.5} strokeWidth={2.2} />
+                  <span>ทราบ</span>
+                </span>
+                <span className="font-medium text-[#334155] dark:text-slate-300">
+                  เพื่อทราบ / กดรับทราบ
+                </span>
+              </span>
+
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-px h-3.5 bg-[#e2e8f0] dark:bg-slate-700"
+              />
+
+              {/* Deadline & Completion Status Key */}
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#ef4444]" />
                 <span>เลยกำหนด</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                <span>วันนี้ / ภายใน 3 วัน</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#0284c7]" />
-                <span>ยังไม่ถึงกำหนด</span>
+                <span>วันนี้ / 3 วัน</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 size={12} className="text-[#10b981]" />
-                <span>{isLocalPoUser ? "ส่งไฟล์แล้ว" : "ส่งไฟล์ครบแล้ว"}</span>
+                <span>{isLocalPoUser ? "ดำเนินการแล้ว" : "ดำเนินการครบแล้ว"}</span>
               </span>
               {canManage && (
                 <span className="inline-flex items-center gap-1.5">
@@ -1578,6 +2065,9 @@ export default function DocumentTrackingClient({
                 const dayDocs = docsByDate.get(cell.dateKey) ?? [];
                 const isToday = cell.dateKey === todayKey;
                 const isSelected = cell.dateKey === selectedDateKey;
+                const cellSummary = cellSummaryByDate.get(cell.dateKey);
+                const weekFileCount = cellSummary?.fileCount ?? 0;
+                const weekAckCount = cellSummary?.ackOnlyCount ?? 0;
 
                 return (
                   <div
@@ -1621,9 +2111,34 @@ export default function DocumentTrackingClient({
                           >
                             {WEEKDAY_HEADERS[cell.weekdayIndex]}
                           </span>
-                          <span className="text-[10px] text-[#94a3b8] font-mono block">
-                            {dayDocs.length} งาน
-                          </span>
+                          <div className="flex items-center gap-1 mt-0.5">
+                            {dayDocs.length === 0 ? (
+                              <span className="text-[10px] text-[#94a3b8] font-mono">
+                                0 งาน
+                              </span>
+                            ) : (
+                              <>
+                                {weekFileCount > 0 && (
+                                  <span
+                                    title={`ต้องส่งไฟล์ตอบกลับ ${weekFileCount} ฉบับ`}
+                                    className="inline-flex items-center gap-0.5 text-[9.5px] font-mono font-semibold px-1.5 py-[0.5px] rounded-full bg-[#e0f2fe]/90 dark:bg-sky-950/70 text-[#0369a1] dark:text-sky-300"
+                                  >
+                                    <FileUp size={8.5} strokeWidth={2.2} />
+                                    {weekFileCount}
+                                  </span>
+                                )}
+                                {weekAckCount > 0 && (
+                                  <span
+                                    title={`เพื่อทราบ ${weekAckCount} ฉบับ`}
+                                    className="inline-flex items-center gap-0.5 text-[9.5px] font-mono font-semibold px-1.5 py-[0.5px] rounded-full bg-teal-50/95 dark:bg-teal-950/70 text-[#0f766e] dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60"
+                                  >
+                                    <CheckCircle2 size={8.5} strokeWidth={2.2} />
+                                    {weekAckCount}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -1653,9 +2168,7 @@ export default function DocumentTrackingClient({
                           ว่าง
                         </div>
                       ) : (
-                        dayDocs.map((doc) =>
-                          renderTrackingCard(doc, { compact: true }),
-                        )
+                        renderGroupedTrackingCards(dayDocs, { compact: true })
                       )}
                     </div>
                   </div>
@@ -1713,13 +2226,11 @@ export default function DocumentTrackingClient({
                 </span>
               </div>
 
-              <div
-                className={`grid grid-cols-1 gap-3 ${
+              {renderGroupedTrackingCards(docs, {
+                gridClassName: `grid grid-cols-1 gap-3 ${
                   expandedMode ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"
-                }`}
-              >
-                {docs.map((doc) => renderTrackingCard(doc))}
-              </div>
+                }`,
+              })}
             </div>
           ))
         )}
@@ -1737,23 +2248,23 @@ export default function DocumentTrackingClient({
       }`}
     >
       {/* Segmented Inspector Tabs */}
-      <div className="p-3 border-b border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc]/80 dark:bg-slate-800/40 flex items-center gap-2 shrink-0">
-        <div className="flex-1 grid grid-cols-3 gap-1 p-1 rounded-[10px] bg-[#f1f5f9] dark:bg-slate-800 text-[11.5px]">
+      <div className="p-2.5 border-b border-[#e2e8f0] dark:border-slate-800 bg-[#f8fafc]/80 dark:bg-slate-800/40 flex items-center gap-1.5 shrink-0">
+        <div className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-[9px] bg-[#f1f5f9] dark:bg-slate-800 text-[11px]">
           <button
             type="button"
             onClick={() => setInspectorTab("selected")}
-            className={`py-1.5 px-2 rounded-[7px] transition-all cursor-pointer truncate ${
+            className={`py-1.5 px-1.5 rounded-[7px] transition-all cursor-pointer truncate ${
               inspectorTab === "selected"
                 ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
                 : "text-[#64748b] dark:text-slate-400 hover:text-[#0f172a] dark:hover:text-white font-medium"
             }`}
           >
-            วันที่เลือก ({selectedDayDocs.length})
+            วันเลือก ({selectedDayDocs.length})
           </button>
           <button
             type="button"
             onClick={() => setInspectorTab("urgent")}
-            className={`py-1.5 px-2 rounded-[7px] transition-all cursor-pointer truncate inline-flex items-center justify-center gap-1 ${
+            className={`py-1.5 px-1.5 rounded-[7px] transition-all cursor-pointer truncate inline-flex items-center justify-center gap-1 ${
               inspectorTab === "urgent"
                 ? "bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-300 font-semibold shadow-2xs"
                 : "text-[#64748b] dark:text-slate-400 hover:text-[#0f172a] dark:hover:text-white font-medium"
@@ -1761,7 +2272,7 @@ export default function DocumentTrackingClient({
           >
             <span>เร่งด่วน</span>
             {filteredUrgentDocs.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold">
+              <span className="px-1 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-mono text-[9.5px] font-bold">
                 {filteredUrgentDocs.length}
               </span>
             )}
@@ -1769,7 +2280,7 @@ export default function DocumentTrackingClient({
           <button
             type="button"
             onClick={() => setInspectorTab("month")}
-            className={`py-1.5 px-2 rounded-[7px] transition-all cursor-pointer truncate ${
+            className={`py-1.5 px-1.5 rounded-[7px] transition-all cursor-pointer truncate ${
               inspectorTab === "month"
                 ? "bg-white dark:bg-slate-700 text-[#0f172a] dark:text-white font-semibold shadow-2xs"
                 : "text-[#64748b] dark:text-slate-400 hover:text-[#0f172a] dark:hover:text-white font-medium"
@@ -1779,30 +2290,58 @@ export default function DocumentTrackingClient({
           </button>
         </div>
 
-        {inDrawer && (
-          <button
-            type="button"
-            onClick={() => setShowExpandedInspector(false)}
-            title="ซ่อนแผงรายละเอียด"
-            className="p-1.5 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-200/70 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() =>
+            inDrawer
+              ? setShowExpandedInspector(false)
+              : setShowInlineInspector(false)
+          }
+          title="ซ่อนแผงด้านขวาเพื่อให้ปฏิทินกว้างเต็มจอ"
+          aria-label="ซ่อนแผงรายละเอียด"
+          className="p-1.5 rounded-lg text-[#94a3b8] hover:text-[#0f172a] hover:bg-slate-200/70 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer shrink-0"
+        >
+          {inDrawer ? (
+            <X size={15} strokeWidth={1.75} />
+          ) : (
+            <PanelRightClose size={15} strokeWidth={1.75} />
+          )}
+        </button>
       </div>
 
       {/* Inspector Subheader */}
       {inspectorTab === "selected" && (
-        <div className="px-4 py-3 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0">
+        <div className="px-3 py-2.5 border-b border-[#f1f5f9] dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 space-y-1">
             <p className="text-xs font-semibold text-[#0f172a] dark:text-white truncate">
               {formatThaiFullWeekdayDate(selectedDateKey)}
             </p>
-            <p className="text-[11px] text-[#64748b] dark:text-slate-400">
-              {selectedDayDocs.length > 0
-                ? `มี ${selectedDayDocs.length} บันทึกข้อความครบกำหนดวันนี้`
-                : "ไม่มีเอกสารกำหนดส่งในวันนี้"}
-            </p>
+            {selectedDayDocs.length > 0 ? (() => {
+              const selFileCount = selectedDayDocs.filter(
+                (d) => !isAcknowledgeOnlyResponse(d.response_type),
+              ).length;
+              const selAckCount = selectedDayDocs.length - selFileCount;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                  {selFileCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 font-medium">
+                      <FileUp size={10} strokeWidth={2} />
+                      <span>ส่งไฟล์ {selFileCount}</span>
+                    </span>
+                  )}
+                  {selAckCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/60 font-medium">
+                      <CheckCircle2 size={10} strokeWidth={2} />
+                      <span>เพื่อทราบ {selAckCount}</span>
+                    </span>
+                  )}
+                </div>
+              );
+            })() : (
+              <p className="text-[11px] text-[#64748b] dark:text-slate-400">
+                ไม่มีเอกสารกำหนดดำเนินการในวันนี้
+              </p>
+            )}
           </div>
           {canManage && (
             <motion.button
@@ -1824,7 +2363,7 @@ export default function DocumentTrackingClient({
       )}
 
       {inspectorTab === "urgent" && (
-        <div className="px-4 py-3 border-b border-[#f1f5f9] dark:border-slate-800 bg-gradient-to-r from-[#fef2f2]/60 via-[#fffbeb]/40 to-transparent dark:from-rose-950/20 dark:via-amber-950/10 shrink-0">
+        <div className="px-3 py-2.5 border-b border-[#f1f5f9] dark:border-slate-800 bg-gradient-to-r from-[#fef2f2]/60 via-[#fffbeb]/40 to-transparent dark:from-rose-950/20 dark:via-amber-950/10 shrink-0">
           <p className="text-xs font-semibold text-[#0f172a] dark:text-white">
             รายการเลยกำหนดและใกล้ครบกำหนด (ภายใน 3 วัน)
           </p>
@@ -1835,7 +2374,7 @@ export default function DocumentTrackingClient({
       )}
 
       {inspectorTab === "month" && (
-        <div className="px-4 py-3 border-b border-[#f1f5f9] dark:border-slate-800 shrink-0">
+        <div className="px-3 py-2.5 border-b border-[#f1f5f9] dark:border-slate-800 shrink-0">
           <p className="text-xs font-semibold text-[#0f172a] dark:text-white">
             กำหนดส่งงานเดือน{thaiMonthLabel} {buddhistYear}
           </p>
@@ -1847,13 +2386,17 @@ export default function DocumentTrackingClient({
 
       {/* Inspector Body Cards */}
       <div
-        className={`p-3.5 space-y-2.5 overflow-y-auto bg-[#f8fafc]/50 dark:bg-slate-950/30 ${
-          inDrawer ? "flex-1" : "max-h-[640px]"
+        className={`p-2.5 space-y-2 overflow-y-auto bg-[#f8fafc]/50 dark:bg-slate-950/30 ${
+          inDrawer ? "flex-1" : "max-h-[660px]"
         }`}
       >
         {inspectorTab === "selected" ? (
           selectedDayDocs.length > 0 ? (
-            selectedDayDocs.map((doc) => renderTrackingCard(doc))
+            renderGroupedTrackingCards(selectedDayDocs, {
+              compact: true,
+              showDueDate: false,
+              showPoChips: true,
+            })
           ) : (
             <div className="py-10 px-4 text-center space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center mx-auto">
@@ -1888,9 +2431,12 @@ export default function DocumentTrackingClient({
           )
         ) : inspectorTab === "urgent" ? (
           filteredUrgentDocs.length > 0 ? (
-            filteredUrgentDocs.map((doc) =>
-              renderTrackingCard(doc, { showJumpToDate: true }),
-            )
+            renderGroupedTrackingCards(filteredUrgentDocs, {
+              showJumpToDate: true,
+              compact: true,
+              showDueDate: true,
+              showPoChips: true,
+            })
           ) : (
             <div className="py-10 px-4 text-center space-y-2">
               <div className="w-11 h-11 rounded-full bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#10b981] flex items-center justify-center mx-auto">
@@ -1905,9 +2451,12 @@ export default function DocumentTrackingClient({
             </div>
           )
         ) : currentMonthDocs.length > 0 ? (
-          currentMonthDocs.map((doc) =>
-            renderTrackingCard(doc, { showJumpToDate: true }),
-          )
+          renderGroupedTrackingCards(currentMonthDocs, {
+            showJumpToDate: true,
+            compact: true,
+            showDueDate: true,
+            showPoChips: true,
+          })
         ) : (
           <div className="py-10 px-4 text-center space-y-2">
             <div className="w-11 h-11 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center mx-auto">
@@ -1939,8 +2488,8 @@ export default function DocumentTrackingClient({
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
                 {isLocalPoUser
-                  ? "ปฏิทินงานที่ต้องส่ง"
-                  : "ปฏิทินติดตามกำหนดส่งงาน"}
+                  ? "ปฏิทินกำหนดส่งและรับทราบเอกสาร"
+                  : "ปฏิทินติดตามกำหนดส่งและรับทราบ"}
               </h1>
               <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
                 {isLocalPoUser
@@ -1953,8 +2502,8 @@ export default function DocumentTrackingClient({
             </div>
             <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
               {isLocalPoUser
-                ? "ตรวจสอบกำหนดส่งงานของบันทึกข้อความและคำสั่งที่ส่งถึงที่ทำการของคุณ พร้อมแนบและตรวจสอบไฟล์ตอบกลับ PDF ได้ทันที"
-                : "ติดตามบันทึกข้อความที่มีวันกำหนดส่งงานในมุมมองปฏิทิน พร้อมเปิดตรวจสอบไฟล์ตอบกลับ PDF ของแต่ละที่ทำการได้ในคลิกเดียว"}
+                ? "ตรวจสอบกำหนดส่งงานและรับทราบเอกสารของบันทึกข้อความที่ส่งถึงที่ทำการของคุณ พร้อมแนบไฟล์ตอบกลับหรือกดรับทราบได้ทันที"
+                : "ติดตามบันทึกข้อความที่มีวันกำหนดส่งงานในมุมมองปฏิทิน พร้อมตรวจสอบไฟล์ตอบกลับ PDF และสถานะการรับทราบของแต่ละที่ทำการได้ในคลิกเดียว"}
             </p>
           </div>
         </div>
@@ -2051,8 +2600,8 @@ export default function DocumentTrackingClient({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#64748b] dark:text-slate-400 truncate">
               {isLocalPoUser
-                ? `รอส่งไฟล์ตอบกลับ (${thaiMonthLabel})`
-                : `รอ ปณ. ส่งไฟล์ (${thaiMonthLabel})`}
+                ? `รอดำเนินการ (${thaiMonthLabel})`
+                : `รอ ปณ. ตอบกลับ (${thaiMonthLabel})`}
             </span>
             <div className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-900/60 flex items-center justify-center shrink-0">
               <Users size={16} strokeWidth={1.75} />
@@ -2062,16 +2611,23 @@ export default function DocumentTrackingClient({
             <span className="text-2xl font-bold font-mono tracking-tight text-[#0f172a] dark:text-white">
               {monthTrackingMetrics.pendingAckDocs}
             </span>
-            <span className="text-[11px] text-[#94a3b8] group-hover:text-[#0284c7] dark:group-hover:text-sky-400 inline-flex items-center gap-0.5 transition-colors">
-              <span>
-                {trackingLens === "pending_ack"
-                  ? "กำลังกรอง"
-                  : isLocalPoUser
-                    ? "รอส่งไฟล์"
-                    : "ตามงานค้าง"}
-              </span>
-              <ArrowRight size={11} />
-            </span>
+            <div className="flex items-center gap-1.5">
+              {monthTrackingMetrics.pendingFileDocs > 0 && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300 font-mono text-[10px] font-semibold">
+                  <FileUp size={9} strokeWidth={2.2} />
+                  {monthTrackingMetrics.pendingFileDocs}
+                </span>
+              )}
+              {monthTrackingMetrics.pendingAckOnlyDocs > 0 && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 font-mono text-[10px] font-semibold">
+                  <CheckCircle2 size={9} strokeWidth={2.2} />
+                  {monthTrackingMetrics.pendingAckOnlyDocs}
+                </span>
+              )}
+              {monthTrackingMetrics.pendingAckDocs === 0 && (
+                <span className="text-[11px] text-[#94a3b8]">ไม่มีงานค้าง</span>
+              )}
+            </div>
           </div>
         </button>
 
@@ -2090,8 +2646,8 @@ export default function DocumentTrackingClient({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#64748b] dark:text-slate-400 truncate">
               {isLocalPoUser
-                ? `ส่งไฟล์แล้ว (${thaiMonthLabel})`
-                : `ส่งไฟล์ครบ (${thaiMonthLabel})`}
+                ? `ดำเนินการแล้ว (${thaiMonthLabel})`
+                : `ดำเนินการครบ (${thaiMonthLabel})`}
             </span>
             <div className="w-8 h-8 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#10b981] dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/60 flex items-center justify-center shrink-0">
               <CheckCircle2 size={16} strokeWidth={1.75} />
@@ -2205,6 +2761,37 @@ export default function DocumentTrackingClient({
               </button>
             </div>
 
+            {/* Toggle Slim Right Inspector Panel (lets calendar go 100% edge-to-edge inline) */}
+            {viewMode !== "week" && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setShowInlineInspector((prev) => !prev)}
+                title={
+                  showInlineInspector
+                    ? "ซ่อนแผงรายละเอียดด้านขวาเพื่อให้ปฏิทินกว้างเต็มจอ"
+                    : "แสดงแผงรายละเอียดด้านขวา"
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border text-xs font-medium transition-colors cursor-pointer ${
+                  showInlineInspector
+                    ? "bg-white dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] hover:bg-[#f8fafc]"
+                    : "bg-[#e0f2fe]/70 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300 border-sky-200/80 dark:border-sky-800/70 font-semibold"
+                }`}
+              >
+                {showInlineInspector ? (
+                  <>
+                    <PanelRightClose size={14} strokeWidth={1.75} />
+                    <span className="hidden sm:inline">ซ่อนแผงขวา</span>
+                  </>
+                ) : (
+                  <>
+                    <PanelRightOpen size={14} strokeWidth={1.75} />
+                    <span>แสดงแผงขวา</span>
+                  </>
+                )}
+              </motion.button>
+            )}
+
             {/* Expand Calendar Button (Full-Screen Mode) */}
             <motion.button
               type="button"
@@ -2214,7 +2801,7 @@ export default function DocumentTrackingClient({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#e0f2fe]/70 hover:bg-[#e0f2fe] dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0369a1] dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70 text-xs font-semibold transition-colors cursor-pointer"
             >
               <Maximize2 size={13} strokeWidth={2} />
-              <span>ขยายปฏิทิน</span>
+              <span>ขยายเต็มจอ</span>
             </motion.button>
           </div>
 
@@ -2326,8 +2913,9 @@ export default function DocumentTrackingClient({
           )}
         </div>
 
-        {/* Quick Tracking Status Lens Bar */}
-        <div className="pt-1 border-t border-[#f1f5f9] dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        {/* Prominent Response-Type Switcher + Quick Tracking Status Lens Bar */}
+        <div className="pt-2.5 border-t border-[#f1f5f9] dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5">
+          {renderResponseTypeBar()}
           {renderTrackingLensBar()}
         </div>
 
@@ -2467,22 +3055,22 @@ export default function DocumentTrackingClient({
         </div>
       )}
 
-      {/* Main Split Workspace: Calendar / Week / List (Left) + Inspector Panel (Right) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN */}
+      {/* Main Split Workspace: Wide Fluid Calendar (Left) + Slim Collapsible Inspector Rail (Right) */}
+      <div className="flex flex-col xl:flex-row gap-4 items-start">
+        {/* MAIN CALENDAR / WEEK / LIST WORKSPACE (takes all remaining width, or 100% when inspector is hidden) */}
         <div
-          className={`${
-            viewMode === "week" ? "xl:col-span-12" : "xl:col-span-8"
-          } bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-opacity ${
+          className={`flex-1 min-w-0 w-full bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-opacity ${
             isPlaceholderData || isFetching ? "opacity-80" : "opacity-100"
           }`}
         >
           {renderMainWorkspace(false)}
         </div>
 
-        {/* RIGHT COLUMN (Hidden in Week view since week columns already show full cards) */}
-        {viewMode !== "week" && (
-          <div className="xl:col-span-4">{renderInspectorPanel(false)}</div>
+        {/* SLIM INSPECTOR RAIL (310px on xl / 330px on 2xl, collapsible on demand) */}
+        {viewMode !== "week" && showInlineInspector && (
+          <div className="w-full xl:w-[310px] 2xl:w-[330px] shrink-0">
+            {renderInspectorPanel(false)}
+          </div>
         )}
       </div>
 
@@ -2642,9 +3230,12 @@ export default function DocumentTrackingClient({
                 </div>
               </div>
 
-              {/* Second Bar: Tracking Lenses inside Expanded Mode */}
+              {/* Second Bar: Response-Type Switcher + Tracking Lenses inside Expanded Mode */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {renderTrackingLensBar()}
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderResponseTypeBar()}
+                  {renderTrackingLensBar()}
+                </div>
                 {hasActiveFilters && (
                   <button
                     type="button"
@@ -2783,12 +3374,20 @@ export default function DocumentTrackingClient({
         localPos={localPos}
       />
 
-      {/* PO Response PDF Upload Modal (Local PO only) */}
+      {/* PO Response / Acknowledge Modal (Local PO only) */}
       {isLocalPoUser && (
         <DocumentResponseModal
           document={responseModalDoc}
           isOpen={!!responseModalDoc}
           onClose={() => setResponseModalDoc(null)}
+          onOpenDetail={() => {
+            if (!responseModalDoc) return;
+            const found =
+              calendarDocuments.find((d) => d.id === responseModalDoc.id) ??
+              urgentDocuments.find((d) => d.id === responseModalDoc.id);
+            setResponseModalDoc(null);
+            if (found) setSelectedDoc(found);
+          }}
           onSuccess={() => {
             setResponseModalDoc(null);
             handleRefreshAll();

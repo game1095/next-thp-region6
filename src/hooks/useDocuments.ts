@@ -6,11 +6,12 @@ import {
   useQueryClient,
   keepPreviousData,
 } from "@tanstack/react-query";
-import { doc_priority } from "@prisma/client";
+import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   getDocuments,
   getTrackingDocuments,
   submitDocumentResponse,
+  acknowledgeDocument,
   softDeleteDocument,
   bulkUpdateDocumentPublishStatus,
   bulkSoftDeleteDocuments,
@@ -44,6 +45,7 @@ export interface DocumentItem {
   department_id: number | null;
   doc_type_id?: number | null;
   priority: doc_priority | null;
+  response_type?: doc_response_type | null;
   is_pinned: boolean | null;
   is_published?: boolean | null;
   contact_phone: string | null;
@@ -166,6 +168,21 @@ export function useSubmitDocumentResponseMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (formData: FormData) => submitDocumentResponse(formData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+    },
+  });
+}
+
+/**
+ * TanStack Query mutation: Acknowledge an FYI ("โปรดทราบ") document (Local PO)
+ */
+export function useAcknowledgeDocumentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ documentId, note }: { documentId: number; note?: string }) =>
+      acknowledgeDocument(documentId, note),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });

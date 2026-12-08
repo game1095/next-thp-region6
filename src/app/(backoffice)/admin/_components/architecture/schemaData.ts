@@ -181,6 +181,16 @@ export const SCHEMA_ENUMS: SchemaEnum[] = [
     ],
   },
   {
+    name: "doc_response_type",
+    thaiTitle: "รูปแบบการตอบกลับเอกสาร",
+    description: "กำหนดรูปแบบการดำเนินการของ ปณ. ปลายทาง (ไม่ระบุ / ส่งไฟล์ตอบกลับ / โปรดทราบ)",
+    values: [
+      { value: "none", label: "ไม่ระบุ (เอกสารแจ้งเวียนทั่วไป ไม่ติดตามผล)", tone: "slate" },
+      { value: "file_response", label: "ส่งไฟล์ตอบกลับ (แนบไฟล์ PDF / เอกสาร)", tone: "sky" },
+      { value: "acknowledge_only", label: "โปรดทราบ (กดปุ่มรับทราบในระบบ)", tone: "emerald" },
+    ],
+  },
+  {
     name: "executive_branch",
     thaiTitle: "สายบังคับบัญชาทำเนียบผู้บริหาร",
     description: "กำหนดตำแหน่งการจัดวางบนผังโครงสร้างทำเนียบผู้บริหาร ปข.6 หน้าแรก",
@@ -355,6 +365,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "contact_phone", type: "VARCHAR(50)", nullable: true, description: "เบอร์โทรผู้ประสานงาน" },
       { name: "is_published", type: "BOOLEAN", nullable: true, defaultValue: "false", description: "สถานะเผยแพร่เอกสาร" },
       { name: "priority", type: "doc_priority", nullable: true, defaultValue: "normal", description: "ชั้นความเร็วเอกสาร" },
+      { name: "response_type", type: "doc_response_type", defaultValue: "none", description: "รูปแบบการตอบกลับของ ปณ. (ไม่ระบุ / ส่งไฟล์ตอบกลับ / โปรดทราบ)" },
       { name: "is_pinned", type: "BOOLEAN", nullable: true, defaultValue: "false", description: "ปักหมุดแสดงด้านบน" },
       {
         name: "created_by",
@@ -371,6 +382,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     indexes: [
       { name: "idx_documents_deleted_due_date", columns: ["deleted_at", "due_date"] },
       { name: "idx_documents_dept_deleted_due_date", columns: ["department_id", "deleted_at", "due_date"] },
+      { name: "idx_documents_deleted_response_due", columns: ["deleted_at", "response_type", "due_date"] },
     ],
   },
   {

@@ -10,7 +10,7 @@ import {
   type LegacyColumnDef,
 } from "@tanstack/react-table/legacy";
 import { flexRender, type SortingState } from "@tanstack/react-table";
-import type { doc_priority } from "@prisma/client";
+import type { doc_priority, doc_response_type } from "@prisma/client";
 import PriorityBadge from "@/components/shared/PriorityBadge";
 import DepartmentBadge, {
   departmentColors,
@@ -40,6 +40,7 @@ import {
   FileUp,
   Trash2,
   Calendar,
+  CalendarClock,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -47,7 +48,7 @@ import {
   RotateCcw,
   Pin,
   Paperclip,
-  AlertCircle,
+  AlertTriangle,
   FolderOpen,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
@@ -58,7 +59,12 @@ import DocumentCreateModal from "@/components/documents/DocumentCreateModal";
 import DocumentResponseModal, {
   type ResponseModalDocument,
 } from "@/components/documents/DocumentResponseModal";
-import DueDateBadge from "@/components/shared/DueDateBadge";
+import DocumentResponsesReviewModal from "@/components/documents/DocumentResponsesReviewModal";
+import DueDateBadge, { getDueDateMeta } from "@/components/shared/DueDateBadge";
+import ResponseTypeBadge, {
+  isAcknowledgeOnlyResponse,
+} from "@/components/shared/ResponseTypeBadge";
+import type { DocumentItem } from "@/hooks/useDocuments";
 import LocalPoPendingAckSection from "./_components/LocalPoPendingAckSection";
 import { motion } from "framer-motion";
 import { fadeUpVariants, smoothTransition } from "@/lib/animations";
@@ -103,7 +109,9 @@ interface DashboardDocument {
   id: number;
   doc_no?: string | null;
   title: string;
+  content?: string | null;
   priority?: doc_priority | null;
+  response_type?: doc_response_type | null;
   doc_date?: Date | string | null;
   due_date?: Date | string | null;
   is_pinned?: boolean | null;
@@ -113,7 +121,7 @@ interface DashboardDocument {
   document_files?: { id: number }[];
   document_links?: { id: number }[];
   document_acknowledgements?: DocumentAckItem[];
-  users?: { id: number; full_name: string; username: string } | null;
+  users?: { id: number; full_name: string; username?: string } | null;
 }
 
 interface AuditLogItem {
@@ -121,7 +129,7 @@ interface AuditLogItem {
   action: string;
   table_name: string;
   created_at?: Date | string | null;
-  users?: { id: number; full_name: string; username: string } | null;
+  users?: { id: number; full_name: string; username?: string } | null;
 }
 
 interface DashboardStats {
@@ -193,13 +201,19 @@ const getAuditBadgeStyle = (action: string) => {
     };
   }
   if (upper.includes("RESPONSE_") || upper.includes("ACKNOWLEDGE")) {
+    const isAckAction = upper.includes("ACKNOWLEDGE");
     return {
-      dot: "bg-[#0284c7]",
-      badge:
-        "bg-[#e0f2fe] text-[#0369a1] border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60",
-      label: upper.includes("UPDATE_RESPONSE")
-        ? "อัปเดตไฟล์ตอบกลับ"
-        : "ส่งไฟล์ตอบกลับ",
+      dot: isAckAction ? "bg-teal-500" : "bg-[#0284c7]",
+      badge: isAckAction
+        ? "bg-teal-50 text-[#0f766e] border-teal-200/80 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60"
+        : "bg-[#e0f2fe] text-[#0369a1] border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60",
+      label: upper.includes("UPDATE_ACKNOWLEDGE")
+        ? "อัปเดตการรับทราบ"
+        : isAckAction
+          ? "รับทราบเอกสาร"
+          : upper.includes("UPDATE_RESPONSE")
+            ? "อัปเดตไฟล์ตอบกลับ"
+            : "ส่งไฟล์ตอบกลับ",
     };
   }
   if (
@@ -255,6 +269,8 @@ export default function DashboardClient({
   const router = useRouter();
   const [responseModalDoc, setResponseModalDoc] =
     useState<ResponseModalDocument | null>(null);
+  const [reviewModalDoc, setReviewModalDoc] =
+    useState<DashboardDocument | null>(null);
   const [locallyAcknowledgedIds, setLocallyAcknowledgedIds] = useState<
     number[]
   >([]);
@@ -357,7 +373,21 @@ export default function DashboardClient({
         id: targetDoc.id,
         doc_no: targetDoc.doc_no,
         title: targetDoc.title,
+        content: targetDoc.content,
+        priority: targetDoc.priority,
+        department: targetDoc.departments
+          ? {
+              code: targetDoc.departments.code,
+              name: targetDoc.departments.name,
+            }
+          : null,
+        doc_date: targetDoc.doc_date,
+        filesCount: targetDoc.document_files?.length || 0,
+        linksCount: targetDoc.document_links?.length || 0,
         due_date: targetDoc.due_date,
+        response_type: targetDoc.response_type,
+        isAcknowledged: Boolean(userAck?.is_acknowledged),
+        existingNote: userAck?.response_note,
         existingResponse: userAck?.response_file_url
           ? {
               file_name: userAck.response_file_name,
@@ -546,10 +576,64 @@ export default function DashboardClient({
   const poCompletedAcks = data.stats.completedAcksCount ?? 0;
   const poPendingAcks = data.stats.pendingAcksCount ?? 0;
   const poTotalAssigned = data.stats.totalAssignedDocs ?? 0;
-  const poAckPercentage =
-    poTotalAssigned > 0
-      ? Math.round((poCompletedAcks / poTotalAssigned) * 100)
-      : 100;
+
+  const poMetrics = useMemo(() => {
+    // Only subtract optimistic acks that haven't been flushed out of server pendingAcks yet
+    const pendingServerDocIds = new Set(
+      (data.pendingAcks || [])
+        .map((ack) => ack.documents?.id)
+        .filter((id): id is number => typeof id === "number"),
+    );
+    const localDelta = locallyAcknowledgedIds.filter((id) =>
+      pendingServerDocIds.has(id),
+    ).length;
+    const effectivePending = Math.max(0, poPendingAcks - localDelta);
+    const effectiveCompleted = Math.min(
+      poTotalAssigned,
+      poCompletedAcks + localDelta,
+    );
+    const effectivePercentage =
+      poTotalAssigned > 0
+        ? Math.min(100, Math.round((effectiveCompleted / poTotalAssigned) * 100))
+        : 100;
+
+    let ackOnlyPending = 0;
+    let filePending = 0;
+    let overduePending = 0;
+    let dueSoonPending = 0;
+
+    for (const doc of pendingAckDocuments) {
+      if (isAcknowledgeOnlyResponse(doc.response_type)) {
+        ackOnlyPending += 1;
+      } else {
+        filePending += 1;
+      }
+      const dueMeta = getDueDateMeta(doc.due_date);
+      if (dueMeta?.tone === "overdue") {
+        overduePending += 1;
+      } else if (dueMeta?.tone === "today" || dueMeta?.tone === "soon") {
+        dueSoonPending += 1;
+      }
+    }
+
+    return {
+      effectivePending,
+      effectiveCompleted,
+      effectivePercentage,
+      ackOnlyPending,
+      filePending,
+      overduePending,
+      dueSoonPending,
+      urgentDeadlineCount: overduePending + dueSoonPending,
+    };
+  }, [
+    data.pendingAcks,
+    locallyAcknowledgedIds,
+    poPendingAcks,
+    poCompletedAcks,
+    poTotalAssigned,
+    pendingAckDocuments,
+  ]);
 
   // TanStack Table columns (design.md v2.0)
   const dashboardColumns = useMemo<LegacyColumnDef<DashboardDocument>[]>(
@@ -656,7 +740,7 @@ export default function DashboardClient({
       },
       {
         id: "due_date",
-        header: "กำหนดส่งงาน",
+        header: "กำหนดดำเนินการ",
         accessorFn: (row) =>
           row.due_date ? new Date(row.due_date).getTime() : 0,
         cell: ({ row }) => {
@@ -670,6 +754,7 @@ export default function DashboardClient({
             data.role === "local_po_user" && userAck
               ? Boolean(userAck.is_acknowledged)
               : totalTarget > 0 && ackCount === totalTarget;
+          const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
 
           return (
             <DueDateBadge
@@ -677,7 +762,13 @@ export default function DashboardClient({
               variant="table"
               isCompleted={isCompleted}
               completedLabel={
-                data.role === "local_po_user" ? "ส่งไฟล์แล้ว" : "ส่งครบแล้ว"
+                isAckOnly
+                  ? data.role === "local_po_user"
+                    ? "รับทราบแล้ว"
+                    : "รับทราบครบแล้ว"
+                  : data.role === "local_po_user"
+                    ? "ส่งไฟล์แล้ว"
+                    : "ส่งครบแล้ว"
               }
             />
           );
@@ -689,7 +780,7 @@ export default function DashboardClient({
       },
       {
         id: "acknowledgement",
-        header: () => <div className="text-center">การส่งไฟล์ตอบกลับ</div>,
+        header: () => <div className="text-center">การตอบกลับ / รับทราบ</div>,
         accessorFn: (row) => {
           const userAck =
             data.role === "local_po_user" && row.document_acknowledgements
@@ -703,6 +794,7 @@ export default function DashboardClient({
         },
         cell: ({ row }) => {
           const doc = row.original;
+          const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
           const userAck =
             data.role === "local_po_user" && doc.document_acknowledgements
               ? doc.document_acknowledgements[0]
@@ -719,10 +811,22 @@ export default function DashboardClient({
             <div className="flex items-center justify-center whitespace-nowrap">
               {data.role === "local_po_user" && userAck ? (
                 userAck.is_acknowledged ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedDoc(doc);
+                    }}
+                    title={
+                      isAckOnly
+                        ? "คลิกดูรายละเอียดและหมายเหตุการรับทราบ"
+                        : "คลิกดูรายละเอียดและไฟล์ที่ส่งไว้"
+                    }
+                    className="inline-flex items-center justify-center gap-1 min-w-[126px] px-2.5 py-1 rounded-[8px] text-[11px] font-medium bg-[#ecfdf5] hover:bg-emerald-100/80 text-[#059669] dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70 transition-colors cursor-pointer"
+                  >
                     <CheckCircle2 size={12} strokeWidth={2} />
-                    <span>ส่งไฟล์แล้ว</span>
-                  </span>
+                    <span>{isAckOnly ? "รับทราบแล้ว" : "ส่งไฟล์แล้ว"}</span>
+                  </button>
                 ) : (
                   <motion.button
                     type="button"
@@ -731,30 +835,64 @@ export default function DashboardClient({
                       e.stopPropagation();
                       handleQuickAcknowledge(doc.id);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white shadow-[0_1px_2px_0_rgba(2,132,199,0.28)] transition-colors cursor-pointer"
+                    className={`inline-flex items-center justify-center gap-1.5 min-w-[126px] px-3 py-1 rounded-[8px] text-[11px] font-semibold text-white transition-colors cursor-pointer ${
+                      isAckOnly
+                        ? "bg-teal-600 hover:bg-teal-700 active:bg-teal-800 shadow-[0_1px_2px_0_rgba(13,148,136,0.28)]"
+                        : "bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] shadow-[0_1px_2px_0_rgba(2,132,199,0.28)]"
+                    }`}
                   >
-                    <FileUp size={12} strokeWidth={2} />
-                    <span>ส่งไฟล์ตอบกลับ</span>
+                    {isAckOnly ? (
+                      <>
+                        <CheckCircle2 size={12} strokeWidth={2} />
+                        <span>กดรับทราบ</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileUp size={12} strokeWidth={2} />
+                        <span>ส่งไฟล์ตอบกลับ</span>
+                      </>
+                    )}
                   </motion.button>
                 )
               ) : totalTarget > 0 ? (
-                <div className="inline-flex flex-col items-center gap-1 min-w-[72px]">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setReviewModalDoc(doc);
+                  }}
+                  title={
+                    isAckOnly
+                      ? `คลิกติดตามการรับทราบ (${ackCount}/${totalTarget} ปณ.)`
+                      : `คลิกตรวจไฟล์ตอบกลับ (${ackCount}/${totalTarget} ปณ.)`
+                  }
+                  className="inline-flex flex-col items-center gap-1 min-w-[76px] group/track cursor-pointer"
+                >
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium border ${isComplete
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium border transition-colors ${isComplete
                         ? "bg-[#ecfdf5] text-[#059669] border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/70"
-                        : "bg-[#f8fafc] text-[#334155] border-[#e2e8f0] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+                        : "bg-[#f8fafc] group-hover/track:bg-[#e0f2fe]/60 text-[#334155] border-[#e2e8f0] group-hover/track:border-sky-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
                       }`}
                   >
                     {ackCount}/{totalTarget} ปณ.
                   </span>
                   <div className="w-14 h-1 rounded-full bg-[#f1f5f9] dark:bg-slate-800 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${isComplete ? "bg-[#10b981]" : "bg-[#0284c7]"
+                      className={`h-full rounded-full transition-all ${isComplete ? "bg-[#10b981]" : isAckOnly ? "bg-teal-500" : "bg-[#0284c7]"
                         }`}
                       style={{ width: `${ratio}%` }}
                     />
                   </div>
-                </div>
+                  <span
+                    className={`text-[9.5px] font-medium ${
+                      isAckOnly
+                        ? "text-[#0f766e] dark:text-teal-400"
+                        : "text-[#64748b] dark:text-slate-400"
+                    }`}
+                  >
+                    {isAckOnly ? "โปรดทราบ" : "ส่งไฟล์"}
+                  </span>
+                </button>
               ) : (
                 <span className="text-[#94a3b8] text-xs">-</span>
               )}
@@ -895,13 +1033,14 @@ export default function DashboardClient({
                 )}
               </div>
               <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-                ติดตามสถานะบันทึกข้อความ คำสั่งการ
-                และการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์ในสังกัด
+                {data.role === "local_po_user"
+                  ? "ติดตามบันทึกข้อความ คำสั่งการ กดรับทราบเอกสาร และการส่งไฟล์ตอบกลับของที่ทำการ"
+                  : "ติดตามสถานะบันทึกข้อความ คำสั่งการ การกดรับทราบ และการส่งไฟล์ตอบกลับของที่ทำการไปรษณีย์ในสังกัด"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
             {canCreateDoc && (
               <motion.button
                 type="button"
@@ -912,6 +1051,32 @@ export default function DashboardClient({
                 <PlusCircle size={17} strokeWidth={1.75} />
                 <span>สร้างบันทึกข้อความ</span>
               </motion.button>
+            )}
+            {data.role === "local_po_user" && (
+              <>
+                <Link
+                  href="/documents/tracking"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:hover:bg-slate-800 text-xs font-medium text-[#334155] dark:text-slate-200 shadow-[0_1px_2px_0_rgba(15,23,42,0.04)] transition-all"
+                >
+                  <CalendarClock
+                    size={15}
+                    strokeWidth={1.75}
+                    className="text-[#0284c7] dark:text-sky-400"
+                  />
+                  <span>ปฏิทินกำหนดส่ง</span>
+                </Link>
+                <Link
+                  href="/documents"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:hover:bg-slate-800 text-xs font-medium text-[#334155] dark:text-slate-200 shadow-[0_1px_2px_0_rgba(15,23,42,0.04)] transition-all"
+                >
+                  <FolderOpen
+                    size={15}
+                    strokeWidth={1.75}
+                    className="text-[#64748b] dark:text-slate-400"
+                  />
+                  <span>คลังเอกสารทั้งหมด</span>
+                </Link>
+              </>
             )}
           </div>
         </div>
@@ -952,7 +1117,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  อัตราการส่งไฟล์ตอบกลับ
+                  อัตราการตอบกลับ / รับทราบ
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 size={17} strokeWidth={1.75} />
@@ -990,7 +1155,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  รอ ปณ. ส่งไฟล์
+                  รอ ปณ. ดำเนินการ
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Clock3 size={17} strokeWidth={1.75} />
@@ -1005,7 +1170,7 @@ export default function DashboardClient({
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {adminPendingAcks > 0
                   ? "คลิกเพื่อกรองรายการรอดำเนินการ"
-                  : "ส่งไฟล์ตอบกลับครบทุกรายการแล้ว"}
+                  : "ดำเนินการตอบกลับ/รับทราบครบทุกรายการแล้ว"}
               </span>
             </motion.div>
 
@@ -1076,7 +1241,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  ที่ทำการส่งไฟล์แล้ว
+                  ที่ทำการตอบกลับ / รับทราบแล้ว
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 size={17} strokeWidth={1.75} />
@@ -1111,7 +1276,7 @@ export default function DashboardClient({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  รอที่ทำการส่งไฟล์
+                  รอที่ทำการดำเนินการ
                 </span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Clock3 size={17} strokeWidth={1.75} />
@@ -1125,16 +1290,203 @@ export default function DashboardClient({
               </div>
               <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
                 {deptPendingAcks > 0
-                  ? "คลิกเพื่อดูรายการที่รอส่งไฟล์"
-                  : "ส่งไฟล์ตอบกลับครบทุกรายการแล้ว"}
+                  ? "คลิกเพื่อดูรายการที่รอดำเนินการ"
+                  : "ตอบกลับและรับทราบครบทุกรายการแล้ว"}
               </span>
             </motion.div>
           </div>
         )}
 
-        {/* Metric Cards for Local PO User */}
+        {/* Metric Cards for Local PO User — 4-Column Executive Strip (design.md v2.0) */}
         {data.role === "local_po_user" && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Card 1: Pending Action Queue (Primary Focus) */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => {
+                if (poMetrics.effectivePending > 0) scrollToPendingAckSection();
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-[14px] border p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${
+                poMetrics.effectivePending > 0
+                  ? "border-amber-200/90 dark:border-amber-900/60 hover:border-amber-300 dark:hover:border-amber-800 cursor-pointer"
+                  : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  รอตอบกลับ / รับทราบ
+                </span>
+                <span
+                  className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${
+                    poMetrics.effectivePending > 0
+                      ? "bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400"
+                      : "bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400"
+                  }`}
+                >
+                  {poMetrics.effectivePending > 0 ? (
+                    <Clock3 size={17} strokeWidth={1.75} />
+                  ) : (
+                    <CheckCircle2 size={17} strokeWidth={1.75} />
+                  )}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span
+                  className={`text-2xl sm:text-[28px] font-semibold font-mono tracking-tight ${
+                    poMetrics.effectivePending > 0
+                      ? "text-[#d97706] dark:text-amber-400"
+                      : "text-[#059669] dark:text-emerald-400"
+                  }`}
+                >
+                  {poMetrics.effectivePending}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                {poMetrics.effectivePending > 0 ? (
+                  <>
+                    {poMetrics.ackOnlyPending > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/50 text-[#0f766e] dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 font-medium">
+                        โปรดทราบ{" "}
+                        <span className="font-mono font-semibold">
+                          {poMetrics.ackOnlyPending}
+                        </span>
+                      </span>
+                    )}
+                    {poMetrics.filePending > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 font-medium">
+                        ส่งไฟล์{" "}
+                        <span className="font-mono font-semibold">
+                          {poMetrics.filePending}
+                        </span>
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-[#059669] dark:text-emerald-400 font-medium">
+                    ดำเนินการครบทุกฉบับแล้ว
+                  </span>
+                )}
+              </div>
+            </motion.div>
+
+            {/* Card 2: Deadline Radar (Overdue & Due Soon <= 3 days) */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => {
+                if (poMetrics.urgentDeadlineCount > 0)
+                  scrollToPendingAckSection();
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-[14px] border p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${
+                poMetrics.overduePending > 0
+                  ? "border-rose-200/90 dark:border-rose-900/60 hover:border-rose-300 dark:hover:border-rose-800 cursor-pointer"
+                  : poMetrics.dueSoonPending > 0
+                    ? "border-amber-200/80 dark:border-amber-900/60 hover:border-amber-300 cursor-pointer"
+                    : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  เกินกำหนด / ใกล้ครบกำหนด
+                </span>
+                <span
+                  className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${
+                    poMetrics.overduePending > 0
+                      ? "bg-[#fef2f2] dark:bg-rose-950/60 text-[#ef4444] dark:text-rose-400"
+                      : poMetrics.dueSoonPending > 0
+                        ? "bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400"
+                        : "bg-[#f1f5f9] dark:bg-slate-800 text-[#64748b] dark:text-slate-400"
+                  }`}
+                >
+                  {poMetrics.overduePending > 0 ? (
+                    <AlertTriangle size={17} strokeWidth={1.75} />
+                  ) : (
+                    <CalendarClock size={17} strokeWidth={1.75} />
+                  )}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-3">
+                <span
+                  className={`text-2xl sm:text-[28px] font-semibold font-mono tracking-tight ${
+                    poMetrics.overduePending > 0
+                      ? "text-[#dc2626] dark:text-rose-400"
+                      : poMetrics.dueSoonPending > 0
+                        ? "text-[#d97706] dark:text-amber-400"
+                        : "text-[#0f172a] dark:text-white"
+                  }`}
+                >
+                  {poMetrics.urgentDeadlineCount}
+                </span>
+                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                {poMetrics.urgentDeadlineCount > 0 ? (
+                  <>
+                    {poMetrics.overduePending > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef2f2] dark:bg-rose-950/50 text-[#dc2626] dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 font-semibold">
+                        เลยกำหนด{" "}
+                        <span className="font-mono">
+                          {poMetrics.overduePending}
+                        </span>
+                      </span>
+                    )}
+                    {poMetrics.dueSoonPending > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fffbeb] dark:bg-amber-950/50 text-[#b45309] dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 font-medium">
+                        ภายใน 3 วัน{" "}
+                        <span className="font-mono">
+                          {poMetrics.dueSoonPending}
+                        </span>
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-[#94a3b8]">
+                    ไม่มีรายการเร่งด่วนด้านเวลา
+                  </span>
+                )}
+              </div>
+            </motion.div>
+
+            {/* Card 3: Completed Progress (replaces removed right-sidebar status widget) */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  ดำเนินการแล้ว
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 mt-3">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#059669] dark:text-emerald-400 tracking-tight">
+                    {poMetrics.effectiveCompleted}
+                  </span>
+                  <span className="text-xs font-mono text-[#94a3b8]">
+                    / {poTotalAssigned} ฉบับ
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 font-mono text-[11px] font-semibold">
+                  {poMetrics.effectivePercentage}%
+                </span>
+              </div>
+              <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-1.5 rounded-full mt-3 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${poMetrics.effectivePercentage}%` }}
+                  transition={smoothTransition}
+                  className="bg-[#10b981] h-full rounded-full"
+                />
+              </div>
+            </motion.div>
+
+            {/* Card 4: Total Assigned Documents */}
             <motion.div
               whileHover={{ y: -2 }}
               transition={smoothTransition}
@@ -1154,69 +1506,8 @@ export default function DashboardClient({
                 </span>
                 <span className="text-xs text-[#94a3b8]">ฉบับ</span>
               </div>
-              <span className="text-[11px] text-[#94a3b8] mt-2">
+              <span className="text-[11px] text-[#94a3b8] mt-2.5">
                 จากสำนักงานไปรษณีย์เขต 6
-              </span>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ y: -2 }}
-              transition={smoothTransition}
-              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  ส่งไฟล์แล้ว
-                </span>
-                <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <CheckCircle2 size={17} strokeWidth={1.75} />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#059669] dark:text-emerald-400 tracking-tight">
-                  {poCompletedAcks}
-                </span>
-                <span className="text-xs font-mono text-[#94a3b8]">
-                  ฉบับ ({poAckPercentage}%)
-                </span>
-              </div>
-              <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${poAckPercentage}%` }}
-                  transition={smoothTransition}
-                  className="bg-[#10b981] h-full rounded-full"
-                />
-              </div>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ y: -2 }}
-              transition={smoothTransition}
-              onClick={() => {
-                if (poPendingAcks > 0) scrollToPendingAckSection();
-              }}
-              className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between ${poPendingAcks > 0 ? "cursor-pointer" : ""
-                }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                  ค้างส่งไฟล์ตอบกลับ
-                </span>
-                <span className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <Clock3 size={17} strokeWidth={1.75} />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-1.5 mt-3">
-                <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#d97706] dark:text-amber-400 tracking-tight">
-                  {poPendingAcks}
-                </span>
-                <span className="text-xs text-[#94a3b8]">ฉบับ</span>
-              </div>
-              <span className="text-[11px] text-[#d97706]/85 dark:text-amber-400/80 mt-2">
-                {poPendingAcks > 0
-                  ? "คลิกเพื่อไปยังรายการที่ยังไม่ส่งไฟล์ตอบกลับ"
-                  : "ดำเนินการส่งไฟล์ตอบกลับครบทั้งหมดแล้ว"}
               </span>
             </motion.div>
           </div>
@@ -1234,10 +1525,22 @@ export default function DashboardClient({
         />
       )}
 
-      {/* 3. Main Two-Column Executive Layout (8:4 on xl / 9:3 on 2xl) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
-        {/* Left Column: Elevated Document Worklist Table (design.md data-table-container) */}
-        <div className="xl:col-span-8 2xl:col-span-9 min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden">
+      {/* 3. Main Document Worklist Section (Full-Width for Local PO; Two-Column for Admin/Department) */}
+      <div
+        className={
+          data.role === "local_po_user"
+            ? "w-full"
+            : "grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start"
+        }
+      >
+        {/* Left / Full-Width Column: Elevated Document Worklist Table (design.md data-table-container) */}
+        <div
+          className={`${
+            data.role === "local_po_user"
+              ? "w-full"
+              : "xl:col-span-8 2xl:col-span-9"
+          } min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden`}
+        >
           {/* Integrated Header & Omni-Filter Toolbar */}
           <div className="p-4 sm:p-5 border-b border-[#e2e8f0] dark:border-slate-800 space-y-4">
             {/* Top Row: Heading + Segmented Status Tabs */}
@@ -1590,6 +1893,7 @@ export default function DashboardClient({
                     (a) => a.is_acknowledged,
                   ).length || 0;
                 const totalTarget = doc.document_acknowledgements?.length || 0;
+                const isAckOnly = isAcknowledgeOnlyResponse(doc.response_type);
 
                 return (
                   <div
@@ -1605,6 +1909,12 @@ export default function DashboardClient({
                           name={doc.departments?.name}
                         />
                         <DocumentTypeBadge name={doc.document_types?.name} />
+                        {totalTarget > 0 && (
+                          <ResponseTypeBadge
+                            responseType={doc.response_type}
+                            variant="compact"
+                          />
+                        )}
                       </div>
                       <span className="text-[11px] font-mono text-[#94a3b8]">
                         {formatThaiShortDate(doc.doc_date)}
@@ -1632,16 +1942,20 @@ export default function DashboardClient({
                           <DueDateBadge
                             dueDate={doc.due_date}
                             variant="compact"
-                            prefixLabel="กำหนดส่ง"
+                            prefixLabel={isAckOnly ? "กำหนดรับทราบ" : "กำหนดส่ง"}
                             isCompleted={
                               data.role === "local_po_user" && userAck
                                 ? Boolean(userAck.is_acknowledged)
                                 : totalTarget > 0 && ackCount === totalTarget
                             }
                             completedLabel={
-                              data.role === "local_po_user"
-                                ? "ส่งไฟล์แล้ว"
-                                : "ส่งครบแล้ว"
+                              isAckOnly
+                                ? data.role === "local_po_user"
+                                  ? "รับทราบแล้ว"
+                                  : "รับทราบครบแล้ว"
+                                : data.role === "local_po_user"
+                                  ? "ส่งไฟล์แล้ว"
+                                  : "ส่งครบแล้ว"
                             }
                           />
                         </div>
@@ -1657,22 +1971,38 @@ export default function DashboardClient({
                           userAck.is_acknowledged ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#059669] border border-emerald-200/80">
                               <CheckCircle2 size={12} strokeWidth={2} />
-                              <span>ส่งไฟล์แล้ว</span>
+                              <span>{isAckOnly ? "รับทราบแล้ว" : "ส่งไฟล์แล้ว"}</span>
                             </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleQuickAcknowledge(doc.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-[#0284c7] text-white cursor-pointer"
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-[11px] font-semibold text-white cursor-pointer ${
+                                isAckOnly ? "bg-teal-600" : "bg-[#0284c7]"
+                              }`}
                             >
-                              <FileUp size={12} strokeWidth={2} />
-                              <span>ส่งไฟล์ตอบกลับ</span>
+                              {isAckOnly ? (
+                                <>
+                                  <CheckCircle2 size={12} strokeWidth={2} />
+                                  <span>กดรับทราบ</span>
+                                </>
+                              ) : (
+                                <>
+                                  <FileUp size={12} strokeWidth={2} />
+                                  <span>ส่งไฟล์ตอบกลับ</span>
+                                </>
+                              )}
                             </button>
                           )
                         ) : totalTarget > 0 ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#f1f5f9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
-                            ส่งไฟล์แล้ว {ackCount}/{totalTarget} ปณ.
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setReviewModalDoc(doc)}
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#f1f5f9] hover:bg-[#e0f2fe] dark:bg-slate-800 text-[#334155] dark:text-slate-300 cursor-pointer"
+                          >
+                            {isAckOnly ? "รับทราบแล้ว" : "ส่งไฟล์แล้ว"}{" "}
+                            {ackCount}/{totalTarget} ปณ.
+                          </button>
                         ) : null}
                       </div>
 
@@ -1744,8 +2074,9 @@ export default function DashboardClient({
           </div>
         </div>
 
-        {/* Right Column: Elevated Operations & Activity Widgets */}
-        <div className="xl:col-span-4 2xl:col-span-3 min-w-0 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5">
+        {/* Right Column: Elevated Operations & Activity Widgets (Admin & Department only) */}
+        {data.role !== "local_po_user" && (
+          <div className="xl:col-span-4 2xl:col-span-3 min-w-0 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5">
           {/* Widget 1: Role-Based Quick Actions */}
           {data.role === "admin" && (
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3">
@@ -1966,7 +2297,7 @@ export default function DashboardClient({
               <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
-                    ความคืบหน้าการส่งไฟล์ตอบกลับ
+                    ความคืบหน้าการตอบกลับ / รับทราบ
                   </h3>
                   <span className="font-mono text-xs font-semibold text-[#059669] dark:text-emerald-400">
                     {deptAckPercentage}%
@@ -1981,7 +2312,7 @@ export default function DashboardClient({
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <div className="p-3 rounded-[10px] bg-[#ecfdf5]/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50">
                     <span className="text-[11px] text-[#059669] dark:text-emerald-400 block">
-                      ส่งไฟล์แล้ว
+                      ดำเนินการแล้ว
                     </span>
                     <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
                       {deptCompletedAcks}
@@ -1989,157 +2320,12 @@ export default function DashboardClient({
                   </div>
                   <div className="p-3 rounded-[10px] bg-[#fffbeb]/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50">
                     <span className="text-[11px] text-[#d97706] dark:text-amber-400 block">
-                      รอส่งไฟล์
+                      รอดำเนินการ
                     </span>
                     <span className="font-mono text-lg font-semibold text-[#0f172a] dark:text-white">
                       {deptPendingAcks}
                     </span>
                   </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {data.role === "local_po_user" && (
-            <>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider truncate">
-                    สถานะที่ทำการ ({data.localPo?.name || "ปณ."})
-                  </h3>
-                  <span className="font-mono text-xs font-semibold text-[#059669] dark:text-emerald-400">
-                    {poAckPercentage}%
-                  </span>
-                </div>
-
-                <div className="w-full bg-[#f1f5f9] dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                  <div
-                    className="bg-[#10b981] h-full rounded-full transition-all"
-                    style={{ width: `${poAckPercentage}%` }}
-                  />
-                </div>
-
-                <div className="p-3.5 rounded-[10px] bg-[#f8fafc] dark:bg-slate-800/50 border border-[#e2e8f0] dark:border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#64748b] dark:text-slate-400 flex items-center gap-1.5">
-                      <AlertCircle
-                        size={13}
-                        strokeWidth={1.75}
-                        className="text-[#f59e0b]"
-                      />
-                      <span>คำสั่งรอส่งไฟล์ตอบกลับ</span>
-                    </span>
-                    <span
-                      className={`font-mono font-semibold ${poPendingAcks > 0
-                          ? "text-[#d97706] dark:text-amber-400"
-                          : "text-[#059669] dark:text-emerald-400"
-                        }`}
-                    >
-                      {poPendingAcks} ฉบับ
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#64748b] dark:text-slate-400 flex items-center gap-1.5">
-                      <CheckCircle2
-                        size={13}
-                        strokeWidth={1.75}
-                        className="text-[#10b981]"
-                      />
-                      <span>ส่งไฟล์ตอบกลับแล้ว</span>
-                    </span>
-                    <span className="font-mono font-semibold text-[#059669] dark:text-emerald-400">
-                      {poCompletedAcks} ฉบับ
-                    </span>
-                  </div>
-                </div>
-
-                {poPendingAcks > 0 && (
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.98 }}
-                    onClick={scrollToPendingAckSection}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-[10px] bg-[#fffbeb] hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-[#b45309] dark:text-amber-300 font-semibold text-xs transition-colors border border-amber-200/80 dark:border-amber-800/70 cursor-pointer"
-                  >
-                    <Clock3 size={14} strokeWidth={1.75} />
-                    <span>ดูรายการที่ยังไม่ส่งไฟล์ตอบกลับ</span>
-                  </motion.button>
-                )}
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-5 space-y-3">
-                <h3 className="text-xs font-semibold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
-                  ทางลัดที่ใช้บ่อย
-                </h3>
-                <div className="space-y-1.5">
-                  <Link
-                    href="/documents"
-                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <FolderOpen size={16} strokeWidth={1.75} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
-                          คลังเอกสารทั้งหมด
-                        </p>
-                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
-                          ค้นหาคำสั่งและเอกสารย้อนหลัง
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.75}
-                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
-                    />
-                  </Link>
-                  <Link
-                    href="/news"
-                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/60 text-[#f59e0b] dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <Megaphone size={16} strokeWidth={1.75} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
-                          ข่าวประชาสัมพันธ์
-                        </p>
-                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
-                          ประกาศและข่าวสาร ปข.6
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.75}
-                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
-                    />
-                  </Link>
-                  <Link
-                    href="/contacts"
-                    className="flex items-center justify-between p-2.5 rounded-[10px] border border-transparent hover:border-[#e2e8f0] dark:hover:border-slate-700 hover:bg-[#f8fafc] dark:hover:bg-slate-800/60 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <Phone size={16} strokeWidth={1.75} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[13px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] transition-colors leading-tight truncate">
-                          สมุดหมายเลขโทรศัพท์
-                        </p>
-                        <span className="text-[11px] text-[#64748b] dark:text-slate-400 block mt-0.5 truncate">
-                          เบอร์สายตรงและติดต่อภายใน
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.75}
-                      className="text-[#94a3b8] group-hover:text-[#0284c7] group-hover:translate-x-0.5 transition-all shrink-0"
-                    />
-                  </Link>
                 </div>
               </div>
             </>
@@ -2214,7 +2400,8 @@ export default function DashboardClient({
               )}
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Document Detail In-App Modal */}
@@ -2281,12 +2468,38 @@ export default function DashboardClient({
           currentUser={user}
         />
       )}
-      {/* PO Response PDF Upload Modal (Local PO only) */}
+      {/* Split-Screen Responses / Acknowledgment Tracking Modal */}
+      <DocumentResponsesReviewModal
+        document={
+          reviewModalDoc
+            ? ((displayDocs.find((d) => d.id === reviewModalDoc.id) ??
+                data.recentDocs?.find((d) => d.id === reviewModalDoc.id) ??
+                reviewModalDoc) as unknown as DocumentItem)
+            : null
+        }
+        isOpen={!!reviewModalDoc}
+        onClose={() => setReviewModalDoc(null)}
+        onOpenDetail={(doc) => setSelectedDoc(doc as DashboardDocument)}
+        isLocalPoUser={data.role === "local_po_user"}
+        localPos={localPos}
+      />
+
+      {/* PO Response / Acknowledge Modal (Local PO only) */}
       {data.role === "local_po_user" && (
         <DocumentResponseModal
           document={responseModalDoc}
           isOpen={!!responseModalDoc}
           onClose={() => setResponseModalDoc(null)}
+          onOpenDetail={() => {
+            if (!responseModalDoc) return;
+            const found =
+              pendingAckDocuments.find((d) => d.id === responseModalDoc.id) ??
+              displayDocs.find((d) => d.id === responseModalDoc.id) ??
+              (data.assignedDocs || []).find((d) => d.id === responseModalDoc.id) ??
+              (data.recentDocs || []).find((d) => d.id === responseModalDoc.id);
+            setResponseModalDoc(null);
+            if (found) setSelectedDoc(found);
+          }}
           onSuccess={() => {
             if (responseModalDoc?.id) {
               setLocallyAcknowledgedIds((prev) =>

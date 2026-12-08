@@ -28,6 +28,9 @@ interface LocalPo {
   id: number;
   po_code: string;
   name: string;
+  province?: string | null;
+  postcode?: string | null;
+  contact_info?: string | null;
 }
 
 interface CurrentUser {
