@@ -3,6 +3,8 @@ import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { getNextDepartmentDocNo } from '@/actions/documents';
+import { getCurrentBangkokBeYear } from '@/lib/doc-number';
 import DocumentForm from './DocumentForm';
 import { user_role } from '@prisma/client';
 
@@ -34,11 +36,21 @@ export default async function NewDocumentPage() {
     }),
   ]);
 
+  const defaultDeptId =
+    session.user.role === user_role.department_user && session.user.department_id
+      ? session.user.department_id
+      : departments[0]?.id;
+
+  const initialDocNoInfo = defaultDeptId
+    ? await getNextDepartmentDocNo(defaultDeptId, getCurrentBangkokBeYear())
+    : null;
+
   return (
     <DocumentForm
       departments={departments}
       docTypes={docTypes}
       localPos={localPos}
+      initialDocNoInfo={initialDocNoInfo}
     />
   );
 }

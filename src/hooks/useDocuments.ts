@@ -10,6 +10,7 @@ import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   getDocuments,
   getTrackingDocuments,
+  getDocumentRegistry,
   submitDocumentResponse,
   acknowledgeDocument,
   softDeleteDocument,
@@ -17,10 +18,13 @@ import {
   bulkSoftDeleteDocuments,
   type GetDocumentsFilter,
   type GetTrackingDocumentsFilter,
+  type GetDocumentRegistryFilter,
+  type RegistryDepartmentSummaryItem,
 } from "@/actions/documents";
 
 export const DOCUMENTS_QUERY_KEY = "documents" as const;
 export const TRACKING_DOCUMENTS_QUERY_KEY = "tracking-documents" as const;
+export const REGISTRY_DOCUMENTS_QUERY_KEY = "registry-documents" as const;
 
 export interface DocumentDepartment {
   id: number;
@@ -133,6 +137,54 @@ export function useTrackingDocuments(
   });
 }
 
+export interface DocumentRegistryQueryResult {
+  documents: DocumentItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  selectedBeYear: number | "ALL";
+  currentBeYear: number;
+  availableYears: number[];
+  departmentSummaries: RegistryDepartmentSummaryItem[];
+  summary: {
+    totalDocs: number;
+    numberedDocs: number;
+    unnumberedDocs: number;
+    latestDocNo: string | null;
+    nextDocNo: string | null;
+    summaryBeYear: number;
+  };
+}
+
+export function registryDocumentsQueryKey(
+  filters: GetDocumentRegistryFilter = {},
+) {
+  return [REGISTRY_DOCUMENTS_QUERY_KEY, filters] as const;
+}
+
+export function fetchDocumentRegistryQuery(
+  filters: GetDocumentRegistryFilter = {},
+): Promise<DocumentRegistryQueryResult> {
+  return getDocumentRegistry(filters) as Promise<DocumentRegistryQueryResult>;
+}
+
+export function useDocumentRegistry(
+  filters: GetDocumentRegistryFilter = {},
+  initialData?: DocumentRegistryQueryResult,
+) {
+  return useQuery({
+    queryKey: registryDocumentsQueryKey(filters),
+    queryFn: () => fetchDocumentRegistryQuery(filters),
+    initialData,
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 30,
+    gcTime: 1000 * 60 * 5,
+  });
+}
+
 export function documentsQueryKey(filters: GetDocumentsFilter = {}) {
   return [DOCUMENTS_QUERY_KEY, filters] as const;
 }
@@ -171,6 +223,7 @@ export function useSubmitDocumentResponseMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -186,6 +239,7 @@ export function useAcknowledgeDocumentMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -200,6 +254,7 @@ export function useSoftDeleteDocumentMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -220,6 +275,7 @@ export function useBulkPublishDocumentsMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     },
   });
 }
@@ -234,6 +290,7 @@ export function useBulkSoftDeleteDocumentsMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     },
   });
 }

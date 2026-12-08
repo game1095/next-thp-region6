@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import {
   Search,
   FileText,
+  BookMarked,
   CalendarClock,
   Megaphone,
   BookOpen,
@@ -159,6 +160,19 @@ export default function OmniSearch({
                     />
                     <span>บันทึกข้อความและคำสั่ง (Documents)</span>
                   </Command.Item>
+                  {(isAdmin || isDepartmentUser) && (
+                    <Command.Item
+                      onSelect={() => navigate("/documents/registry")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <BookMarked
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-indigo-600"
+                      />
+                      <span>ทะเบียนเลขที่ออก / บันทึกเรื่องตามเลขที่ (Registry)</span>
+                    </Command.Item>
+                  )}
                   {canTrackDocuments && (
                     <Command.Item
                       onSelect={() => navigate("/documents/tracking")}

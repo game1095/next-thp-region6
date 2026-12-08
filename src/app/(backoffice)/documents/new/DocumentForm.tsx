@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
   createDocument,
   uploadDocumentFiles,
+  getNextDepartmentDocNo,
   CreateDocumentInput,
+  type NextDepartmentDocNoResult,
 } from "@/actions/documents";
+import { getBeYearFromDateInput } from "@/lib/doc-number";
+import { getBangkokTodayKey } from "@/components/shared/DueDateBadge";
 import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   ArrowLeft,
@@ -20,6 +24,7 @@ import {
   AlertTriangle,
   Pin,
   CalendarClock,
+  RotateCcw,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import CircularProgress from "@/components/ui/Spinner";
@@ -62,12 +67,14 @@ interface DocumentFormProps {
   departments: Department[];
   docTypes: DocType[];
   localPos: LocalPo[];
+  initialDocNoInfo?: NextDepartmentDocNoResult | null;
 }
 
 export default function DocumentForm({
   departments,
   docTypes,
   localPos,
+  initialDocNoInfo = null,
 }: DocumentFormProps) {
   const router = useRouter();
   const { data: session } = useSession();
@@ -77,14 +84,24 @@ export default function DocumentForm({
   const [error, setError] = useState<string | null>(null);
 
   // Form State
-  const [docNo, setDocNo] = useState("");
-  const [title, setTitle] = useState("");
-  const [docDate, setDocDate] = useState(
-    new Date().toISOString().substring(0, 10),
+  const [docNo, setDocNo] = useState(initialDocNoInfo?.nextDocNo || "");
+  const [docNoAutoInfo, setDocNoAutoInfo] =
+    useState<NextDepartmentDocNoResult | null>(initialDocNoInfo);
+  const [loadedDocNoKey, setLoadedDocNoKey] = useState<string | null>(() =>
+    initialDocNoInfo
+      ? `${initialDocNoInfo.departmentId}-${initialDocNoInfo.beYear}`
+      : null,
   );
+  const [isDocNoManuallyEdited, setIsDocNoManuallyEdited] = useState(false);
+  const isDocNoManuallyEditedRef = useRef(false);
+  const [title, setTitle] = useState("");
+  const [docDate, setDocDate] = useState(() => getBangkokTodayKey());
   const [dueDate, setDueDate] = useState("");
   const [deptId, setDeptId] = useState<number>(
-    session?.user?.department_id || departments[0]?.id || 1,
+    initialDocNoInfo?.departmentId ||
+      session?.user?.department_id ||
+      departments[0]?.id ||
+      1,
   );
   const [docTypeId, setDocTypeId] = useState<number>(docTypes[0]?.id || 1);
   const [content, setContent] = useState("");
@@ -112,6 +129,42 @@ export default function DocumentForm({
   const [responseType, setResponseType] =
     useState<doc_response_type>("none");
   const requiresPoTracking = responseType !== "none";
+  const targetBeYear = useMemo(() => getBeYearFromDateInput(docDate), [docDate]);
+  const effectiveDeptId =
+    session?.user?.role === "department_user" && session.user.department_id
+      ? session.user.department_id
+      : deptId;
+  const docNoFetchKey = `${effectiveDeptId}-${targetBeYear}`;
+  const isLoadingDocNo = loadedDocNoKey !== docNoFetchKey;
+
+  // Fetch default sequential document number when department or BE year changes
+  useEffect(() => {
+    if (loadedDocNoKey === docNoFetchKey) {
+      return;
+    }
+
+    let cancelled = false;
+    getNextDepartmentDocNo(effectiveDeptId, targetBeYear)
+      .then((res) => {
+        if (cancelled || !res) return;
+        setDocNoAutoInfo(res);
+        if (!isDocNoManuallyEditedRef.current) {
+          setDocNo(res.nextDocNo);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch next department doc_no:", err);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadedDocNoKey(docNoFetchKey);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveDeptId, targetBeYear, docNoFetchKey, loadedDocNoKey]);
 
   // Live Upload Policy (configured by Admin)
   const docPolicy = useUploadPolicy("documents");
@@ -315,13 +368,14 @@ export default function DocumentForm({
 
       const payload: CreateDocumentInput = {
         doc_no: docNo.trim() || undefined,
+        doc_no_mode: isDocNoManuallyEdited ? "manual" : "auto",
         title: title.trim(),
         doc_date: docDate,
         due_date:
           requiresPoTracking && selectedPos.length > 0 && dueDate.trim()
             ? dueDate.trim()
             : null,
-        department_id: Number(deptId),
+        department_id: Number(effectiveDeptId),
         doc_type_id: Number(docTypeId),
         content: content.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
@@ -339,15 +393,35 @@ export default function DocumentForm({
 
       const res = await createDocument(payload);
       if (res.success) {
-        sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+        if (res.wasAutoAdjusted && res.docNo) {
+          sweetAlertToast(
+            "info",
+            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ (เลขเดิมถูกใช้งานไปแล้ว)`,
+          );
+        } else if (res.docNo) {
+          sweetAlertToast(
+            "success",
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})`,
+          );
+        } else {
+          sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+        }
         router.push(`/documents/${res.documentId}`);
         router.refresh();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      let errMsg = err.message || "เกิดข้อผิดพลาดในการบันทึกเอกสาร";
+      let errMsg =
+        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกเอกสาร";
       if (errMsg.includes("Body exceeded") || errMsg.includes("limit")) {
         errMsg = `ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน ${docPolicy.maxFileSizeMb} MB/ไฟล์ และรวมไม่เกิน ${docPolicy.maxBatchSizeMb} MB/ครั้ง)`;
+      }
+      if (errMsg.includes("ถูกใช้งานแล้ว") || errMsg.includes("ซ้ำ")) {
+        getNextDepartmentDocNo(effectiveDeptId, targetBeYear)
+          .then((latest) => {
+            if (latest) setDocNoAutoInfo(latest);
+          })
+          .catch(() => {});
       }
       setError(errMsg);
     } finally {
@@ -390,16 +464,66 @@ export default function DocumentForm({
           {/* Row 1: Document Number & Date & Priority */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                เลขที่เอกสาร / คำสั่ง
-              </label>
-              <input
-                type="text"
-                value={docNo}
-                onChange={(e) => setDocNo(e.target.value)}
-                placeholder="เช่น ปข.6(รป) 124/2569"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-              />
+              <div className="flex items-center justify-between gap-1 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  เลขที่เอกสาร / คำสั่ง
+                </label>
+                {isDocNoManuallyEdited &&
+                  docNoAutoInfo &&
+                  docNo.trim() !== docNoAutoInfo.nextDocNo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        isDocNoManuallyEditedRef.current = false;
+                        setIsDocNoManuallyEdited(false);
+                        setDocNo(docNoAutoInfo.nextDocNo);
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-600 hover:text-sky-700 dark:text-sky-400 cursor-pointer transition-colors"
+                    >
+                      <RotateCcw size={10} strokeWidth={2} />
+                      <span>ใช้เลขอัตโนมัติ</span>
+                    </button>
+                  )}
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={docNo}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDocNo(val);
+                    const isCustom =
+                      Boolean(docNoAutoInfo) &&
+                      val.trim() !== docNoAutoInfo?.nextDocNo;
+                    isDocNoManuallyEditedRef.current = isCustom;
+                    setIsDocNoManuallyEdited(isCustom);
+                  }}
+                  placeholder={
+                    docNoAutoInfo?.nextDocNo ||
+                    `เช่น ปข.6(กง.)1/${targetBeYear}`
+                  }
+                  className="w-full px-3 py-2 pr-7 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-white placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                />
+                {isLoadingDocNo && (
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sky-600">
+                    <CircularProgress size={12} color="inherit" />
+                  </span>
+                )}
+              </div>
+              {docNoAutoInfo && (
+                <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                  {docNoAutoInfo.latestDocNo ? (
+                    <>
+                      เลขล่าสุดของฝ่าย:{" "}
+                      <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                        {docNoAutoInfo.latestDocNo}
+                      </span>
+                    </>
+                  ) : (
+                    <span>เลขแรกของฝ่ายในปี พ.ศ. {docNoAutoInfo.beYear}</span>
+                  )}
+                </p>
+              )}
             </div>
 
             <div>
@@ -437,7 +561,7 @@ export default function DocumentForm({
               </label>
               <CustomSelect
                 disabled={session?.user?.role !== "admin"}
-                value={deptId}
+                value={effectiveDeptId}
                 onChange={(val) => setDeptId(Number(val))}
                 options={departmentOptions}
                 size="md"

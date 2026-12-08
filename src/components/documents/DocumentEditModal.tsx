@@ -659,7 +659,7 @@ function DocumentEditModalContent({
                     type="text"
                     value={docNo}
                     onChange={(e) => setDocNo(e.target.value)}
-                    placeholder="เช่น ปข.6(รป) 124/2569"
+                    placeholder="เช่น ปข.6(กง.)2/2569"
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs font-mono text-[#0f172a] dark:text-white placeholder:font-sans placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                   />
                 </div>

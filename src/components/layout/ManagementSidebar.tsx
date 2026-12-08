@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import {
   LayoutGrid,
   FileText,
+  BookMarked,
   CalendarClock,
   Megaphone,
   BookOpen,
@@ -25,6 +26,7 @@ import {
   KeyRound,
   LogOut,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -48,8 +50,29 @@ interface MenuItem {
 }
 
 interface MenuSection {
+  id: string;
   title: string;
+  collapsible?: boolean;
+  defaultCollapsed?: boolean;
   items: MenuItem[];
+}
+
+const SIDEBAR_SECTIONS_STORAGE_KEY = "thp_sidebar_collapsed_sections_v1";
+const EMPTY_SUBSCRIBE = () => () => {};
+
+function readStoredSectionState(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_SECTIONS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, boolean>;
+    }
+  } catch {
+    // Ignore localStorage / JSON errors
+  }
+  return {};
 }
 
 export default function ManagementSidebar({
@@ -61,6 +84,14 @@ export default function ManagementSidebar({
 }: ManagementSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const isHydrated = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => true,
+    () => false,
+  );
+  const [sectionOverrides, setSectionOverrides] = useState<
+    Record<string, boolean>
+  >({});
   const [hoveredNavTooltip, setHoveredNavTooltip] = useState<{
     label: string;
     badge?: string;
@@ -71,17 +102,45 @@ export default function ManagementSidebar({
 
   const activeNavTooltip = collapsed ? hoveredNavTooltip : null;
 
+  const isItemActive = (href: string) =>
+    pathname === href ||
+    (href !== "/dashboard" &&
+      href !== "/documents" &&
+      pathname.startsWith(`${href}/`));
+
+  const toggleSection = (sectionId: string, currentlyCollapsed: boolean) => {
+    const nextCollapsed = !currentlyCollapsed;
+    const base = isHydrated ? readStoredSectionState() : {};
+    const merged = {
+      ...base,
+      ...sectionOverrides,
+      [sectionId]: nextCollapsed,
+    };
+    setSectionOverrides(merged);
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_SECTIONS_STORAGE_KEY,
+        JSON.stringify(merged),
+      );
+    } catch {
+      // Ignore localStorage errors
+    }
+  };
+
   const user = session?.user;
   const isAdmin = user?.role === "admin";
   const isDepartmentUser = user?.role === "department_user";
   const isLocalPoUser = user?.role === "local_po_user";
   const canAccessNews = !isLocalPoUser;
+  const canAccessRegistry = isAdmin || isDepartmentUser;
   const canTrackDocuments =
     user?.role === "admin" || isDepartmentUser || isLocalPoUser;
 
   const menuSections: MenuSection[] = [
     {
+      id: "overview",
       title: "ภาพรวมระบบ",
+      collapsible: false,
       items: [
         {
           label: "แดชบอร์ดบริหารงาน",
@@ -91,13 +150,25 @@ export default function ManagementSidebar({
       ],
     },
     {
+      id: "documents",
       title: "งานสารบรรณ",
+      collapsible: true,
+      defaultCollapsed: false,
       items: [
         {
           label: "บันทึกข้อความและคำสั่ง",
           href: "/documents",
           icon: <FileText size={18} strokeWidth={1.75} />,
         },
+        ...(canAccessRegistry
+          ? [
+              {
+                label: "ทะเบียนเลขที่ออก",
+                href: "/documents/registry",
+                icon: <BookMarked size={18} strokeWidth={1.75} />,
+              },
+            ]
+          : []),
         ...(canTrackDocuments
           ? [
               {
@@ -112,7 +183,10 @@ export default function ManagementSidebar({
       ],
     },
     {
+      id: "resources",
       title: "คลังข้อมูล & บริการ",
+      collapsible: true,
+      defaultCollapsed: false,
       items: [
         ...(canAccessNews
           ? [
@@ -138,7 +212,10 @@ export default function ManagementSidebar({
     ...(isDepartmentUser
       ? [
           {
+            id: "dept-landing",
             title: "จัดการเนื้อหาหน้าแรก",
+            collapsible: true,
+            defaultCollapsed: false,
             items: [
               {
                 label: "ป๊อปอัปต้อนรับหน้าแรก",
@@ -157,7 +234,10 @@ export default function ManagementSidebar({
     ...(isAdmin
       ? [
           {
+            id: "admin",
             title: "ระบบบริหารจัดการของผู้ดูแล",
+            collapsible: true,
+            defaultCollapsed: true,
             items: [
               {
                 label: "ผู้ใช้งานและสิทธิ์",
@@ -324,42 +404,48 @@ export default function ManagementSidebar({
 
         {/* Navigation Menu Sections */}
         <div
-          className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-4"
+          className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-3"
           onScroll={() => {
             if (hoveredNavTooltip) setHoveredNavTooltip(null);
           }}
         >
-          {menuSections.map((section, idx) => (
-            <div
-              key={section.title}
-              className={`space-y-0.5 ${
-                idx > 0
-                  ? isMini
-                    ? "pt-2 border-t border-slate-100 dark:border-slate-800"
-                    : "pt-3 border-t border-slate-100/80 dark:border-slate-800/60"
-                  : ""
-              }`}
-            >
-              {!isMini && (
-                <h3 className="px-3 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
-                  {section.title}
-                </h3>
-              )}
+          {menuSections.map((section, idx) => {
+            const storedSections = isHydrated ? readStoredSectionState() : {};
+            const hasExplicitPreference =
+              Object.prototype.hasOwnProperty.call(
+                sectionOverrides,
+                section.id,
+              ) ||
+              Object.prototype.hasOwnProperty.call(storedSections, section.id);
+            const hasActiveItem = section.items.some((item) =>
+              isItemActive(item.href),
+            );
+            const sectionBadgeItem = section.items.find((item) => item.badge);
 
-              <div className="space-y-0.5">
+            const isSectionCollapsed =
+              !isMini &&
+              Boolean(section.collapsible) &&
+              (hasExplicitPreference
+                ? (sectionOverrides[section.id] ?? storedSections[section.id])
+                : Boolean(section.defaultCollapsed) && !hasActiveItem);
+
+            const renderMenuItems = () => (
+              <div
+                className={`space-y-0.5 ${
+                  !isMini && section.collapsible
+                    ? "ml-2 pl-2 border-l border-[#e2e8f0]/80 dark:border-slate-800/80"
+                    : ""
+                }`}
+              >
                 {section.items.map((item) => {
-                  const isActive =
-                    pathname === item.href ||
-                    (item.href !== "/dashboard" &&
-                      item.href !== "/documents" &&
-                      pathname.startsWith(`${item.href}/`));
+                  const isActive = isItemActive(item.href);
 
                   const badgeToneClass =
                     item.badgeTone === "warning"
-                      ? "bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70"
+                      ? "bg-[#fffbeb] text-[#d97706] border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70"
                       : item.badgeTone === "success"
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70"
-                        : "bg-sky-100 text-sky-700 border border-sky-200/60 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60";
+                        ? "bg-[#ecfdf5] text-[#059669] border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70"
+                        : "bg-[#e0f2fe] text-[#0369a1] border border-sky-200/60 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60";
 
                   const miniTooltipBadgeClass =
                     item.badgeTone === "warning"
@@ -409,23 +495,23 @@ export default function ManagementSidebar({
                         onBlur={() => {
                           if (isMini) setHoveredNavTooltip(null);
                         }}
-                        className={`flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                        className={`flex items-center rounded-[10px] text-xs font-medium transition-all duration-150 cursor-pointer ${
                           isMini
                             ? `w-10 h-10 mx-auto justify-center relative ${
                                 isActive
-                                  ? "bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 font-semibold shadow-xs border border-sky-200/60 dark:border-sky-800/60"
-                                  : "text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                                  ? "bg-[#e0f2fe]/70 dark:bg-sky-950/70 text-[#0284c7] dark:text-sky-400 font-semibold shadow-2xs border border-sky-200/60 dark:border-sky-800/60"
+                                  : "text-[#64748b] dark:text-slate-400 hover:bg-[#f1f5f9] dark:hover:bg-slate-800/60 hover:text-[#0f172a] dark:hover:text-white"
                               }`
-                            : `px-3 py-2 justify-between gap-2 ${
+                            : `px-2.5 py-2 justify-between gap-2 ${
                                 isActive
-                                  ? "bg-sky-50/90 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 font-semibold"
-                                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200"
+                                  ? "bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0369a1] dark:text-sky-300 font-semibold"
+                                  : "text-[#334155] dark:text-slate-400 hover:bg-[#f1f5f9]/80 dark:hover:bg-slate-800/60 hover:text-[#0f172a] dark:hover:text-slate-200"
                               }`
                         }`}
                       >
                         {/* Active Organic Left Indicator */}
                         {!isMini && isActive && (
-                          <div className="w-1 h-4 rounded-full bg-sky-600 dark:bg-sky-400 absolute left-1" />
+                          <div className="w-1 h-4 rounded-full bg-[#0284c7] dark:bg-sky-400 absolute left-1" />
                         )}
 
                         <div
@@ -434,8 +520,8 @@ export default function ManagementSidebar({
                           <span
                             className={`flex items-center justify-center shrink-0 transition-colors ${
                               isActive
-                                ? "text-sky-600 dark:text-sky-400"
-                                : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+                                ? "text-[#0284c7] dark:text-sky-400"
+                                : "text-[#94a3b8] group-hover:text-[#334155] dark:group-hover:text-slate-300"
                             }`}
                           >
                             {item.icon}
@@ -461,8 +547,85 @@ export default function ManagementSidebar({
                   );
                 })}
               </div>
-            </div>
-          ))}
+            );
+
+            return (
+              <div
+                key={section.id}
+                className={`space-y-1 ${
+                  idx > 0
+                    ? isMini
+                      ? "pt-2 border-t border-[#f1f5f9] dark:border-slate-800"
+                      : "pt-2.5 border-t border-[#f1f5f9] dark:border-slate-800/70"
+                    : ""
+                }`}
+              >
+                {!isMini &&
+                  (section.collapsible ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleSection(section.id, isSectionCollapsed)
+                      }
+                      aria-expanded={!isSectionCollapsed}
+                      aria-controls={`sidebar-section-${section.id}`}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[6px] text-[10.5px] font-bold uppercase tracking-wider transition-all duration-150 cursor-pointer group ${
+                        isSectionCollapsed && hasActiveItem
+                          ? "bg-[#e0f2fe]/50 dark:bg-sky-950/30 text-[#0369a1] dark:text-sky-300"
+                          : "text-[#64748b] dark:text-slate-400 hover:text-[#0f172a] dark:hover:text-slate-200 hover:bg-[#f1f5f9]/75 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0 truncate">
+                        {isSectionCollapsed && hasActiveItem && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] dark:bg-sky-400 shrink-0" />
+                        )}
+                        <span className="truncate">{section.title}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {isSectionCollapsed && sectionBadgeItem?.badge && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full font-semibold leading-none bg-[#fffbeb] text-[#d97706] border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70">
+                            {sectionBadgeItem.badge}
+                          </span>
+                        )}
+                        <ChevronDown
+                          size={14}
+                          strokeWidth={1.75}
+                          className={`text-[#94a3b8] group-hover:text-[#334155] dark:group-hover:text-slate-200 transition-transform duration-200 ${
+                            isSectionCollapsed ? "-rotate-90" : "rotate-0"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  ) : (
+                    <h3 className="px-2.5 py-1 text-[10.5px] font-bold text-[#64748b] dark:text-slate-400 uppercase tracking-wider">
+                      {section.title}
+                    </h3>
+                  ))}
+
+                {isMini || !section.collapsible ? (
+                  renderMenuItems()
+                ) : (
+                  <AnimatePresence initial={false}>
+                    {!isSectionCollapsed && (
+                      <motion.div
+                        id={`sidebar-section-${section.id}`}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{
+                          duration: 0.22,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        className="overflow-hidden"
+                      >
+                        <div className="pt-0.5">{renderMenuItems()}</div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* 5. Bottom Utility */}

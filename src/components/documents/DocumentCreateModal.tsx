@@ -4,8 +4,11 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   createDocument,
   uploadDocumentFiles,
+  getNextDepartmentDocNo,
   CreateDocumentInput,
+  type NextDepartmentDocNoResult,
 } from "@/actions/documents";
+import { getBeYearFromDateInput } from "@/lib/doc-number";
 import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   FilePlus2,
@@ -22,6 +25,7 @@ import {
   CalendarClock,
   Send,
   Globe,
+  RotateCcw,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -42,6 +46,7 @@ import ResponseTypeBadge from "@/components/shared/ResponseTypeBadge";
 import DueDateField from "@/components/documents/DueDateField";
 import DueDateBadge, {
   formatThaiDueDate,
+  getBangkokTodayKey,
 } from "@/components/shared/DueDateBadge";
 
 interface Department {
@@ -74,6 +79,7 @@ interface DocumentCreateModalProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   currentUser: any;
   initialDueDate?: string;
+  initialDeptId?: number;
 }
 
 export default function DocumentCreateModal(props: DocumentCreateModalProps) {
@@ -81,7 +87,7 @@ export default function DocumentCreateModal(props: DocumentCreateModalProps) {
     <AnimatePresence>
       {props.isOpen && (
         <DocumentCreateModalContent
-          key={`create-${props.initialDueDate || "default"}`}
+          key={`create-${props.initialDueDate || "default"}-${props.initialDeptId || "dept"}`}
           {...props}
         />
       )}
@@ -97,6 +103,7 @@ function DocumentCreateModalContent({
   localPos,
   currentUser,
   initialDueDate = "",
+  initialDeptId,
 }: DocumentCreateModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dueDateSectionRef = useRef<HTMLDivElement>(null);
@@ -110,14 +117,26 @@ function DocumentCreateModalContent({
 
   // Form Fields
   const [docNo, setDocNo] = useState("");
+  const [docNoAutoInfo, setDocNoAutoInfo] =
+    useState<NextDepartmentDocNoResult | null>(null);
+  const [loadedDocNoKey, setLoadedDocNoKey] = useState<string | null>(null);
+  const [isDocNoManuallyEdited, setIsDocNoManuallyEdited] = useState(false);
+  const isDocNoManuallyEditedRef = useRef(false);
   const [title, setTitle] = useState("");
-  const [docDate, setDocDate] = useState(() =>
-    new Date().toISOString().substring(0, 10),
-  );
+  const [docDate, setDocDate] = useState(() => getBangkokTodayKey());
   const [dueDate, setDueDate] = useState(initialDueDate);
-  const [deptId, setDeptId] = useState<number>(
-    () => currentUser?.department_id || departments[0]?.id || 1,
-  );
+  const [deptId, setDeptId] = useState<number>(() => {
+    if (currentUser?.role === "department_user" && currentUser?.department_id) {
+      return currentUser.department_id;
+    }
+    if (
+      initialDeptId &&
+      departments.some((d) => d.id === initialDeptId)
+    ) {
+      return initialDeptId;
+    }
+    return currentUser?.department_id || departments[0]?.id || 1;
+  });
   const [docTypeId, setDocTypeId] = useState<number>(
     () => docTypes[0]?.id || 1,
   );
@@ -172,6 +191,35 @@ function DocumentCreateModalContent({
   }, [submitting, onClose]);
 
   const isAdmin = currentUser?.role === "admin";
+  const targetBeYear = useMemo(() => getBeYearFromDateInput(docDate), [docDate]);
+  const docNoFetchKey = `${deptId}-${targetBeYear}`;
+  const isLoadingDocNo = loadedDocNoKey !== docNoFetchKey;
+
+  // Fetch default sequential document number (ปข.6(<dept>)<seq>/<BE_year>) whenever department or BE year changes
+  useEffect(() => {
+    let cancelled = false;
+
+    getNextDepartmentDocNo(deptId, targetBeYear)
+      .then((res) => {
+        if (cancelled || !res) return;
+        setDocNoAutoInfo(res);
+        if (!isDocNoManuallyEditedRef.current) {
+          setDocNo(res.nextDocNo);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch next department doc_no:", err);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadedDocNoKey(docNoFetchKey);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [deptId, targetBeYear, docNoFetchKey]);
 
   const priorityOptions = useMemo<SelectOption[]>(
     () => [
@@ -398,6 +446,7 @@ function DocumentCreateModalContent({
       // 2. Create document record
       const payload: CreateDocumentInput = {
         doc_no: docNo.trim() || undefined,
+        doc_no_mode: isDocNoManuallyEdited ? "manual" : "auto",
         title: title.trim(),
         doc_date: docDate || undefined,
         due_date:
@@ -422,7 +471,19 @@ function DocumentCreateModalContent({
 
       const res = await createDocument(payload);
       if (res.success) {
-        sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+        if (res.wasAutoAdjusted && res.docNo) {
+          sweetAlertToast(
+            "info",
+            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ (เลขเดิมถูกใช้งานไปแล้ว)`,
+          );
+        } else if (res.docNo) {
+          sweetAlertToast(
+            "success",
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})`,
+          );
+        } else {
+          sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+        }
         onSuccess(res.documentId);
       }
     } catch (err: unknown) {
@@ -431,6 +492,14 @@ function DocumentCreateModalContent({
         err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการสร้างเอกสาร";
       if (errMsg.includes("Body exceeded") || errMsg.includes("limit")) {
         errMsg = `ขนาดไฟล์รวมเกินขีดจำกัดที่เซิร์ฟเวอร์กำหนด (จำกัดไม่เกิน ${docPolicy.maxFileSizeMb} MB/ไฟล์ และรวมไม่เกิน ${docPolicy.maxBatchSizeMb} MB/ครั้ง)`;
+      }
+      if (errMsg.includes("ถูกใช้งานแล้ว") || errMsg.includes("ซ้ำ")) {
+        setMobileTab("compose");
+        getNextDepartmentDocNo(deptId, targetBeYear)
+          .then((latest) => {
+            if (latest) setDocNoAutoInfo(latest);
+          })
+          .catch(() => {});
       }
       setError(errMsg);
     } finally {
@@ -577,16 +646,76 @@ function DocumentCreateModalContent({
             <div className="p-3.5 rounded-[14px] bg-[#f8fafc] dark:bg-slate-800/40 border border-[#e2e8f0] dark:border-slate-800 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400 mb-1">
-                    เลขที่เอกสาร / คำสั่ง
-                  </label>
-                  <input
-                    type="text"
-                    value={docNo}
-                    onChange={(e) => setDocNo(e.target.value)}
-                    placeholder="เช่น ปข.6(รป) 124/2569"
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs font-mono text-[#0f172a] dark:text-white placeholder:font-sans placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
-                  />
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748b] dark:text-slate-400">
+                      เลขที่เอกสาร / คำสั่ง
+                    </label>
+                    {isDocNoManuallyEdited &&
+                      docNoAutoInfo &&
+                      docNo.trim() !== docNoAutoInfo.nextDocNo && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            isDocNoManuallyEditedRef.current = false;
+                            setIsDocNoManuallyEdited(false);
+                            setDocNo(docNoAutoInfo.nextDocNo);
+                          }}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#0284c7] hover:text-[#0369a1] dark:text-sky-400 cursor-pointer transition-colors"
+                          title={`ใช้เลขอัตโนมัติ: ${docNoAutoInfo.nextDocNo}`}
+                        >
+                          <RotateCcw size={10} strokeWidth={2} />
+                          <span>ใช้เลขอัตโนมัติ</span>
+                        </button>
+                      )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={docNo}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDocNo(val);
+                        const isCustom =
+                          Boolean(docNoAutoInfo) &&
+                          val.trim() !== docNoAutoInfo?.nextDocNo;
+                        isDocNoManuallyEditedRef.current = isCustom;
+                        setIsDocNoManuallyEdited(isCustom);
+                      }}
+                      placeholder={
+                        docNoAutoInfo?.nextDocNo ||
+                        `เช่น ปข.6(กง.)1/${targetBeYear}`
+                      }
+                      className="w-full px-3 py-2 pr-7 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[10px] text-xs font-mono text-[#0f172a] dark:text-white placeholder:font-sans placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                    />
+                    {isLoadingDocNo && (
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#0284c7]">
+                        <CircularProgress size={12} color="inherit" />
+                      </span>
+                    )}
+                  </div>
+                  {docNoAutoInfo && (
+                    <p
+                      className="mt-1 text-[10px] text-[#64748b] dark:text-slate-400 truncate"
+                      title={
+                        docNoAutoInfo.latestDocNo
+                          ? `เลขล่าสุด: ${docNoAutoInfo.latestDocNo}`
+                          : `ยังไม่มีเลขออกในปี ${docNoAutoInfo.beYear}`
+                      }
+                    >
+                      {docNoAutoInfo.latestDocNo ? (
+                        <>
+                          ล่าสุด:{" "}
+                          <span className="font-mono font-medium text-[#334155] dark:text-slate-300">
+                            {docNoAutoInfo.latestDocNo}
+                          </span>
+                        </>
+                      ) : (
+                        <span>
+                          เลขแรกของฝ่ายในปี พ.ศ. {docNoAutoInfo.beYear}
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 <div>

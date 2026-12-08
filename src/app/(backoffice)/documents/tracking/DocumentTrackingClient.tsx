@@ -72,6 +72,7 @@ import {
   fetchTrackingDocumentsQuery,
   DOCUMENTS_QUERY_KEY,
   TRACKING_DOCUMENTS_QUERY_KEY,
+  REGISTRY_DOCUMENTS_QUERY_KEY,
   type DocumentItem,
   type TrackingDocumentsQueryResult,
 } from "@/hooks/useDocuments";
@@ -831,6 +832,7 @@ export default function DocumentTrackingClient({
   const handleRefreshAll = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: [TRACKING_DOCUMENTS_QUERY_KEY] });
     queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+    queryClient.invalidateQueries({ queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY] });
     router.refresh();
   }, [queryClient, router]);
 

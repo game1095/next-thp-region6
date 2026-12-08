@@ -113,7 +113,7 @@ export async function proxy(request: NextRequest) {
     }
 
     // Role-based route guards in proxy
-    // local_po_user cannot access /news, /admin, or /documents/new
+    // local_po_user cannot access /news, /admin, /documents/new, or /documents/registry
     if (token.role === 'local_po_user') {
       if (pathname === '/news' || pathname.startsWith('/news/')) {
         return NextResponse.redirect(new URL('/dashboard', request.url));
@@ -121,7 +121,12 @@ export async function proxy(request: NextRequest) {
       if (pathname === '/admin' || pathname.startsWith('/admin/')) {
         return NextResponse.redirect(new URL('/dashboard', request.url));
       }
-      if (pathname === '/documents/new' || pathname.startsWith('/documents/new/')) {
+      if (
+        pathname === '/documents/new' ||
+        pathname.startsWith('/documents/new/') ||
+        pathname === '/documents/registry' ||
+        pathname.startsWith('/documents/registry/')
+      ) {
         return NextResponse.redirect(new URL('/documents', request.url));
       }
     }

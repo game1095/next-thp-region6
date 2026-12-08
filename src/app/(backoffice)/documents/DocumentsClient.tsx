@@ -10,7 +10,10 @@ import { FileText, PlusCircle } from "lucide-react";
 import { motion } from "framer-motion";
 import { fadeUpVariants } from "@/lib/animations";
 import { useQueryClient } from "@tanstack/react-query";
-import { DOCUMENTS_QUERY_KEY } from "@/hooks/useDocuments";
+import {
+  DOCUMENTS_QUERY_KEY,
+  REGISTRY_DOCUMENTS_QUERY_KEY,
+} from "@/hooks/useDocuments";
 import { doc_priority } from "@prisma/client";
 
 interface Department {
@@ -153,6 +156,9 @@ export default function DocumentsClient({
           onSuccess={() => {
             setIsCreateOpen(false);
             queryClient.invalidateQueries({ queryKey: [DOCUMENTS_QUERY_KEY] });
+            queryClient.invalidateQueries({
+              queryKey: [REGISTRY_DOCUMENTS_QUERY_KEY],
+            });
             router.refresh();
           }}
           departments={departments}

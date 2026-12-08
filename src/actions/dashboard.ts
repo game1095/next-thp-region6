@@ -4,6 +4,10 @@ import { getCachedSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { doc_response_type, user_role, Prisma } from '@prisma/client';
 import { assertServerActionGuard } from '@/lib/action-guard';
+import {
+  computeDepartmentDocNumberSummary,
+  getCurrentBangkokBeYear,
+} from '@/lib/doc-number';
 
 const DASHBOARD_RELATIONS_SELECT = {
   departments: {
@@ -112,12 +116,14 @@ export async function getDashboardData() {
 
   // 2. Department User Dashboard Data
   if (role === user_role.department_user && deptId) {
+    const currentBeYear = getCurrentBangkokBeYear();
     const [
       deptDocsCount,
       deptDocsPendingAcks,
       deptDocsCompletedAcks,
       department,
       deptDocs,
+      deptDocNoRecords,
     ] = await Promise.all([
       prisma.documents.count({
         where: { department_id: deptId, deleted_at: null },
@@ -152,7 +158,25 @@ export async function getDashboardData() {
           },
         },
       }),
+      prisma.documents.findMany({
+        where: { department_id: deptId, deleted_at: null },
+        select: {
+          id: true,
+          doc_no: true,
+          title: true,
+          doc_date: true,
+          created_at: true,
+        },
+      }),
     ]);
+
+    const docNoSummary = department
+      ? computeDepartmentDocNumberSummary(
+          deptDocNoRecords,
+          department.code,
+          currentBeYear,
+        )
+      : null;
 
     return {
       role: 'department_user',
@@ -161,6 +185,14 @@ export async function getDashboardData() {
         deptDocsCount,
         deptDocsPendingAcks,
         deptDocsCompletedAcks,
+        latestDocNo: docNoSummary?.latestDocNo ?? null,
+        latestDocTitle: docNoSummary?.latestDocTitle ?? null,
+        latestDocDate: docNoSummary?.latestDocDate ?? null,
+        latestDocId: docNoSummary?.latestDocId ?? null,
+        nextDocNo: docNoSummary?.nextDocNo ?? null,
+        currentBeYear,
+        yearDocCount: docNoSummary?.yearDocCount ?? 0,
+        isLatestFromCurrentYear: docNoSummary?.isLatestFromCurrentYear ?? false,
       },
       deptDocs,
     };

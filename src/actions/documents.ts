@@ -22,6 +22,38 @@ import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
 import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
 import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
+import {
+  comparePreparsedRegistryItems,
+  computeDepartmentDocNumberSummary,
+  computeSummaryFromPreparsed,
+  findConflictingDocNo,
+  getBeYearFromDateInput,
+  getCurrentBangkokBeYear,
+  parseDepartmentDocNo,
+  preparseDocRecords,
+  sanitizeDocNoInput,
+  type DepartmentDocNumberSummary,
+} from '@/lib/doc-number';
+
+// Dedicated PostgreSQL int4 advisory lock namespace for atomic per-department document numbering
+const DOC_NO_ADVISORY_LOCK_NS = 602569;
+
+/**
+ * Acquires a PostgreSQL transaction-scoped advisory lock for `(departmentId, beYear)`.
+ * Concurrent document creations/updates in the same department & Buddhist year are
+ * strictly serialized until the transaction commits or rolls back, preventing duplicate
+ * outgoing numbers across concurrent users and server instances without blocking other departments.
+ */
+async function acquireDepartmentDocNoLock(
+  tx: Prisma.TransactionClient,
+  departmentId: number,
+  beYear: number,
+) {
+  const safeDeptKey = Math.abs(Math.trunc(departmentId)) % 200000;
+  const safeYearKey = Math.abs(Math.trunc(beYear)) % 10000;
+  const lockKey = safeDeptKey * 10000 + safeYearKey;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DOC_NO_ADVISORY_LOCK_NS}::int, ${lockKey}::int)`;
+}
 
 export interface GetDocumentsFilter {
   keyword?: string;
@@ -465,6 +497,12 @@ export async function getDocumentById(id: number) {
 
 export interface CreateDocumentInput {
   doc_no?: string;
+  /**
+   * 'auto': server atomically guarantees no duplicate by bumping to the next available
+   *         sequence number if another user claimed the previewed number concurrently.
+   * 'manual': server blocks duplicates with a clear error message.
+   */
+  doc_no_mode?: 'auto' | 'manual';
   title: string;
   doc_date?: string;
   due_date?: string | null;
@@ -650,6 +688,10 @@ export async function createDocument(input: CreateDocumentInput) {
   const targetDeptId =
     userRole === user_role.admin ? input.department_id : session.user.department_id!;
 
+  if (!Number.isInteger(targetDeptId) || targetDeptId <= 0) {
+    throw new Error('ข้อมูลส่วนงานไม่ถูกต้อง');
+  }
+
   const trimmedTitle = input.title?.trim() || '';
   if (!trimmedTitle) {
     throw new Error('กรุณาระบุชื่อเรื่องเอกสาร');
@@ -657,7 +699,7 @@ export async function createDocument(input: CreateDocumentInput) {
   if (trimmedTitle.length > 500) {
     throw new Error('ชื่อเรื่องเอกสารต้องไม่เกิน 500 ตัวอักษร');
   }
-  const safeDocNo = input.doc_no?.trim().slice(0, 50) || undefined;
+  const safeDocNo = sanitizeDocNoInput(input.doc_no) || undefined;
   const safeContactPhone = input.contact_phone?.trim().slice(0, 50) || undefined;
 
   if (input.files?.length) {
@@ -730,50 +772,139 @@ export async function createDocument(input: CreateDocumentInput) {
         ).map((po) => po.id)
       : [];
 
+  const docDateObj = input.doc_date ? new Date(input.doc_date) : new Date();
+  const parsedRequestedDocNo = parseDepartmentDocNo(safeDocNo);
+  const targetBeYear =
+    parsedRequestedDocNo?.beYear ??
+    getBeYearFromDateInput(input.doc_date || docDateObj);
+  const isAutoDocNo = input.doc_no_mode === 'auto';
+
   let document;
+  let finalDocNo: string | undefined = safeDocNo;
+  let wasAutoAdjusted = false;
+
   try {
-    document = await prisma.documents.create({
-      data: {
-        doc_no: safeDocNo,
-        title: trimmedTitle,
-        doc_date: input.doc_date ? new Date(input.doc_date) : new Date(),
-        due_date: parsedDueDate,
-        department_id: targetDeptId,
-        doc_type_id: input.doc_type_id,
-        content: sanitizedContent,
-        contact_phone: safeContactPhone,
-        is_published: input.is_published ?? true,
-        priority: input.priority ?? doc_priority.normal,
-        response_type: normalizedResponseType,
-        is_pinned: userRole === user_role.admin ? (input.is_pinned ?? false) : false,
-        created_by: userId,
-        document_files: input.files?.length
-          ? {
-              create: input.files.map((f) => ({
-                file_name: f.file_name.slice(0, 255),
-                file_url: f.file_url,
-                file_size_kb: f.file_size_kb,
-              })),
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Serialize outgoing number allocation for this (department, BE year)
+      await acquireDepartmentDocNoLock(tx, targetDeptId, targetBeYear);
+
+      let resolvedDocNo: string | undefined = safeDocNo;
+      let autoAdjusted = false;
+
+      if (isAutoDocNo || safeDocNo) {
+        const [department, activeNumberedDeptDocs] = await Promise.all([
+          tx.departments.findUnique({
+            where: { id: targetDeptId },
+            select: { id: true, code: true, is_active: true },
+          }),
+          tx.documents.findMany({
+            where: {
+              department_id: targetDeptId,
+              deleted_at: null,
+              doc_no: { not: null },
+            },
+            select: {
+              id: true,
+              doc_no: true,
+              title: true,
+              doc_date: true,
+              created_at: true,
+            },
+          }),
+        ]);
+
+        if (!department || department.is_active === false) {
+          throw new Error('ไม่พบข้อมูลส่วนงาน หรือส่วนงานถูกปิดใช้งาน');
+        }
+
+        const deptSummary = computeDepartmentDocNumberSummary(
+          activeNumberedDeptDocs,
+          department.code,
+          targetBeYear,
+        );
+
+        if (isAutoDocNo) {
+          if (!safeDocNo) {
+            resolvedDocNo = deptSummary.nextDocNo;
+          } else {
+            const conflict = findConflictingDocNo(
+              safeDocNo,
+              activeNumberedDeptDocs,
+            );
+            if (conflict) {
+              resolvedDocNo = deptSummary.nextDocNo;
+              autoAdjusted = resolvedDocNo !== safeDocNo;
             }
-          : undefined,
-        document_links: input.links?.length
-          ? {
-              create: input.links.map((l) => ({
-                link_title: l.link_title?.slice(0, 255),
-                link_url: l.link_url,
-              })),
-            }
-          : undefined,
-        document_acknowledgements: validTargetLocalPos.length
-          ? {
-              create: validTargetLocalPos.map((poId) => ({
-                local_po_id: poId,
-                is_acknowledged: false,
-              })),
-            }
-          : undefined,
-      },
+          }
+        } else if (safeDocNo) {
+          const conflict = findConflictingDocNo(
+            safeDocNo,
+            activeNumberedDeptDocs,
+          );
+          if (conflict) {
+            const nextHint = ` (เลขลำดับถัดไปที่ว่างคือ ${deptSummary.nextDocNo})`;
+            const cleanTitle = conflict.title.replace(/[\r\n]+/g, ' ').trim();
+            const shortTitle =
+              cleanTitle.length > 60
+                ? `${cleanTitle.slice(0, 60)}…`
+                : cleanTitle;
+            throw new Error(
+              `เลขที่เอกสาร "${safeDocNo}" ถูกใช้งานแล้วในส่วนงานนี้ (เรื่อง: "${shortTitle}")${nextHint}`,
+            );
+          }
+        }
+      }
+
+      const created = await tx.documents.create({
+        data: {
+          doc_no: resolvedDocNo,
+          title: trimmedTitle,
+          doc_date: docDateObj,
+          due_date: parsedDueDate,
+          department_id: targetDeptId,
+          doc_type_id: input.doc_type_id,
+          content: sanitizedContent,
+          contact_phone: safeContactPhone,
+          is_published: input.is_published ?? true,
+          priority: input.priority ?? doc_priority.normal,
+          response_type: normalizedResponseType,
+          is_pinned:
+            userRole === user_role.admin ? (input.is_pinned ?? false) : false,
+          created_by: userId,
+          document_files: input.files?.length
+            ? {
+                create: input.files.map((f) => ({
+                  file_name: f.file_name.slice(0, 255),
+                  file_url: f.file_url,
+                  file_size_kb: f.file_size_kb,
+                })),
+              }
+            : undefined,
+          document_links: input.links?.length
+            ? {
+                create: input.links.map((l) => ({
+                  link_title: l.link_title?.slice(0, 255),
+                  link_url: l.link_url,
+                })),
+              }
+            : undefined,
+          document_acknowledgements: validTargetLocalPos.length
+            ? {
+                create: validTargetLocalPos.map((poId) => ({
+                  local_po_id: poId,
+                  is_acknowledged: false,
+                })),
+              }
+            : undefined,
+        },
+      });
+
+      return { created, resolvedDocNo, autoAdjusted };
     });
+
+    document = txResult.created;
+    finalDocNo = txResult.resolvedDocNo;
+    wasAutoAdjusted = txResult.autoAdjusted;
   } catch (err) {
     if (input.files?.length) {
       await deleteUnreferencedStoredFiles(input.files.map((f) => f.file_url));
@@ -790,6 +921,9 @@ export async function createDocument(input: CreateDocumentInput) {
     details: {
       title: document.title,
       doc_no: document.doc_no,
+      ...(wasAutoAdjusted
+        ? { requested_doc_no: safeDocNo, doc_no_auto_adjusted: true }
+        : {}),
       response_type: document.response_type,
       ...(document.due_date
         ? { due_date: document.due_date.toISOString().slice(0, 10) }
@@ -801,7 +935,14 @@ export async function createDocument(input: CreateDocumentInput) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
-  return { success: true, documentId: document.id };
+  revalidatePath('/documents/registry');
+  return {
+    success: true,
+    documentId: document.id,
+    docNo: finalDocNo ?? null,
+    wasAutoAdjusted,
+    requestedDocNo: safeDocNo ?? null,
+  };
 }
 
 export interface UpdateDocumentInput {
@@ -877,7 +1018,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
     throw new Error('ชื่อเรื่องเอกสารต้องไม่เกิน 500 ตัวอักษร');
   }
   const safeDocNo =
-    input.doc_no !== undefined ? input.doc_no.trim().slice(0, 50) || null : undefined;
+    input.doc_no !== undefined ? sanitizeDocNoInput(input.doc_no) || null : undefined;
   const safeContactPhone =
     input.contact_phone !== undefined
       ? input.contact_phone.trim().slice(0, 50) || null
@@ -975,6 +1116,49 @@ export async function updateDocument(input: UpdateDocumentInput) {
 
   // Atomic transaction: all document + files + links + PO target updates commit or roll back together
   await prisma.$transaction(async (tx) => {
+    const effectiveDocNo =
+      safeDocNo !== undefined ? safeDocNo : doc.doc_no?.trim() || null;
+
+    if (effectiveDocNo && targetDeptId) {
+      const targetBeYear =
+        parseDepartmentDocNo(effectiveDocNo)?.beYear ??
+        getBeYearFromDateInput(input.doc_date ?? doc.doc_date);
+
+      await acquireDepartmentDocNoLock(tx, targetDeptId, targetBeYear);
+
+      const otherDeptDocs = await tx.documents.findMany({
+        where: {
+          department_id: targetDeptId,
+          deleted_at: null,
+          doc_no: { not: null },
+          id: { not: input.id },
+        },
+        select: {
+          id: true,
+          doc_no: true,
+          title: true,
+          doc_date: true,
+          created_at: true,
+        },
+      });
+
+      const conflict = findConflictingDocNo(
+        effectiveDocNo,
+        otherDeptDocs,
+        input.id,
+      );
+      if (conflict) {
+        const cleanTitle = conflict.title.replace(/[\r\n]+/g, ' ').trim();
+        const shortTitle =
+          cleanTitle.length > 60
+            ? `${cleanTitle.slice(0, 60)}…`
+            : cleanTitle;
+        throw new Error(
+          `เลขที่เอกสาร "${effectiveDocNo}" ซ้ำกับเอกสารอื่นในส่วนงานนี้ (เรื่อง: "${shortTitle}") กรุณาตรวจสอบเลขที่เอกสารอีกครั้ง`,
+        );
+      }
+    }
+
     await tx.documents.update({
       where: { id: input.id },
       data: {
@@ -1093,6 +1277,7 @@ export async function updateDocument(input: UpdateDocumentInput) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath(`/documents/${input.id}`);
   return { success: true, documentId: input.id };
 }
@@ -1137,6 +1322,7 @@ export async function softDeleteDocument(id: number) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath(`/documents/${id}`);
   return { success: true };
 }
@@ -1274,6 +1460,7 @@ export async function bulkUpdateDocumentPublishStatus(
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   return { success: true, count: allowedIds.length };
 }
 
@@ -1338,6 +1525,7 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath('/admin/trash');
   return { success: true, count: allowedIds.length };
 }
@@ -1348,10 +1536,18 @@ export async function restoreDocument(id: number) {
     throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
   }
 
-  // Local PO users cannot restore documents
-  if (session.user.role === user_role.local_po_user) {
+  // Fail-closed RBAC: only admin and department_user can restore documents
+  if (
+    session.user.role !== user_role.admin &&
+    session.user.role !== user_role.department_user
+  ) {
     throw new Error('ท่านไม่มีสิทธิ์กู้คืนเอกสาร');
   }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
 
   const userId = parseInt(session.user.id, 10);
   const doc = await prisma.documents.findUnique({
@@ -1363,17 +1559,55 @@ export async function restoreDocument(id: number) {
   // RBAC & Department Isolation Check: Non-admins cannot restore other departments' documents
   if (
     session.user.role !== user_role.admin &&
-    doc.department_id !== session.user.department_id
+    (!session.user.department_id || doc.department_id !== session.user.department_id)
   ) {
     throw new Error('ท่านไม่มีสิทธิ์กู้คืนเอกสารของส่วนงานอื่น');
   }
 
-  await prisma.documents.update({
-    where: { id },
-    data: {
-      deleted_at: null,
-      updated_at: new Date(),
-    },
+  await prisma.$transaction(async (tx) => {
+    const cleanDocNo = sanitizeDocNoInput(doc.doc_no);
+    if (cleanDocNo && doc.department_id) {
+      const targetBeYear =
+        parseDepartmentDocNo(cleanDocNo)?.beYear ??
+        getBeYearFromDateInput(doc.doc_date);
+      await acquireDepartmentDocNoLock(tx, doc.department_id, targetBeYear);
+
+      const activeDeptDocs = await tx.documents.findMany({
+        where: {
+          department_id: doc.department_id,
+          deleted_at: null,
+          doc_no: { not: null },
+          id: { not: id },
+        },
+        select: {
+          id: true,
+          doc_no: true,
+          title: true,
+          doc_date: true,
+          created_at: true,
+        },
+      });
+
+      const conflict = findConflictingDocNo(cleanDocNo, activeDeptDocs, id);
+      if (conflict) {
+        const cleanTitle = conflict.title.replace(/[\r\n]+/g, ' ').trim();
+        const shortTitle =
+          cleanTitle.length > 60
+            ? `${cleanTitle.slice(0, 60)}…`
+            : cleanTitle;
+        throw new Error(
+          `ไม่สามารถกู้คืนเอกสารได้ เนื่องจากเลขที่เอกสาร "${cleanDocNo}" ถูกใช้งานไปแล้วโดยเรื่อง "${shortTitle}"`,
+        );
+      }
+    }
+
+    await tx.documents.update({
+      where: { id },
+      data: {
+        deleted_at: null,
+        updated_at: new Date(),
+      },
+    });
   });
 
   // Audit Log
@@ -1394,6 +1628,7 @@ export async function restoreDocument(id: number) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath('/admin', 'layout');
   revalidatePath(`/documents/${id}`);
   return { success: true };
@@ -1463,6 +1698,7 @@ export async function hardDeleteDocument(id: number) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath('/admin', 'layout');
   return { success: true };
 }
@@ -1624,6 +1860,7 @@ export async function acknowledgeDocument(documentId: number, note?: string) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath(`/documents/${safeDocId}`);
 
   return {
@@ -1876,6 +2113,7 @@ export async function submitDocumentResponse(formData: FormData) {
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
+  revalidatePath('/documents/registry');
   revalidatePath(`/documents/${documentId}`);
 
   return {
@@ -2563,13 +2801,10 @@ export async function getTrackingDocuments(
       select: {
         id: true,
         full_name: true,
-        ...(!isLocalPoViewer ? { username: true } : {}),
+        username: true,
       },
     },
     document_acknowledgements: {
-      ...(isLocalPoViewer && session.user.local_po_id
-        ? { where: { local_po_id: session.user.local_po_id } }
-        : {}),
       select: {
         id: true,
         local_po_id: true,
@@ -2658,6 +2893,430 @@ export async function getTrackingDocuments(
       overdueCount,
       dueSoonCount,
       thisMonthCount,
+    },
+  };
+}
+
+export interface NextDepartmentDocNoResult extends DepartmentDocNumberSummary {
+  departmentId: number;
+  departmentName: string;
+}
+
+/**
+ * Returns the latest issued document number and next sequential default number
+ * (`ปข.6(<deptCode>)<seq>/<BE_year>`) for a specific department and Buddhist year.
+ * Strictly enforces department isolation for `department_user`.
+ */
+export async function getNextDepartmentDocNo(
+  departmentId?: number,
+  beYear?: number,
+): Promise<NextDepartmentDocNoResult | null> {
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return null;
+  }
+
+  const userRole = session.user.role;
+  if (userRole !== user_role.admin && userRole !== user_role.department_user) {
+    return null;
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const targetDeptId =
+    userRole === user_role.department_user
+      ? session.user.department_id
+      : departmentId && Number.isInteger(departmentId) && departmentId > 0
+        ? departmentId
+        : null;
+
+  if (!targetDeptId) {
+    return null;
+  }
+
+  const targetBeYear =
+    typeof beYear === 'number' &&
+    Number.isInteger(beYear) &&
+    beYear >= 2400 &&
+    beYear <= 2700
+      ? beYear
+      : getCurrentBangkokBeYear();
+
+  const [department, deptDocs] = await Promise.all([
+    prisma.departments.findUnique({
+      where: { id: targetDeptId },
+      select: { id: true, code: true, name: true, is_active: true },
+    }),
+    prisma.documents.findMany({
+      where: {
+        department_id: targetDeptId,
+        deleted_at: null,
+        doc_no: { not: null },
+      },
+      select: {
+        id: true,
+        doc_no: true,
+        title: true,
+        doc_date: true,
+        created_at: true,
+      },
+    }),
+  ]);
+
+  if (!department || department.is_active === false) {
+    return null;
+  }
+
+  const summary = computeDepartmentDocNumberSummary(
+    deptDocs,
+    department.code,
+    targetBeYear,
+  );
+
+  return {
+    departmentId: department.id,
+    departmentName: department.name,
+    ...summary,
+  };
+}
+
+export interface GetDocumentRegistryFilter {
+  beYear?: number | 'ALL';
+  departmentId?: number;
+  docTypeId?: number;
+  keyword?: string;
+  publishStatus?: 'all' | 'published' | 'draft';
+  sortOrder?: 'desc' | 'asc';
+  page?: number;
+  limit?: number;
+}
+
+export interface RegistryDepartmentSummaryItem {
+  departmentId: number;
+  departmentCode: string;
+  departmentName: string;
+  latestDocNo: string | null;
+  latestSequence: number;
+  latestDocId: number | null;
+  latestDocTitle: string | null;
+  latestDocDate: string | null;
+  isLatestFromCurrentYear: boolean;
+  nextSequence: number;
+  nextDocNo: string;
+  yearDocCount: number;
+  yearNumberedCount: number;
+}
+
+/**
+ * Fetches documents organized as an outgoing document number registry
+ * (ทะเบียนบันทึกเรื่องตามเลขที่ออก), naturally sorted by BE year and numeric sequence.
+ *
+ * Role scoping (fail-closed):
+ * - admin: all active documents, filterable by any department
+ * - department_user: strictly isolated to own department_id
+ * - local_po_user / others: denied (returns empty)
+ */
+export async function getDocumentRegistry(
+  filter: GetDocumentRegistryFilter = {},
+) {
+  const currentBeYear = getCurrentBangkokBeYear();
+  const safePage = Math.max(1, Math.floor(Number(filter.page)) || 1);
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(filter.limit)) || 20));
+  const sortOrder: 'desc' | 'asc' = filter.sortOrder === 'asc' ? 'asc' : 'desc';
+  const selectedBeYear: number | 'ALL' =
+    filter.beYear === 'ALL'
+      ? 'ALL'
+      : typeof filter.beYear === 'number' &&
+          Number.isInteger(filter.beYear) &&
+          filter.beYear >= 2400 &&
+          filter.beYear <= 2700
+        ? filter.beYear
+        : currentBeYear;
+  const summaryBeYear = selectedBeYear === 'ALL' ? currentBeYear : selectedBeYear;
+
+  const emptyResult = {
+    documents: [],
+    pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+    selectedBeYear,
+    currentBeYear,
+    availableYears: [currentBeYear],
+    departmentSummaries: [] as RegistryDepartmentSummaryItem[],
+    summary: {
+      totalDocs: 0,
+      numberedDocs: 0,
+      unnumberedDocs: 0,
+      latestDocNo: null as string | null,
+      nextDocNo: null as string | null,
+      summaryBeYear,
+    },
+  };
+
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return emptyResult;
+  }
+
+  const userRole = session.user.role;
+  if (userRole !== user_role.admin && userRole !== user_role.department_user) {
+    return emptyResult;
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const isDepartmentUser = userRole === user_role.department_user;
+
+  const baseWhere: Prisma.documentsWhereInput = {
+    deleted_at: null,
+  };
+
+  if (isDepartmentUser) {
+    if (!session.user.department_id) {
+      return emptyResult;
+    }
+    baseWhere.department_id = session.user.department_id;
+  }
+
+  const [allScopedRows, activeDepartments] = await Promise.all([
+    prisma.documents.findMany({
+      where: baseWhere,
+      select: {
+        id: true,
+        doc_no: true,
+        title: true,
+        doc_date: true,
+        created_at: true,
+        department_id: true,
+        doc_type_id: true,
+        is_published: true,
+        departments: {
+          select: { id: true, code: true, name: true },
+        },
+      },
+    }),
+    prisma.departments.findMany({
+      where: isDepartmentUser
+        ? { id: session.user.department_id! }
+        : { is_active: true },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: 'asc' },
+    }),
+  ]);
+
+  // 1. Single-pass pre-parsing: parse doc_no, BE year, and epoch timestamp ONCE per row
+  const preparsedRows = preparseDocRecords(allScopedRows);
+  const yearSet = new Set<number>([currentBeYear]);
+  const rowsByDept = new Map<number, typeof preparsedRows>();
+
+  for (let i = 0; i < preparsedRows.length; i++) {
+    const item = preparsedRows[i];
+    yearSet.add(item.beYear);
+
+    const deptIdKey = item.row.department_id;
+    if (deptIdKey) {
+      const bucket = rowsByDept.get(deptIdKey);
+      if (bucket) {
+        bucket.push(item);
+      } else {
+        rowsByDept.set(deptIdKey, [item]);
+      }
+    }
+  }
+
+  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+
+  // 2. Build per-department latest & next document number summaries (reusing pre-parsed metadata)
+  const departmentSummaries: RegistryDepartmentSummaryItem[] =
+    activeDepartments.map((dept) => {
+      const deptRows = rowsByDept.get(dept.id) || [];
+      const deptSummary = computeSummaryFromPreparsed(
+        deptRows,
+        dept.code,
+        summaryBeYear,
+      );
+      return {
+        departmentId: dept.id,
+        departmentCode: dept.code,
+        departmentName: dept.name,
+        latestDocNo: deptSummary.latestDocNo,
+        latestSequence: deptSummary.latestSequence,
+        latestDocId: deptSummary.latestDocId,
+        latestDocTitle: deptSummary.latestDocTitle,
+        latestDocDate: deptSummary.latestDocDate,
+        isLatestFromCurrentYear: deptSummary.isLatestFromCurrentYear,
+        nextSequence: deptSummary.nextSequence,
+        nextDocNo: deptSummary.nextDocNo,
+        yearDocCount: deptSummary.yearDocCount,
+        yearNumberedCount: deptSummary.yearNumberedCount,
+      };
+    });
+
+  // 3. Apply filters (year, department, docType, publishStatus, bounded keyword)
+  const effectiveDeptFilterId = isDepartmentUser
+    ? session.user.department_id!
+    : filter.departmentId && Number.isInteger(filter.departmentId) && filter.departmentId > 0
+      ? filter.departmentId
+      : null;
+  const effectiveDocTypeId =
+    filter.docTypeId && Number.isInteger(filter.docTypeId) && filter.docTypeId > 0
+      ? filter.docTypeId
+      : null;
+  const normalizedKeyword =
+    filter.keyword?.trim().slice(0, 100).toLowerCase() || '';
+
+  const filteredItems: typeof preparsedRows = [];
+  let numberedDocs = 0;
+
+  for (let i = 0; i < preparsedRows.length; i++) {
+    const item = preparsedRows[i];
+    const row = item.row;
+
+    if (effectiveDeptFilterId && row.department_id !== effectiveDeptFilterId) {
+      continue;
+    }
+
+    if (selectedBeYear !== 'ALL' && item.beYear !== selectedBeYear) {
+      continue;
+    }
+
+    if (effectiveDocTypeId && row.doc_type_id !== effectiveDocTypeId) {
+      continue;
+    }
+
+    if (filter.publishStatus === 'published' && !row.is_published) {
+      continue;
+    }
+    if (filter.publishStatus === 'draft' && row.is_published) {
+      continue;
+    }
+
+    if (normalizedKeyword) {
+      const matchesDocNo = item.trimmedNo.toLowerCase().includes(normalizedKeyword);
+      const matchesTitle = row.title.toLowerCase().includes(normalizedKeyword);
+      const matchesDeptCode = (row.departments?.code || '')
+        .toLowerCase()
+        .includes(normalizedKeyword);
+      const matchesDeptName = (row.departments?.name || '')
+        .toLowerCase()
+        .includes(normalizedKeyword);
+      if (!matchesDocNo && !matchesTitle && !matchesDeptCode && !matchesDeptName) {
+        continue;
+      }
+    }
+
+    filteredItems.push(item);
+    if (item.trimmedNo) {
+      numberedDocs += 1;
+    }
+  }
+
+  // 4. Natural outgoing-number sort via Schwartzian transform (zero regex/Date work in sort)
+  filteredItems.sort((a, b) => comparePreparsedRegistryItems(a, b, sortOrder));
+
+  const total = filteredItems.length;
+  const totalPages = Math.ceil(total / safeLimit);
+  const clampedPage = totalPages > 0 ? Math.min(safePage, totalPages) : 1;
+  const startIdx = (clampedPage - 1) * safeLimit;
+  const pageIds = filteredItems
+    .slice(startIdx, startIdx + safeLimit)
+    .map((item) => item.row.id);
+
+  const unnumberedDocs = total - numberedDocs;
+
+  // Determine focused summary latest/next docNo (when scoped to 1 department)
+  const focusedDeptSummary = effectiveDeptFilterId
+    ? departmentSummaries.find((s) => s.departmentId === effectiveDeptFilterId) || null
+    : departmentSummaries.length === 1
+      ? departmentSummaries[0]
+      : null;
+
+  // 5. Hydrate full document details ONLY for the paginated slice
+  const registryDocInclude = {
+    departments: { select: { id: true, code: true, name: true } },
+    document_types: { select: { id: true, name: true } },
+    document_files: {
+      select: { id: true, file_name: true, file_url: true, file_size_kb: true },
+    },
+    document_links: {
+      select: { id: true, link_title: true, link_url: true },
+    },
+    users: {
+      select: {
+        id: true,
+        full_name: true,
+        username: true,
+      },
+    },
+    document_acknowledgements: {
+      select: {
+        id: true,
+        local_po_id: true,
+        is_acknowledged: true,
+        acknowledged_at: true,
+        response_file_name: true,
+        response_file_url: true,
+        response_file_size_kb: true,
+        response_note: true,
+        local_pos: {
+          select: {
+            id: true,
+            po_code: true,
+            name: true,
+            province: true,
+            postcode: true,
+          },
+        },
+        users: {
+          select: {
+            id: true,
+            full_name: true,
+          },
+        },
+      },
+    },
+  } satisfies Prisma.documentsInclude;
+
+  type HydratedRegistryDoc = Prisma.documentsGetPayload<{
+    include: typeof registryDocInclude;
+  }>;
+
+  let hydratedDocs: HydratedRegistryDoc[] = [];
+  if (pageIds.length > 0) {
+    const rawHydrated = await prisma.documents.findMany({
+      where: { id: { in: pageIds } },
+      include: registryDocInclude,
+    });
+
+    const docMap = new Map(rawHydrated.map((d) => [d.id, d]));
+    hydratedDocs = pageIds
+      .map((id) => docMap.get(id))
+      .filter((d): d is HydratedRegistryDoc => Boolean(d));
+  }
+
+  return {
+    documents: hydratedDocs,
+    pagination: {
+      page: clampedPage,
+      limit: safeLimit,
+      total,
+      totalPages,
+    },
+    selectedBeYear,
+    currentBeYear,
+    availableYears,
+    departmentSummaries,
+    summary: {
+      totalDocs: total,
+      numberedDocs,
+      unnumberedDocs,
+      latestDocNo: focusedDeptSummary?.latestDocNo ?? null,
+      nextDocNo: focusedDeptSummary?.nextDocNo ?? null,
+      summaryBeYear,
     },
   };
 }

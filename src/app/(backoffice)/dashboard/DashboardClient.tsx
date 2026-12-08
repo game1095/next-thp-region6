@@ -50,6 +50,7 @@ import {
   Paperclip,
   AlertTriangle,
   FolderOpen,
+  BookMarked,
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { DashboardTableSkeletonRows } from "@/components/ui/Skeleton";
@@ -141,6 +142,14 @@ interface DashboardStats {
   deptDocsCount?: number;
   deptDocsPendingAcks?: number;
   deptDocsCompletedAcks?: number;
+  latestDocNo?: string | null;
+  latestDocTitle?: string | null;
+  latestDocDate?: string | null;
+  latestDocId?: number | null;
+  nextDocNo?: string | null;
+  currentBeYear?: number;
+  yearDocCount?: number;
+  isLatestFromCurrentYear?: boolean;
   pendingAcksCount?: number;
   completedAcksCount?: number;
   totalAssignedDocs?: number;
@@ -1207,9 +1216,9 @@ export default function DashboardClient({
           </div>
         )}
 
-        {/* Metric Cards for Department User */}
+        {/* Metric Cards for Department User — 4-Column Executive Strip */}
         {data.role === "department_user" && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <motion.div
               whileHover={{ y: -2 }}
               transition={smoothTransition}
@@ -1230,8 +1239,70 @@ export default function DashboardClient({
                 <span className="text-xs text-[#94a3b8]">ฉบับ</span>
               </div>
               <span className="text-[11px] text-[#94a3b8] mt-2">
-                บันทึกข้อความและคำสั่งภายในส่วนงาน
+                {data.stats.currentBeYear
+                  ? `ปี พ.ศ. ${data.stats.currentBeYear} จำนวน ${data.stats.yearDocCount ?? 0} ฉบับ`
+                  : "บันทึกข้อความและคำสั่งภายในส่วนงาน"}
               </span>
+            </motion.div>
+
+            {/* Card 2: Latest Document Number for Department */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={smoothTransition}
+              onClick={() => router.push("/documents/registry")}
+              className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all flex flex-col justify-between cursor-pointer group"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
+                  เลขหนังสือล่าสุดของฝ่าย
+                </span>
+                <span className="w-9 h-9 rounded-[10px] bg-[#eef2ff] dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <BookMarked size={17} strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="mt-3 min-w-0">
+                {data.stats.latestDocNo ? (
+                  <p
+                    className="text-lg sm:text-[20px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight truncate"
+                    title={
+                      data.stats.latestDocTitle
+                        ? `${data.stats.latestDocNo} — ${data.stats.latestDocTitle}`
+                        : data.stats.latestDocNo
+                    }
+                  >
+                    {data.stats.latestDocNo}
+                  </p>
+                ) : (
+                  <p className="text-base sm:text-lg font-semibold text-[#94a3b8] dark:text-slate-500">
+                    ยังไม่มีเลขออก
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-2 text-[11px]">
+                <span
+                  className="text-[#64748b] dark:text-slate-400 truncate"
+                  title={
+                    data.stats.nextDocNo
+                      ? `เลขถัดไป: ${data.stats.nextDocNo}`
+                      : undefined
+                  }
+                >
+                  {data.stats.nextDocNo ? (
+                    <>
+                      ถัดไป:{" "}
+                      <span className="font-mono font-medium text-[#4f46e5] dark:text-indigo-300">
+                        {data.stats.nextDocNo}
+                      </span>
+                    </>
+                  ) : (
+                    "ทะเบียนเลขที่ออกของฝ่าย"
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-[#0284c7] dark:text-sky-400 font-medium shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <span>ทะเบียน</span>
+                  <ArrowRight size={11} strokeWidth={2} />
+                </span>
+              </div>
             </motion.div>
 
             <motion.div

@@ -71,6 +71,8 @@ export default function ManagementHeader({
 
   const getPageTitle = (path: string) => {
     if (path.startsWith("/dashboard")) return "แดชบอร์ดภาพรวม";
+    if (path.startsWith("/documents/registry"))
+      return "ทะเบียนบันทึกตามเลขที่ออก";
     if (path.startsWith("/documents/tracking")) {
       return session?.user?.role === "local_po_user"
         ? "ปฏิทินงานที่ต้องส่ง"
