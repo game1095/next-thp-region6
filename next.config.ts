@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
         : false,
   },
   experimental: {
+    proxyClientMaxBodySize: '50mb',
     serverActions: {
       bodySizeLimit: '50mb',
     },
