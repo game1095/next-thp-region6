@@ -48,7 +48,6 @@ export interface SchemaTable {
   description: string;
   softDelete?: boolean;
   specialNotes?: string[];
-  position: { x: number; y: number };
   columns: SchemaColumn[];
   indexes?: SchemaIndex[];
 }
@@ -205,7 +204,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "core",
     description:
       "ตารางส่วนงานหลักของสำนักงานไปรษณีย์เขต 6 (เช่น รป., ทข., ตล., อบ., บค., ทพ., กง.) ใช้แบ่งสิทธิ์ข้อมูล (Department Isolation)",
-    position: { x: 40, y: 40 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสอ้างอิงส่วนงาน" },
       { name: "code", type: "VARCHAR(10)", isUnique: true, description: "รหัสย่อส่วนงาน เช่น รป., ทข." },
@@ -221,7 +219,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "core",
     description:
       "ศูนย์กลางบัญชีผู้ใช้งานทุกบทบาท (Admin, ส่วนงาน, ปณ.ปลายทาง) รองรับการยืนยันตัวตนด้วย bcrypt + NextAuth JWT",
-    position: { x: 390, y: 40 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสผู้ใช้งาน" },
       { name: "username", type: "VARCHAR(50)", isUnique: true, description: "ชื่อผู้ใช้สำหรับเข้าสู่ระบบ" },
@@ -257,7 +254,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "core",
     description:
       "รายชื่อที่ทำการไปรษณีย์ในสังกัดเขต 6 สำหรับกำหนดเป้าหมายส่งบันทึกข้อความและติดตามการส่งไฟล์ตอบกลับ",
-    position: { x: 740, y: 40 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสที่ทำการ ปณ." },
       { name: "po_code", type: "VARCHAR(10)", isUnique: true, description: "รหัสที่ทำการ / รหัสไปรษณีย์" },
@@ -276,7 +272,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "governance",
     description:
       "บันทึกกิจกรรมสำคัญทุกการสร้าง แก้ไข ลบ กู้คืน และส่งไฟล์ตอบกลับ พร้อมข้อมูล JSONB และ IP Address",
-    position: { x: 1090, y: 40 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัส Log" },
       {
@@ -301,7 +296,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "governance",
     description:
       "เก็บคู่ Key-Value การตั้งค่าส่วนกลาง เช่น นโยบายอัปโหลดไฟล์ทั้ง 5 หมวด (upload_policy_*) ในรูปแบบ JSON",
-    position: { x: 1440, y: 40 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสการตั้งค่า" },
       { name: "config_key", type: "VARCHAR(50)", isUnique: true, description: "คีย์การตั้งค่า เช่น upload_policy_documents" },
@@ -317,7 +311,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "ประเภทบันทึก/เอกสาร",
     domain: "documents",
     description: "หมวดประเภทเอกสารสารบรรณ เช่น คำสั่ง, บันทึกข้อความ, หนังสือเวียน (ผู้ดูแลเพิ่ม/แก้ไขได้)",
-    position: { x: 40, y: 410 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสประเภทเอกสาร" },
       { name: "name", type: "VARCHAR(100)", description: "ชื่อประเภทเอกสาร" },
@@ -336,7 +329,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       "ใช้ Soft Delete ผ่านคอลัมน์ deleted_at เพื่อให้ผู้ดูแลกู้คืนจากถังขยะได้ก่อนลบถาวร",
       "มี Composite Index สำหรับปฏิทินติดตามกำหนดส่งงาน (due_date) แยกตามส่วนงาน",
     ],
-    position: { x: 390, y: 410 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสเอกสาร" },
       { name: "doc_no", type: "VARCHAR(50)", nullable: true, description: "เลขที่เอกสาร / เลขที่บันทึก" },
@@ -391,7 +383,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       "Unique Constraint (document_id, local_po_id) ป้องกันการสร้างรายการส่งซ้ำให้ ปณ. เดียวกัน",
       "เก็บค่า SHA-256 ของไฟล์ตอบกลับ PDF ใน storage/responses เพื่อตรวจสอบความสมบูรณ์ของไฟล์",
     ],
-    position: { x: 740, y: 410 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสรายการรับทราบ" },
       {
@@ -439,7 +430,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     description: "ข่าวสารและกิจกรรมของ ปข.6 แสดงบนหน้าแรกและหลังบ้าน รองรับภาพหน้าปกและ Soft Delete",
     softDelete: true,
     specialNotes: ["ใช้ Soft Delete ผ่านคอลัมน์ deleted_at เพื่อรองรับถังขยะผู้ดูแลระบบ"],
-    position: { x: 1090, y: 410 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสข่าว" },
       { name: "title", type: "VARCHAR(255)", description: "พาดหัวข่าวประชาสัมพันธ์" },
@@ -475,7 +465,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     specialNotes: [
       "มี PostgreSQL Trigger (trg_single_active_welcome_popup) บังคับให้เปิดใช้งาน is_active = true ได้เพียง 1 ชุดเสมอ",
     ],
-    position: { x: 1440, y: 410 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสชุดป๊อปอัป" },
       { name: "title", type: "VARCHAR(255)", description: "หัวข้อหลักป๊อปอัป" },
@@ -510,7 +499,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "ไฟล์แนบเอกสาร",
     domain: "documents",
     description: "เก็บรายการไฟล์แนบของบันทึกข้อความ (1 เอกสารแนบได้หลายไฟล์) จัดเก็บจริงใน storage/documents",
-    position: { x: 40, y: 800 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสไฟล์แนบ" },
       {
@@ -532,7 +520,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "ลิงก์แนบเอกสาร",
     domain: "documents",
     description: "เก็บลิงก์ภายนอกหรือแบบฟอร์มออนไลน์ที่แนบมากับบันทึกข้อความ (1 เอกสารมีได้หลายลิงก์)",
-    position: { x: 390, y: 800 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสลิงก์แนบ" },
       {
@@ -553,7 +540,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "หมวดหมู่ระบบงาน",
     domain: "systems",
     description: "หมวดหมู่สำหรับจัดกลุ่มลิงก์ระบบงานและคู่มือปฏิบัติงาน ผูกกับส่วนงาน ปข.6",
-    position: { x: 740, y: 800 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสหมวดหมู่" },
       { name: "name", type: "VARCHAR(100)", description: "ชื่อหมวดหมู่ระบบงาน" },
@@ -574,7 +560,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "แกลเลอรีรูปภาพข่าว",
     domain: "content",
     description: "เก็บรูปภาพประกอบข่าวหลายภาพต่อ 1 ข่าว รองรับการกำหนดภาพหน้าปกและเรียงลำดับ",
-    position: { x: 1090, y: 800 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสรูปภาพข่าว" },
       {
@@ -602,7 +587,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "รูปภาพป๊อปอัปต้อนรับ",
     domain: "content",
     description: "เก็บรูปภาพสไลด์/ประกอบในแต่ละชุด Welcome Popup จัดเก็บใน storage/popups",
-    position: { x: 1440, y: 800 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสรูปภาพป๊อปอัป" },
       {
@@ -629,7 +613,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     domain: "executives",
     description:
       "ข้อมูลอ้างอิงตำแหน่งผู้บริหารมาตรฐาน 12 ตำแหน่ง (เช่น ฝปข.6, ผช.ฝปข.6, ผรป., หน.ปจ.) และตำแหน่งที่กำหนดเอง",
-    position: { x: 40, y: 1160 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสตำแหน่ง" },
       { name: "code", type: "VARCHAR(50)", isUnique: true, description: "ชื่อย่อตำแหน่ง เช่น ฝปข.6" },
@@ -651,7 +634,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "ทำเนียบผู้บริหาร ปข.6",
     domain: "executives",
     description: "รายชื่อผู้บริหาร รูปถ่าย ตำแหน่ง และหน้าที่ความรับผิดชอบ สำหรับแสดงบนผังทำเนียบผู้บริหารหน้าแรก",
-    position: { x: 390, y: 1160 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสผู้บริหาร" },
       { name: "full_name", type: "VARCHAR(150)", description: "ชื่อ-นามสกุลผู้บริหาร" },
@@ -702,7 +684,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "ระบบงานและคู่มือปฏิบัติงาน",
     domain: "systems",
     description: "ศูนย์รวมลิงก์เข้าสู่ระบบงานภายในและไฟล์คู่มือ PDF จัดเก็บใน storage/manuals ให้บริการทั้งสาธารณะและหลังบ้าน",
-    position: { x: 740, y: 1160 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสระบบงาน/คู่มือ" },
       { name: "title", type: "VARCHAR(255)", description: "ชื่อระบบงานหรือชื่อคู่มือ" },
@@ -733,7 +714,6 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     thaiTitle: "สมุดหมายเลขโทรศัพท์",
     domain: "systems",
     description: "ฐานข้อมูลหมายเลขโทรศัพท์ติดต่อของสำนักงานไปรษณีย์เขต 6 และที่ทำการไปรษณีย์ทุกแห่ง",
-    position: { x: 1090, y: 1160 },
     columns: [
       { name: "id", type: "SERIAL", isPk: true, description: "รหัสรายชื่อติดต่อ" },
       { name: "office_name", type: "VARCHAR(255)", description: "ชื่อสำนักงาน / ที่ทำการไปรษณีย์" },

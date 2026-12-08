@@ -38,13 +38,6 @@ export interface TroubleshootingItem {
   command?: string;
 }
 
-export interface SetupChecklistItem {
-  id: string;
-  stepNumber: number;
-  title: string;
-  summary: string;
-}
-
 export const TECH_STACK_ITEMS: TechStackItem[] = [
   {
     category: "Framework",
@@ -230,51 +223,6 @@ export const PROJECT_TREE_TEXT = `next-thp-region6/
     ├── hooks/                 # TanStack Query Custom Hooks
     ├── lib/                   # prisma.ts, auth.ts, storage.ts, audit.ts, upload-policy.ts, sanitize.ts
     └── providers/             # AuthProvider, QueryProvider, AppThemeProvider, UploadPolicyProvider`;
-
-export const SETUP_CHECKLIST: SetupChecklistItem[] = [
-  {
-    id: "prereq",
-    stepNumber: 1,
-    title: "ติดตั้ง Node.js v20+ และ PostgreSQL 15+",
-    summary: "ตรวจสอบเวอร์ชัน Node, npm และ PostgreSQL บนเครื่องเป้าหมาย",
-  },
-  {
-    id: "install",
-    stepNumber: 2,
-    title: "โคลนโปรเจ็คและติดตั้ง Dependencies",
-    summary: "รัน npm install เพื่อติดตั้งแพ็กเกจทั้งหมดรวมถึง bcrypt และ Prisma 7",
-  },
-  {
-    id: "env",
-    stepNumber: 3,
-    title: "สร้างไฟล์ .env และกำหนดคีย์ลับ",
-    summary: "ตั้งค่า DATABASE_URL, NEXTAUTH_URL และสุ่ม NEXTAUTH_SECRET ใหม่",
-  },
-  {
-    id: "db",
-    stepNumber: 4,
-    title: "สร้างฐานข้อมูล Push Schema และติดตั้ง Trigger",
-    summary: "สร้าง DB db_reg, รัน prisma generate, prisma db push และติดตั้ง Welcome Popup Trigger",
-  },
-  {
-    id: "seed",
-    stepNumber: 5,
-    title: "นำเข้าข้อมูลเริ่มต้น (npm run db:seed)",
-    summary: "สร้างส่วนงาน ปข.6 ที่ทำการ ปณ. นโยบายอัปโหลด ตำแหน่งผู้บริหาร และบัญชีผู้ใช้เริ่มต้น",
-  },
-  {
-    id: "storage",
-    stepNumber: 6,
-    title: "เตรียมโฟลเดอร์ storage/ และสิทธิ์ไฟล์",
-    summary: "สร้างโฟลเดอร์ย่อยทั้ง 6 หมวดพร้อมกำหนดสิทธิ์อ่าน/เขียนสำหรับ Process ผู้รันแอป",
-  },
-  {
-    id: "run",
-    stepNumber: 7,
-    title: "ทดสอบรัน Dev / Build Production & Reverse Proxy",
-    summary: "ทดสอบเข้าสู่ระบบ เปลี่ยนรหัสผ่าน admin และตั้งค่า Nginx + PM2 สำหรับ Production",
-  },
-];
 
 export const TROUBLESHOOTING_ITEMS: TroubleshootingItem[] = [
   {

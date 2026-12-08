@@ -12,7 +12,7 @@ import {
   HardDrive,
 } from "lucide-react";
 import AdminSectionHeader from "../AdminSectionHeader";
-import ErDiagramView from "./ErDiagramView";
+import DatabaseSchemaView from "./DatabaseSchemaView";
 import ProjectSetupGuideView from "./ProjectSetupGuideView";
 import {
   SCHEMA_DOMAIN_ORDER,
@@ -58,7 +58,7 @@ export default function SystemArchitectureSection({
     <div className="space-y-5">
       <AdminSectionHeader
         title="โครงสร้างฐานข้อมูล & คู่มือติดตั้งระบบ"
-        subtitle="แผนผังความสัมพันธ์ฐานข้อมูล (ER-Diagram) ของทั้ง 19 ตาราง พร้อมคู่มือการติดตั้งและตั้งค่าโปรเจ็ค THP Region 6 Hub อย่างละเอียด"
+        subtitle="สรุปโครงสร้างฐานข้อมูลและความสัมพันธ์ทั้ง 19 ตารางแบบอ่านง่าย แยกตามกลุ่มงาน พร้อมคู่มือการติดตั้งและตั้งค่าโปรเจ็ค THP Region 6 Hub อย่างละเอียด"
         badge={`${SCHEMA_TABLES.length} ตาราง · ${SCHEMA_ENUMS.length} Enums · Prisma 7`}
         badgeClass="text-[#0369a1] bg-[#e0f2fe]/80 border-[#bae6fd] dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800"
         iconBgClass="bg-[#e0f2fe]/70 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border-[#bae6fd] dark:border-sky-800/60"
@@ -180,14 +180,14 @@ export default function SystemArchitectureSection({
                       : "text-[#0f172a] dark:text-white"
                   }`}
                 >
-                  แผนผังฐานข้อมูล (ER-Diagram)
+                  โครงสร้างฐานข้อมูล & ความสัมพันธ์ (ER)
                 </span>
                 <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#e0f2fe] dark:bg-sky-950/80 text-[#0369a1] dark:text-sky-300">
-                  Interactive
+                  {SCHEMA_TABLES.length} ตาราง
                 </span>
               </div>
               <p className="text-xs text-[#64748b] dark:text-slate-400 truncate mt-0.5">
-                ดูความสัมพันธ์ PK/FK, พจนานุกรมข้อมูล, Enums, Indexes และคัดลอก Mermaid ER
+                แยกกลุ่มตารางอ่านง่าย ดู PK/FK, ตารางความสัมพันธ์, Enums, Trigger และคัดลอก Mermaid ER
               </p>
             </div>
           </button>
@@ -244,7 +244,7 @@ export default function SystemArchitectureSection({
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
           >
-            <ErDiagramView tableCounts={tableCounts} />
+            <DatabaseSchemaView tableCounts={tableCounts} />
           </motion.div>
         ) : (
           <motion.div
