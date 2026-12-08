@@ -283,6 +283,21 @@ async function authorizeManualFile(
   return { allowed: false, status: 403 };
 }
 
+async function isLiveContentManager(userIdRaw: string): Promise<boolean> {
+  const userId = Number.parseInt(String(userIdRaw), 10);
+  if (!Number.isInteger(userId) || userId <= 0) return false;
+  const dbUser = await prisma.users.findUnique({
+    where: { id: userId },
+    select: { role: true, is_active: true },
+  });
+  return Boolean(
+    dbUser &&
+      dbUser.is_active === true &&
+      (dbUser.role === user_role.admin ||
+        dbUser.role === user_role.department_user)
+  );
+}
+
 async function authorizePopupFile(
   filename: string
 ): Promise<AuthorizedFileResult> {
@@ -308,7 +323,11 @@ async function authorizePopupFile(
     return { allowed: false, status: 401 };
   }
 
-  if (session.user.role === user_role.admin) {
+  if (
+    (session.user.role === user_role.admin ||
+      session.user.role === user_role.department_user) &&
+    (await isLiveContentManager(session.user.id))
+  ) {
     return { allowed: true, status: 200, isPublic: false, downloadName };
   }
 
@@ -344,7 +363,11 @@ async function authorizeExecutiveFile(
     return { allowed: false, status: 401 };
   }
 
-  if (session.user.role === user_role.admin) {
+  if (
+    (session.user.role === user_role.admin ||
+      session.user.role === user_role.department_user) &&
+    (await isLiveContentManager(session.user.id))
+  ) {
     return { allowed: true, status: 200, isPublic: false, downloadName };
   }
 

@@ -63,38 +63,52 @@ function sanitizeImageFileName(raw: unknown): string | null {
   return base ? base.slice(0, 255) : null;
 }
 
+const ALLOWED_EXECUTIVE_MANAGER_ROLES = new Set<user_role>([
+  user_role.admin,
+  user_role.department_user,
+]);
+
 /**
- * Strict Admin guard with live DB role & active-status verification + anti-CSRF/rate-limit guard.
+ * Strict manager guard allowing active `admin` or `department_user` accounts
+ * with live DB role & active-status verification + anti-CSRF/rate-limit guard.
  */
-async function checkAdmin(): Promise<number> {
+async function checkExecutiveManager(): Promise<number> {
   const session = await getServerSession(authOptions);
   const rawId = session?.user?.id;
-  const adminId = rawId ? Number.parseInt(String(rawId), 10) : NaN;
+  const userId = rawId ? Number.parseInt(String(rawId), 10) : NaN;
 
   if (
-    !Number.isInteger(adminId) ||
-    adminId <= 0 ||
-    session?.user?.role !== user_role.admin
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    !session?.user?.role ||
+    !ALLOWED_EXECUTIVE_MANAGER_ROLES.has(session.user.role)
   ) {
-    throw new Error('สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+    throw new Error(
+      'สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) หรือเจ้าหน้าที่ส่วนงานเท่านั้น',
+    );
   }
 
   await assertServerActionGuard({
     bucket: 'server-action',
-    userId: adminId,
+    userId,
   });
 
-  // Verify live account status & admin role against PostgreSQL (instant revocation protection)
-  const dbAdmin = await prisma.users.findUnique({
-    where: { id: adminId },
+  // Verify live account status & role against PostgreSQL (instant revocation protection)
+  const dbUser = await prisma.users.findUnique({
+    where: { id: userId },
     select: { id: true, role: true, is_active: true },
   });
 
-  if (!dbAdmin || dbAdmin.role !== user_role.admin || dbAdmin.is_active !== true) {
-    throw new Error('บัญชีผู้ดูแลระบบถูกระงับหรือไม่มีสิทธิ์ดำเนินการ');
+  if (
+    !dbUser ||
+    !dbUser.role ||
+    !ALLOWED_EXECUTIVE_MANAGER_ROLES.has(dbUser.role) ||
+    dbUser.is_active !== true
+  ) {
+    throw new Error('บัญชีผู้ใช้งานถูกระงับหรือไม่มีสิทธิ์ดำเนินการ');
   }
 
-  return adminId;
+  return userId;
 }
 
 function parseBranchStrict(raw: unknown): executive_branch {
@@ -296,12 +310,12 @@ export async function getPublicExecutives(): Promise<ExecutiveItem[]> {
 }
 
 /**
- * Admin-only: fetch all executive records for the freestyle org-chart board.
+ * Admin / Department User: fetch all executive records for the freestyle org-chart board.
  */
 export async function getExecutivesAdmin(): Promise<{
   executives: ExecutiveItem[];
 }> {
-  await checkAdmin();
+  await checkExecutiveManager();
   await syncLegacyExecutiveFields();
 
   const rawExecutives = await prisma.executives.findMany({
@@ -330,7 +344,7 @@ export async function getExecutivesAdmin(): Promise<{
 }
 
 /**
- * Admin-only: upload a single portrait image for an executive into private storage (`storage/executives`).
+ * Admin / Department User: upload a single portrait image for an executive into private storage (`storage/executives`).
  */
 export async function uploadExecutiveImageAdmin(formData: FormData): Promise<{
   success: true;
@@ -338,7 +352,7 @@ export async function uploadExecutiveImageAdmin(formData: FormData): Promise<{
   image_url: string;
   file_size_kb: number;
 }> {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
 
   if (!formData || typeof formData.get !== 'function') {
     throw new Error('ข้อมูลคำขออัปโหลดไม่ถูกต้อง');
@@ -398,7 +412,7 @@ export async function uploadExecutiveImageAdmin(formData: FormData): Promise<{
   const fileSizeKb = Math.max(1, Math.round(buffer.length / 1024));
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'UPLOAD_EXECUTIVE_IMAGE',
     tableName: 'executives',
     details: {
@@ -417,10 +431,10 @@ export async function uploadExecutiveImageAdmin(formData: FormData): Promise<{
 }
 
 /**
- * Admin-only: cleans up a newly uploaded executive photo if saving was cancelled or failed.
+ * Admin / Department User: cleans up a newly uploaded executive photo if saving was cancelled or failed.
  */
 export async function cleanupUnusedExecutiveImageAdmin(url: string) {
-  await checkAdmin();
+  await checkExecutiveManager();
   if (typeof url !== 'string' || !url.trim()) {
     return { deletedCount: 0 };
   }
@@ -479,10 +493,10 @@ function validateExecutiveInput(input: ExecutiveFormInput) {
 }
 
 /**
- * Admin-only: create a new executive entry with freestyle position text & branch.
+ * Admin / Department User: create a new executive entry with freestyle position text & branch.
  */
 export async function createExecutiveAdmin(input: ExecutiveFormInput) {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
   const { fullName, positionTitle, branch, responsibilities, isActive } =
     validateExecutiveInput(input);
   const verifiedImageUrl = await resolveAndVerifyExecutiveImageUrl(
@@ -519,13 +533,13 @@ export async function createExecutiveAdmin(input: ExecutiveFormInput) {
       responsibilities,
       display_order: displayOrder,
       is_active: isActive,
-      created_by: adminId,
-      updated_by: adminId,
+      created_by: actorId,
+      updated_by: actorId,
     },
   });
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'CREATE_EXECUTIVE',
     tableName: 'executives',
     recordId: created.id,
@@ -543,13 +557,13 @@ export async function createExecutiveAdmin(input: ExecutiveFormInput) {
 }
 
 /**
- * Admin-only: update an existing executive entry and clean up replaced photo if unreferenced.
+ * Admin / Department User: update an existing executive entry and clean up replaced photo if unreferenced.
  */
 export async function updateExecutiveAdmin(
   id: number,
   input: ExecutiveFormInput,
 ) {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสข้อมูลผู้บริหารไม่ถูกต้อง');
   }
@@ -601,7 +615,7 @@ export async function updateExecutiveAdmin(
       responsibilities,
       display_order: displayOrder,
       is_active: isActive,
-      updated_by: adminId,
+      updated_by: actorId,
       updated_at: new Date(),
     },
   });
@@ -611,7 +625,7 @@ export async function updateExecutiveAdmin(
   }
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'UPDATE_EXECUTIVE',
     tableName: 'executives',
     recordId: id,
@@ -629,13 +643,13 @@ export async function updateExecutiveAdmin(
 }
 
 /**
- * Admin-only: toggle whether an executive is shown on the landing page.
+ * Admin / Department User: toggle whether an executive is shown on the landing page.
  */
 export async function toggleExecutiveActiveAdmin(
   id: number,
   isActive: boolean,
 ) {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสข้อมูลผู้บริหารไม่ถูกต้อง');
   }
@@ -654,13 +668,13 @@ export async function toggleExecutiveActiveAdmin(
     where: { id },
     data: {
       is_active: safeActive,
-      updated_by: adminId,
+      updated_by: actorId,
       updated_at: new Date(),
     },
   });
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: safeActive ? 'ENABLE_EXECUTIVE' : 'DISABLE_EXECUTIVE',
     tableName: 'executives',
     recordId: id,
@@ -673,10 +687,10 @@ export async function toggleExecutiveActiveAdmin(
 }
 
 /**
- * Admin-only: delete an executive and clean up their unreferenced photo file.
+ * Admin / Department User: delete an executive and clean up their unreferenced photo file.
  */
 export async function deleteExecutiveAdmin(id: number) {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสข้อมูลผู้บริหารไม่ถูกต้อง');
   }
@@ -698,7 +712,7 @@ export async function deleteExecutiveAdmin(id: number) {
   }
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'DELETE_EXECUTIVE',
     tableName: 'executives',
     recordId: id,
@@ -714,13 +728,13 @@ export async function deleteExecutiveAdmin(id: number) {
 }
 
 /**
- * Admin-only: atomically save freestyle drag-and-drop moves & ordering
+ * Admin / Department User: atomically save freestyle drag-and-drop moves & ordering
  * across any number of branches with strict batch bounds & existence checks.
  */
 export async function saveExecutiveBoardLayoutAdmin(
   updates: Array<{ id: number; branch: ExecutiveBranch; display_order: number }>,
 ) {
-  const adminId = await checkAdmin();
+  const actorId = await checkExecutiveManager();
 
   if (!Array.isArray(updates)) {
     throw new Error('ข้อมูลลำดับผู้บริหารไม่ถูกต้อง');
@@ -777,7 +791,7 @@ export async function saveExecutiveBoardLayoutAdmin(
         data: {
           branch: item.branch,
           display_order: item.display_order,
-          updated_by: adminId,
+          updated_by: actorId,
           updated_at: new Date(),
         },
       }),
@@ -785,7 +799,7 @@ export async function saveExecutiveBoardLayoutAdmin(
   );
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'REORDER_EXECUTIVES',
     tableName: 'executives',
     details: {

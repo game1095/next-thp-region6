@@ -28,6 +28,11 @@ const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   architecture: 'architecture',
 };
 
+const DEPARTMENT_ALLOWED_SECTIONS = new Set<AdminSection>([
+  'popups',
+  'executives',
+]);
+
 export default async function AdminSectionPage({
   params,
 }: {
@@ -35,14 +40,24 @@ export default async function AdminSectionPage({
 }) {
   const session = await getCachedSession();
   if (!session?.user?.id) {
-    redirect('/login?callbackUrl=/admin/users');
-  }
-  if (session.user.role !== user_role.admin) {
-    redirect('/dashboard');
+    redirect('/login');
   }
 
   const { section: slug } = await params;
   const activeSection = SECTION_SLUG_MAP[slug];
+
+  const isAdmin = session.user.role === user_role.admin;
+  const isDepartmentUser = session.user.role === user_role.department_user;
+
+  if (!isAdmin) {
+    if (
+      !isDepartmentUser ||
+      !activeSection ||
+      !DEPARTMENT_ALLOWED_SECTIONS.has(activeSection)
+    ) {
+      redirect('/dashboard');
+    }
+  }
 
   if (!activeSection) {
     redirect('/admin/users');

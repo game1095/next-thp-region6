@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   UploadCloud,
   Sparkles,
+  Award,
   History,
   FileSpreadsheet,
   Database,
@@ -41,12 +42,11 @@ export default function OmniSearch({
   const router = useRouter();
 
   const isAdmin = session?.user?.role === "admin";
+  const isDepartmentUser = session?.user?.role === "department_user";
   const isLocalPoUser = session?.user?.role === "local_po_user";
   const canAccessNews = !isLocalPoUser;
   const canTrackDocuments =
-    session?.user?.role === "admin" ||
-    session?.user?.role === "department_user" ||
-    isLocalPoUser;
+    isAdmin || isDepartmentUser || isLocalPoUser;
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setIsOpen = onOpenChange || setInternalOpen;
@@ -202,6 +202,36 @@ export default function OmniSearch({
                   </Command.Item>
                 </Command.Group>
 
+                {isDepartmentUser && (
+                  <Command.Group
+                    heading="จัดการเนื้อหาหน้าแรก"
+                    className="mt-2 px-2 py-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider"
+                  >
+                    <Command.Item
+                      onSelect={() => navigate("/admin/popups")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Sparkles
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ป๊อปอัปต้อนรับหน้าแรก</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => navigate("/admin/executives")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Award
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ทำเนียบผู้บริหาร ปข.6</span>
+                    </Command.Item>
+                  </Command.Group>
+                )}
+
                 {isAdmin && (
                   <Command.Group
                     heading="ระบบบริหารจัดการของผู้ดูแล"
@@ -239,6 +269,17 @@ export default function OmniSearch({
                         className="text-sky-600"
                       />
                       <span>ป๊อปอัปต้อนรับหน้าแรก</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => navigate("/admin/executives")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Award
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ทำเนียบผู้บริหาร ปข.6</span>
                     </Command.Item>
                     <Command.Item
                       onSelect={() => navigate("/admin/settings")}

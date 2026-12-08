@@ -126,10 +126,23 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    // Non-admin cannot access /admin
+    const normalizedPathname =
+      pathname.length > 1 && pathname.endsWith('/')
+        ? pathname.slice(0, -1)
+        : pathname;
+    const isDepartmentAllowedAdminPath =
+      normalizedPathname === '/admin/popups' ||
+      normalizedPathname === '/admin/executives';
+
+    // Non-admin cannot access /admin, except department_user on popups & executives
     if (token.role !== 'admin') {
       if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
+        if (
+          token.role !== 'department_user' ||
+          !isDepartmentAllowedAdminPath
+        ) {
+          return NextResponse.redirect(new URL('/dashboard', request.url));
+        }
       }
     }
   }

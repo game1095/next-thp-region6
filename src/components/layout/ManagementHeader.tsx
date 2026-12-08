@@ -64,6 +64,10 @@ export default function ManagementHeader({
   }, [dropdownOpen]);
 
   const isAdminRoute = pathname.startsWith("/admin");
+  const isDepartmentContentRoute =
+    session?.user?.role === "department_user" &&
+    (pathname.startsWith("/admin/popups") ||
+      pathname.startsWith("/admin/executives"));
 
   const getPageTitle = (path: string) => {
     if (path.startsWith("/dashboard")) return "แดชบอร์ดภาพรวม";
@@ -124,7 +128,11 @@ export default function ManagementHeader({
 
           <div className="flex items-center gap-2 text-xs min-w-0">
             <span className="text-slate-400 font-medium hidden md:inline shrink-0">
-              {isAdminRoute ? "ระบบบริหารจัดการของผู้ดูแล" : "จัดการระบบ"}
+              {isDepartmentContentRoute
+                ? "จัดการเนื้อหาหน้าแรก"
+                : isAdminRoute
+                  ? "ระบบบริหารจัดการของผู้ดูแล"
+                  : "จัดการระบบ"}
             </span>
             <span className="text-slate-300 dark:text-slate-700 hidden md:inline shrink-0">
               /

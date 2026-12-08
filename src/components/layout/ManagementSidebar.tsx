@@ -73,10 +73,11 @@ export default function ManagementSidebar({
 
   const user = session?.user;
   const isAdmin = user?.role === "admin";
+  const isDepartmentUser = user?.role === "department_user";
   const isLocalPoUser = user?.role === "local_po_user";
   const canAccessNews = !isLocalPoUser;
   const canTrackDocuments =
-    user?.role === "admin" || user?.role === "department_user" || isLocalPoUser;
+    user?.role === "admin" || isDepartmentUser || isLocalPoUser;
 
   const menuSections: MenuSection[] = [
     {
@@ -134,6 +135,25 @@ export default function ManagementSidebar({
         },
       ],
     },
+    ...(isDepartmentUser
+      ? [
+          {
+            title: "จัดการเนื้อหาหน้าแรก",
+            items: [
+              {
+                label: "ป๊อปอัปต้อนรับหน้าแรก",
+                href: "/admin/popups",
+                icon: <Sparkles size={18} strokeWidth={1.75} />,
+              },
+              {
+                label: "ทำเนียบผู้บริหาร ปข.6",
+                href: "/admin/executives",
+                icon: <Award size={18} strokeWidth={1.75} />,
+              },
+            ],
+          },
+        ]
+      : []),
     ...(isAdmin
       ? [
           {

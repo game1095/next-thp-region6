@@ -58,17 +58,67 @@ export interface WelcomePopupFormInput {
 const MAX_RAW_DETAILS_LENGTH = 20_000;
 const MAX_DETAILS_HTML_LENGTH = 10_000;
 const MAX_DETAILS_PLAIN_LENGTH = 2_000;
+const MAX_CLEANUP_URLS = 50;
 
-async function checkAdmin() {
+const ALLOWED_POPUP_IMAGE_MIME_TYPES = new Set<string>([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+function stripControlChars(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim();
+}
+
+const ALLOWED_POPUP_MANAGER_ROLES = new Set<user_role>([
+  user_role.admin,
+  user_role.department_user,
+]);
+
+/**
+ * Guard allowing active `admin` or `department_user` accounts with live DB
+ * role & active-status verification + anti-CSRF/rate-limit guard.
+ */
+async function checkPopupManager(): Promise<number> {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id || session.user.role !== user_role.admin) {
-    throw new Error('สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+  const rawId = session?.user?.id;
+  const userId = rawId ? Number.parseInt(String(rawId), 10) : NaN;
+
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    !session?.user?.role ||
+    !ALLOWED_POPUP_MANAGER_ROLES.has(session.user.role)
+  ) {
+    throw new Error(
+      'สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) หรือเจ้าหน้าที่ส่วนงานเท่านั้น',
+    );
   }
+
   await assertServerActionGuard({
     bucket: 'server-action',
-    userId: session.user.id,
+    userId,
   });
-  return parseInt(session.user.id, 10);
+
+  // Verify live account status & role against PostgreSQL (instant revocation protection)
+  const dbUser = await prisma.users.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, is_active: true },
+  });
+
+  if (
+    !dbUser ||
+    !dbUser.role ||
+    !ALLOWED_POPUP_MANAGER_ROLES.has(dbUser.role) ||
+    dbUser.is_active !== true
+  ) {
+    throw new Error('บัญชีผู้ใช้งานถูกระงับหรือไม่มีสิทธิ์ดำเนินการ');
+  }
+
+  return userId;
 }
 
 async function resolveAndVerifyPopupImageUrl(
@@ -119,8 +169,12 @@ async function resolveAndVerifyPopupImageUrl(
 }
 
 async function normalizeAndValidateInput(input: WelcomePopupFormInput) {
-  const title = (input.title || '').trim();
-  const subtitle = (input.subtitle || '').trim() || null;
+  if (!input || typeof input !== 'object') {
+    throw new Error('ข้อมูลป๊อปอัปต้อนรับไม่ถูกต้อง');
+  }
+
+  const title = stripControlChars(input.title);
+  const subtitle = stripControlChars(input.subtitle) || null;
   const rawDetails = typeof input.details === 'string' ? input.details : '';
 
   if (rawDetails.length > MAX_RAW_DETAILS_LENGTH) {
@@ -163,18 +217,22 @@ async function normalizeAndValidateInput(input: WelcomePopupFormInput) {
 
   const normalizedImages = await Promise.all(
     input.images.map(async (img, index) => {
+      if (!img || typeof img !== 'object') {
+        throw new Error(`ข้อมูลรูปภาพลำดับที่ ${index + 1} ไม่ถูกต้อง`);
+      }
       const canonicalUrl = await resolveAndVerifyPopupImageUrl(
-        img.image_url || ''
+        typeof img.image_url === 'string' ? img.image_url : ''
       );
       if (!canonicalUrl) {
         throw new Error(
           `ไม่พบไฟล์รูปภาพหรือที่อยู่รูปภาพลำดับที่ ${index + 1} ไม่ได้รับอนุญาต`
         );
       }
+      const cleanFileName = stripControlChars(img.file_name || 'popup-image');
       const fileName = path
-        .basename((img.file_name || 'popup-image').trim())
+        .basename(cleanFileName.replace(/[\\/]+/g, '_') || 'popup-image')
         .slice(0, 255);
-      const altText = (img.alt_text || '').trim().slice(0, 255) || null;
+      const altText = stripControlChars(img.alt_text).slice(0, 255) || null;
       const fileSizeKb =
         typeof img.file_size_kb === 'number' &&
         Number.isFinite(img.file_size_kb) &&
@@ -236,10 +294,10 @@ export async function getActiveWelcomePopup(): Promise<LandingWelcomePopupData |
 }
 
 /**
- * Admin-only: fetch all welcome popups with ordered images and audit metadata.
+ * Admin / Department User: fetch all welcome popups with ordered images and audit metadata.
  */
 export async function getWelcomePopupsAdmin() {
-  await checkAdmin();
+  await checkPopupManager();
 
   const popups = await prisma.welcome_popups.findMany({
     orderBy: [{ is_active: 'desc' }, { updated_at: 'desc' }, { id: 'desc' }],
@@ -280,14 +338,14 @@ export async function getWelcomePopupsAdmin() {
 }
 
 /**
- * Admin-only: upload multiple popup images into private storage (`storage/popups`).
+ * Admin / Department User: upload multiple popup images into private storage (`storage/popups`).
  */
 export async function uploadWelcomePopupImages(formData: FormData) {
-  const adminId = await checkAdmin();
-  await assertServerActionGuard({
-    bucket: 'server-action',
-    userId: adminId,
-  });
+  const actorId = await checkPopupManager();
+
+  if (!formData || typeof formData.getAll !== 'function') {
+    throw new Error('ข้อมูลคำขออัปโหลดไม่ถูกต้อง');
+  }
 
   const policy = await getCategoryUploadPolicy('popups');
   const { maxFileBytes, maxBatchBytes } = getPolicyBytes(policy);
@@ -323,6 +381,12 @@ export async function uploadWelcomePopupImages(formData: FormData) {
     if (!ext || DANGEROUS_EXTENSIONS.has(ext) || !allowedExtensions.includes(ext)) {
       throw new Error(
         `ไฟล์ "${file.name}" ไม่ใช่ประเภทรูปภาพที่อนุญาต (รองรับ ${formatAllowedExtensionsLabel(allowedExtensions)})`
+      );
+    }
+    const declaredMime = (file.type || '').trim().toLowerCase();
+    if (declaredMime && !ALLOWED_POPUP_IMAGE_MIME_TYPES.has(declaredMime)) {
+      throw new Error(
+        `ประเภทไฟล์ (MIME Type) ของ "${file.name}" ไม่ได้รับอนุญาต`
       );
     }
   }
@@ -377,14 +441,27 @@ export async function uploadWelcomePopupImages(formData: FormData) {
     throw err;
   }
 
+  await logAudit({
+    userId: actorId,
+    action: 'UPLOAD_WELCOME_POPUP_IMAGES',
+    tableName: 'welcome_popup_images',
+    details: {
+      count: uploadedFiles.length,
+      files: uploadedFiles.map((f) => ({
+        file_name: f.file_name,
+        file_size_kb: f.file_size_kb,
+      })),
+    },
+  });
+
   return { success: true, files: uploadedFiles };
 }
 
 /**
- * Admin-only: create a new Welcome Popup preset with 1..N ordered images.
+ * Admin / Department User: create a new Welcome Popup preset with 1..N ordered images.
  */
 export async function createWelcomePopupAdmin(input: WelcomePopupFormInput) {
-  const adminId = await checkAdmin();
+  const actorId = await checkPopupManager();
   const data = await normalizeAndValidateInput(input);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -401,8 +478,8 @@ export async function createWelcomePopupAdmin(input: WelcomePopupFormInput) {
         subtitle: data.subtitle,
         details: data.details,
         is_active: data.is_active,
-        created_by: adminId,
-        updated_by: adminId,
+        created_by: actorId,
+        updated_by: actorId,
         welcome_popup_images: {
           create: data.images.map((img) => ({
             image_url: img.image_url,
@@ -422,7 +499,7 @@ export async function createWelcomePopupAdmin(input: WelcomePopupFormInput) {
   });
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'CREATE_WELCOME_POPUP',
     tableName: 'welcome_popups',
     recordId: created.id,
@@ -439,13 +516,13 @@ export async function createWelcomePopupAdmin(input: WelcomePopupFormInput) {
 }
 
 /**
- * Admin-only: update an existing Welcome Popup preset, including image ordering/add/remove.
+ * Admin / Department User: update an existing Welcome Popup preset, including image ordering/add/remove.
  */
 export async function updateWelcomePopupAdmin(
   id: number,
   input: WelcomePopupFormInput
 ) {
-  const adminId = await checkAdmin();
+  const actorId = await checkPopupManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสป๊อปอัปไม่ถูกต้อง');
   }
@@ -480,7 +557,7 @@ export async function updateWelcomePopupAdmin(
         subtitle: data.subtitle,
         details: data.details,
         is_active: data.is_active,
-        updated_by: adminId,
+        updated_by: actorId,
         updated_at: new Date(),
       },
     });
@@ -506,7 +583,7 @@ export async function updateWelcomePopupAdmin(
   }
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'UPDATE_WELCOME_POPUP',
     tableName: 'welcome_popups',
     recordId: id,
@@ -523,13 +600,13 @@ export async function updateWelcomePopupAdmin(
 }
 
 /**
- * Admin-only: switch active status of a Welcome Popup (at most 1 active at a time).
+ * Admin / Department User: switch active status of a Welcome Popup (at most 1 active at a time).
  */
 export async function toggleWelcomePopupActiveAdmin(
   id: number,
   isActive: boolean
 ) {
-  const adminId = await checkAdmin();
+  const actorId = await checkPopupManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสป๊อปอัปไม่ถูกต้อง');
   }
@@ -555,14 +632,14 @@ export async function toggleWelcomePopupActiveAdmin(
       where: { id },
       data: {
         is_active: isActive,
-        updated_by: adminId,
+        updated_by: actorId,
         updated_at: new Date(),
       },
     });
   });
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: isActive ? 'ENABLE_WELCOME_POPUP' : 'DISABLE_WELCOME_POPUP',
     tableName: 'welcome_popups',
     recordId: id,
@@ -578,10 +655,10 @@ export async function toggleWelcomePopupActiveAdmin(
 }
 
 /**
- * Admin-only: permanently delete a Welcome Popup and clean up unreferenced stored images.
+ * Admin / Department User: permanently delete a Welcome Popup and clean up unreferenced stored images.
  */
 export async function deleteWelcomePopupAdmin(id: number) {
-  const adminId = await checkAdmin();
+  const actorId = await checkPopupManager();
   if (!Number.isInteger(id) || id <= 0) {
     throw new Error('รหัสป๊อปอัปไม่ถูกต้อง');
   }
@@ -604,7 +681,7 @@ export async function deleteWelcomePopupAdmin(id: number) {
   const cleanupResult = await deleteUnreferencedStoredFiles(urlsToDelete);
 
   await logAudit({
-    userId: adminId,
+    userId: actorId,
     action: 'DELETE_WELCOME_POPUP',
     tableName: 'welcome_popups',
     recordId: id,
@@ -620,14 +697,20 @@ export async function deleteWelcomePopupAdmin(id: number) {
 }
 
 /**
- * Admin-only: safely cleans up newly uploaded popup files if save fails.
+ * Admin / Department User: safely cleans up newly uploaded popup files if save fails.
  */
 export async function cleanupUnusedPopupFilesAdmin(urls: string[]) {
-  await checkAdmin();
-  const popupUrls = urls.filter((u) => {
-    const parsed = parseStoredFileUrl(u);
-    return parsed?.category === 'popups';
-  });
+  await checkPopupManager();
+  if (!Array.isArray(urls) || urls.length === 0) {
+    return { deletedCount: 0 };
+  }
+  const popupUrls = urls
+    .slice(0, MAX_CLEANUP_URLS)
+    .filter((u): u is string => {
+      if (typeof u !== 'string') return false;
+      const parsed = parseStoredFileUrl(u);
+      return parsed?.category === 'popups';
+    });
   if (popupUrls.length === 0) return { deletedCount: 0 };
   return deleteUnreferencedStoredFiles(popupUrls);
 }
