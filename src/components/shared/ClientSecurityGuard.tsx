@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ShieldAlert, Lock } from "lucide-react";
+import { useEffect } from "react";
 
 const GUARD_ENABLED =
   process.env.NODE_ENV === "production" ||
@@ -17,14 +16,11 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 /**
  * Balanced Client-Side Security Guard (Production Only)
+ * - Displays an official console warning banner
  * - Blocks DevTools / View-Source / Save-Page shortcuts (F12, Ctrl+Shift+I/J/C, Ctrl+U, Ctrl+S)
  * - Blocks right-click context menu outside editable inputs (preserves Copy/Paste in forms)
- * - Detects docked DevTools and blurs sensitive content with an official security notice
- * - Auto-restores immediately when DevTools is closed
  */
 export default function ClientSecurityGuard() {
-  const [devtoolsOpen, setDevtoolsOpen] = useState(false);
-
   useEffect(() => {
     if (!GUARD_ENABLED || typeof window === "undefined") return;
 
@@ -77,105 +73,15 @@ export default function ClientSecurityGuard() {
       e.preventDefault();
     };
 
-    // 4. Docked DevTools Heuristic Detector (debounced to avoid resize false positives)
-    let consecutiveHits = 0;
-    const checkDevTools = () => {
-      // Skip mobile/tablet viewports where virtual keyboards & browser bars alter innerHeight
-      if (window.innerWidth < 768) {
-        consecutiveHits = 0;
-        setDevtoolsOpen(false);
-        return;
-      }
-
-      const widthDiff = Math.abs(window.outerWidth - window.innerWidth);
-      const heightDiff = Math.abs(window.outerHeight - window.innerHeight);
-
-      // Docked DevTools typically opens a panel >= 220px wide or tall
-      const suspected = widthDiff > 220 || heightDiff > 240;
-
-      if (suspected) {
-        consecutiveHits += 1;
-        if (consecutiveHits >= 2) {
-          setDevtoolsOpen(true);
-        }
-      } else {
-        consecutiveHits = 0;
-        setDevtoolsOpen(false);
-      }
-    };
-
     window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("contextmenu", handleContextMenu, true);
-    window.addEventListener("resize", checkDevTools, { passive: true });
-    const intervalId = window.setInterval(checkDevTools, 800);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("contextmenu", handleContextMenu, true);
-      window.removeEventListener("resize", checkDevTools);
-      window.clearInterval(intervalId);
     };
   }, []);
 
-  // Blur underlying app content while DevTools overlay is active
-  useEffect(() => {
-    if (!GUARD_ENABLED || typeof document === "undefined") return;
-    const shell = document.getElementById("thp-app-shell");
-    if (!shell) return;
-
-    if (devtoolsOpen) {
-      shell.style.filter = "blur(12px)";
-      shell.style.pointerEvents = "none";
-      shell.style.userSelect = "none";
-    } else {
-      shell.style.filter = "";
-      shell.style.pointerEvents = "";
-      shell.style.userSelect = "";
-    }
-
-    return () => {
-      shell.style.filter = "";
-      shell.style.pointerEvents = "";
-      shell.style.userSelect = "";
-    };
-  }, [devtoolsOpen]);
-
-  if (!GUARD_ENABLED || !devtoolsOpen) {
-    return null;
-  }
-
-  return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="thp-devtools-guard-title"
-      className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 select-none"
-    >
-      <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-7 text-center shadow-2xl space-y-4">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 ring-8 ring-rose-500/10">
-          <ShieldAlert size={28} strokeWidth={1.8} />
-        </div>
-
-        <div className="space-y-2">
-          <h2
-            id="thp-devtools-guard-title"
-            className="text-lg font-bold text-white"
-          >
-            ตรวจพบการเปิด Developer Tools
-          </h2>
-          <p className="text-xs leading-relaxed text-slate-300">
-            เพื่อความปลอดภัยของข้อมูลภายในสำนักงานไปรษณีย์เขต 6
-            ระบบไม่อนุญาตให้เปิดเครื่องมือตรวจสอบหน้าเว็บ (F12 / Inspect)
-            ขณะแสดงผลข้อมูล
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/80 px-3.5 py-1.5 text-[11px] font-medium text-slate-300">
-          <Lock size={12} className="text-amber-400" />
-          <span>กรุณาปิดหน้าต่าง Developer Tools เพื่อใช้งานต่อตามปกติ</span>
-        </div>
-      </div>
-    </div>
-  );
+  return null;
 }
 
