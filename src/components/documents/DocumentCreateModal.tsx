@@ -129,10 +129,7 @@ function DocumentCreateModalContent({
     if (currentUser?.role === "department_user" && currentUser?.department_id) {
       return currentUser.department_id;
     }
-    if (
-      initialDeptId &&
-      departments.some((d) => d.id === initialDeptId)
-    ) {
+    if (initialDeptId && departments.some((d) => d.id === initialDeptId)) {
       return initialDeptId;
     }
     return currentUser?.department_id || departments[0]?.id || 1;
@@ -160,8 +157,7 @@ function DocumentCreateModalContent({
 
   // Target POs for Acknowledgement (default responseType = "none" / ไม่ระบุ)
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
-  const [responseType, setResponseType] =
-    useState<doc_response_type>("none");
+  const [responseType, setResponseType] = useState<doc_response_type>("none");
   const requiresPoTracking = responseType !== "none";
 
   // Smoothly reveal the contextual due-date card when user selects their first target PO
@@ -191,7 +187,10 @@ function DocumentCreateModalContent({
   }, [submitting, onClose]);
 
   const isAdmin = currentUser?.role === "admin";
-  const targetBeYear = useMemo(() => getBeYearFromDateInput(docDate), [docDate]);
+  const targetBeYear = useMemo(
+    () => getBeYearFromDateInput(docDate),
+    [docDate],
+  );
   const docNoFetchKey = `${deptId}-${targetBeYear}`;
   const isLoadingDocNo = loadedDocNoKey !== docNoFetchKey;
 
@@ -711,7 +710,7 @@ function DocumentCreateModalContent({
                         </>
                       ) : (
                         <span>
-                          เลขแรกของฝ่ายในปี พ.ศ. {docNoAutoInfo.beYear}
+                          เลขแรกของส่วนในปี พ.ศ. {docNoAutoInfo.beYear}
                         </span>
                       )}
                     </p>
@@ -1283,7 +1282,9 @@ function DocumentCreateModalContent({
                 />
                 {selectedPos.length > 0 && dueDate && (
                   <>
-                    <span className="text-[#cbd5e1] dark:text-slate-700">•</span>
+                    <span className="text-[#cbd5e1] dark:text-slate-700">
+                      •
+                    </span>
                     <DueDateBadge
                       dueDate={dueDate}
                       variant="compact"

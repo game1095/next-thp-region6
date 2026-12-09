@@ -111,7 +111,7 @@ function DepartmentFormDialogBody({
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               {isEdit && department
                 ? `ปรับปรุงรหัสหรือชื่อส่วนงาน (${department.code} — ${department.name})`
-                : "กำหนดรหัสย่อและชื่อเต็มของฝ่ายงานส่วนกลางสำหรับจัดกลุ่มเอกสารและผู้ใช้งาน"}
+                : "กำหนดรหัสย่อและชื่อเต็มของส่วนสำหรับจัดกลุ่มเอกสารและผู้ใช้งาน"}
             </p>
           </div>
         </div>
@@ -184,7 +184,7 @@ function DepartmentFormDialogBody({
             </div>
             {!isEdit && (
               <p className="text-[11px] text-slate-400 mt-1.5">
-                อักษรย่อประจำฝ่าย เช่น รป., ทข., ตล., อบ., บค., ทพ., กง.
+                อักษรย่อประจำส่วน เช่น รป., ทข., ตล., อบ., บค., ทพ., กง.
               </p>
             )}
           </div>

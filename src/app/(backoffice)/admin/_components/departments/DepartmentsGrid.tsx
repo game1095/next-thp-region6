@@ -55,8 +55,8 @@ export default function DepartmentsGrid({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              โครงสร้างฝ่ายงานส่วนกลาง สำนักงานไปรษณีย์เขต 6
-              สำหรับจัดหมวดหมู่เอกสาร ข่าวสาร และผู้ใช้งาน
+              โครงสร้างส่วนงาน สำนักงานไปรษณีย์เขต 6 สำหรับจัดหมวดหมู่เอกสาร
+              ข่าวสาร และผู้ใช้งาน
             </p>
           </div>
         </div>
@@ -113,7 +113,7 @@ export default function DepartmentsGrid({
             </p>
             <p className="text-xs text-slate-400">
               คลิก &ldquo;เพิ่มส่วนงานใหม่&rdquo;
-              เพื่อเริ่มต้นสร้างโครงสร้างฝ่ายงาน
+              เพื่อเริ่มต้นสร้างโครงสร้างส่วนงาน
             </p>
           </div>
         ) : (

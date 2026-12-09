@@ -342,7 +342,7 @@ export default function ManagementSidebar({
                   <p className="font-semibold">{user.name || user.username}</p>
                   <p className="text-[10px] text-slate-400 mt-0.5">
                     {user.department_code
-                      ? `ฝ่าย ${user.department_code}`
+                      ? `ส่วน ${user.department_code}`
                       : user.local_po_name
                         ? user.local_po_name
                         : getRoleLabel(user.role)}
@@ -365,7 +365,7 @@ export default function ManagementSidebar({
                     <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                       {user?.department_code ? (
                         <span className="text-sky-700 dark:text-sky-400 font-semibold">
-                          ฝ่าย {user.department_code}
+                          ส่วน {user.department_code}
                         </span>
                       ) : user?.local_po_name ? (
                         <span className="text-amber-700 dark:text-amber-400 font-semibold">

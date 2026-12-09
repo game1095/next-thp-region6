@@ -41,7 +41,7 @@ const ROLE_OPTIONS: SelectOption[] = [
   {
     value: "department_user",
     label: "เจ้าหน้าที่ส่วนงาน (Department User)",
-    subLabel: "จัดการเอกสารและระบบงานประจำฝ่าย",
+    subLabel: "จัดการเอกสารและระบบงานประจำส่วนงาน",
     dotColor: "#0284c7",
     icon: <Building2 size={14} className="text-sky-600 dark:text-sky-400" />,
     badge: (
@@ -67,7 +67,9 @@ const ROLE_OPTIONS: SelectOption[] = [
     label: "ผู้ดูแลระบบ (Admin)",
     subLabel: "สิทธิ์สูงสุดในการจัดการระบบทั้งหมด",
     dotColor: "#dc2626",
-    icon: <ShieldCheck size={14} className="text-rose-600 dark:text-rose-400" />,
+    icon: (
+      <ShieldCheck size={14} className="text-rose-600 dark:text-rose-400" />
+    ),
     badge: (
       <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
         ผู้ดูแลระบบ
@@ -107,7 +109,9 @@ function UserFormDialogBody({
   const [username, setUsername] = useState(isEdit && user ? user.username : "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [fullName, setFullName] = useState(isEdit && user ? user.full_name : "");
+  const [fullName, setFullName] = useState(
+    isEdit && user ? user.full_name : "",
+  );
   const [phoneNumber, setPhoneNumber] = useState(
     isEdit && user ? user.phone_number || "" : "",
   );
@@ -258,10 +262,15 @@ function UserFormDialogBody({
           department_id:
             role === "department_user" && deptId ? Number(deptId) : undefined,
           local_po_id:
-            role === "local_po_user" && localPoId ? Number(localPoId) : undefined,
+            role === "local_po_user" && localPoId
+              ? Number(localPoId)
+              : undefined,
         });
         onClose();
-        await sweetAlertSuccess("สำเร็จ", "สร้างบัญชีผู้ใช้งานใหม่เรียบร้อยแล้ว");
+        await sweetAlertSuccess(
+          "สำเร็จ",
+          "สร้างบัญชีผู้ใช้งานใหม่เรียบร้อยแล้ว",
+        );
         router.refresh();
       }
     } catch (err: unknown) {
@@ -625,4 +634,3 @@ export default function UserFormModal({
     </AnimatePresence>
   );
 }
-

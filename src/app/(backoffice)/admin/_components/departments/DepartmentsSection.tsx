@@ -154,7 +154,6 @@ export default function DepartmentsSection({
     <>
       <AdminSectionHeader
         title="ส่วนงานในสังกัด ปข.6 / ที่ทำการในสังกัด ปข.6"
-        subtitle="บริหารโครงสร้างฝ่ายงานส่วนกลางและฐานข้อมูลที่ทำการไปรษณีย์ปลายทางในสังกัดเขต 6"
         badge={`${departments.length} ส่วนงาน · ${localPos.length} ปณ.`}
         badgeClass="text-sky-700 bg-sky-50 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800"
         iconBgClass="bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border-sky-100 dark:border-sky-800/60"

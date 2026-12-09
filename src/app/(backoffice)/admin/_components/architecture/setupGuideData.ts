@@ -43,42 +43,48 @@ export const TECH_STACK_ITEMS: TechStackItem[] = [
     category: "Framework",
     name: "Next.js (App Router + Turbopack)",
     version: "16.4.6",
-    purpose: "Full-stack React Framework ใช้ Server Components, Server Actions และ Proxy Middleware (src/proxy.ts)",
+    purpose:
+      "Full-stack React Framework ใช้ Server Components, Server Actions และ Proxy Middleware (src/proxy.ts)",
     tone: "sky",
   },
   {
     category: "UI & Runtime",
     name: "React & TypeScript",
     version: "React 19.3 / TS 5",
-    purpose: "พัฒนา UI แบบ Strict Type-Safe รองรับทั้งหน้าสาธารณะ (Landing) และหลังบ้าน (Backoffice)",
+    purpose:
+      "พัฒนา UI แบบ Strict Type-Safe รองรับทั้งหน้าสาธารณะ (Landing) และหลังบ้าน (Backoffice)",
     tone: "sky",
   },
   {
     category: "Database & ORM",
     name: "PostgreSQL + Prisma 7 (@prisma/adapter-pg)",
     version: "Prisma 7.10.1 / pg 8.23",
-    purpose: "ฐานข้อมูลเชิงสัมพันธ์ 19 ตาราง 3 Enums เชื่อมต่อผ่าน Driver Adapter และ Connection Pool",
+    purpose:
+      "ฐานข้อมูลเชิงสัมพันธ์ 19 ตาราง 3 Enums เชื่อมต่อผ่าน Driver Adapter และ Connection Pool",
     tone: "purple",
   },
   {
     category: "Authentication",
     name: "NextAuth.js v4 + bcrypt",
     version: "4.24.15 / bcrypt 6.0",
-    purpose: "Credentials Login แบบ JWT Session อายุ 12 ชม. พร้อม Revalidate สถานะผู้ใช้จากฐานข้อมูลทุก 60 วินาที",
+    purpose:
+      "Credentials Login แบบ JWT Session อายุ 12 ชม. พร้อม Revalidate สถานะผู้ใช้จากฐานข้อมูลทุก 60 วินาที",
     tone: "amber",
   },
   {
     category: "Styling & Design",
     name: "Tailwind CSS v4 + MUI + Framer Motion",
     version: "TW 4.3.3 / MUI 9.5",
-    purpose: "ยึดระบบออกแบบตาม design.md (Prompt/Inter, Lucide Icons, SweetAlert2, Light/Dark Mode)",
+    purpose:
+      "ยึดระบบออกแบบตาม design.md (Prompt/Inter, Lucide Icons, SweetAlert2, Light/Dark Mode)",
     tone: "teal",
   },
   {
     category: "Data & Search",
     name: "TanStack Query / Table + cmdk",
     version: "Query v5 / Table v9",
-    purpose: "จัดการแคชข้อมูลฝั่ง Client ตารางข้อมูลขนาดใหญ่ และ Omni-Search (Ctrl+K)",
+    purpose:
+      "จัดการแคชข้อมูลฝั่ง Client ตารางข้อมูลขนาดใหญ่ และ Omni-Search (Ctrl+K)",
     tone: "emerald",
   },
 ];
@@ -87,7 +93,7 @@ export const ENV_VAR_ITEMS: EnvVarItem[] = [
   {
     name: "DATABASE_URL",
     required: true,
-    example: 'postgresql://postgres:1234@localhost:5432/db_reg?schema=public',
+    example: "postgresql://postgres:1234@localhost:5432/db_reg?schema=public",
     description: "Connection String สำหรับเชื่อมต่อไปยังฐานข้อมูล PostgreSQL",
     usedIn: "prisma.config.ts, src/lib/prisma.ts, prisma/seed.ts",
   },
@@ -95,35 +101,40 @@ export const ENV_VAR_ITEMS: EnvVarItem[] = [
     name: "NEXTAUTH_URL",
     required: true,
     example: "http://localhost:3000",
-    description: "URL หลักของเว็บแอปพลิเคชัน (Production ให้เปลี่ยนเป็น https://your-domain.thailandpost.co.th)",
+    description:
+      "URL หลักของเว็บแอปพลิเคชัน (Production ให้เปลี่ยนเป็น https://your-domain.thailandpost.co.th)",
     usedIn: "NextAuth.js Callback & Session",
   },
   {
     name: "NEXTAUTH_SECRET",
     required: true,
     example: "<random-32-byte-base64-string>",
-    description: "คีย์ลับสำหรับลงนามและเข้ารหัส JWT Token (ห้ามใช้ค่าตัวอย่างบน Production)",
+    description:
+      "คีย์ลับสำหรับลงนามและเข้ารหัส JWT Token (ห้ามใช้ค่าตัวอย่างบน Production)",
     usedIn: "src/lib/auth.ts, src/proxy.ts",
   },
   {
     name: "STORAGE_DIR",
     required: false,
     example: "./storage",
-    description: "พาธโฟลเดอร์เก็บไฟล์อัปโหลดแบบ Private นอก public/ (ค่าเริ่มต้นคือ <root>/storage)",
+    description:
+      "พาธโฟลเดอร์เก็บไฟล์อัปโหลดแบบ Private นอก public/ (ค่าเริ่มต้นคือ <root>/storage)",
     usedIn: "src/lib/storage.ts",
   },
   {
     name: "NEXT_PUBLIC_ENABLE_CLIENT_GUARD",
     required: false,
     example: "false",
-    description: "ตั้งเป็น true หากต้องการทดสอบระบบป้องกันฝั่ง Client ในโหมด dev (โหมด production เปิดอัตโนมัติ)",
+    description:
+      "ตั้งเป็น true หากต้องการทดสอบระบบป้องกันฝั่ง Client ในโหมด dev (โหมด production เปิดอัตโนมัติ)",
     usedIn: "src/components/shared/ClientSecurityGuard.tsx",
   },
   {
     name: "NODE_ENV",
     required: false,
     example: "production",
-    description: "โหมดการทำงาน (production จะปิดปุ่ม Quick Login, ตัด console.log และเปิด Client Guard อัตโนมัติ)",
+    description:
+      "โหมดการทำงาน (production จะปิดปุ่ม Quick Login, ตัด console.log และเปิด Client Guard อัตโนมัติ)",
     usedIn: "next.config.ts, src/lib/prisma.ts, LoginClient.tsx",
   },
 ];
@@ -135,15 +146,17 @@ export const SEED_ACCOUNTS: SeedAccountItem[] = [
     role: "admin",
     roleThai: "ผู้ดูแลระบบส่วนกลาง",
     affiliation: "สำนักงานไปรษณีย์เขต 6",
-    capabilities: "เข้าถึงทุกเมนู จัดการผู้ใช้ ส่วนงาน ป๊อปอัป ทำเนียบผู้บริหาร นโยบายอัปโหลด ถังขยะ และ Audit Logs",
+    capabilities:
+      "เข้าถึงทุกเมนู จัดการผู้ใช้ ส่วนงาน ป๊อปอัป ทำเนียบผู้บริหาร นโยบายอัปโหลด ถังขยะ และ Audit Logs",
   },
   {
     username: "user_rp",
     password: "123456",
     role: "department_user",
     roleThai: "เจ้าหน้าที่ส่วนงาน",
-    affiliation: "ฝ่ายปฏิบัติการ (รป.)",
-    capabilities: "ออกบันทึกข้อความ/คำสั่ง จัดการข่าวประชาสัมพันธ์ คู่มือ และติดตามการส่งไฟล์ตอบกลับในส่วนงานตนเอง",
+    affiliation: "ส่วนปฏิบัติการ (รป.)",
+    capabilities:
+      "ออกบันทึกข้อความ/คำสั่ง จัดการข่าวประชาสัมพันธ์ คู่มือ และติดตามการส่งไฟล์ตอบกลับในส่วนงานตนเอง",
   },
   {
     username: "user_maesod",
@@ -151,7 +164,8 @@ export const SEED_ACCOUNTS: SeedAccountItem[] = [
     role: "local_po_user",
     roleThai: "เจ้าหน้าที่ ปณ. ปลายทาง",
     affiliation: "ปณ.แม่สอด (63110)",
-    capabilities: "รับทราบบันทึกข้อความ ดูปฏิทินงานที่ต้องส่ง และอัปโหลดไฟล์ PDF ตอบกลับ (ตรวจความปลอดภัย PDF อัตโนมัติ)",
+    capabilities:
+      "รับทราบบันทึกข้อความ ดูปฏิทินงานที่ต้องส่ง และอัปโหลดไฟล์ PDF ตอบกลับ (ตรวจความปลอดภัย PDF อัตโนมัติ)",
   },
 ];
 
@@ -165,13 +179,15 @@ export const STORAGE_CATEGORIES_DOC: StorageCategoryDoc[] = [
   {
     folder: "storage/responses/",
     apiPath: "/api/files/responses/[filename]",
-    purpose: "ไฟล์ PDF ตอบกลับจาก ปณ. ปลายทาง (ตรวจ Magic Bytes + %%EOF + สแกน Script + SHA-256)",
+    purpose:
+      "ไฟล์ PDF ตอบกลับจาก ปณ. ปลายทาง (ตรวจ Magic Bytes + %%EOF + สแกน Script + SHA-256)",
     defaultLimit: "PDF เท่านั้น · สูงสุด 20 MB/ไฟล์",
   },
   {
     folder: "storage/manuals/",
     apiPath: "/api/files/manuals/[filename]",
-    purpose: "ไฟล์คู่มือปฏิบัติงาน PDF (ให้บริการทั้งหน้าสาธารณะ /manuals และหลังบ้าน)",
+    purpose:
+      "ไฟล์คู่มือปฏิบัติงาน PDF (ให้บริการทั้งหน้าสาธารณะ /manuals และหลังบ้าน)",
     defaultLimit: "PDF เท่านั้น · สูงสุด 20 MB/ไฟล์",
   },
   {
@@ -227,37 +243,51 @@ export const PROJECT_TREE_TEXT = `next-thp-region6/
 export const TROUBLESHOOTING_ITEMS: TroubleshootingItem[] = [
   {
     id: "prisma-generate",
-    symptom: "เกิด Error: @prisma/client did not initialize yet หรือ PrismaClientInitializationError",
-    cause: "ยังไม่ได้รัน prisma generate หลังติดตั้งแพ็กเกจ หรือ DATABASE_URL ในไฟล์ .env ไม่ถูกต้อง / PostgreSQL ยังไม่ทำงาน",
-    solution: "ตรวจสอบว่า PostgreSQL Service กำลังทำงาน ตรวจสอบค่า DATABASE_URL ใน .env แล้วสั่งสร้าง Prisma Client ใหม่",
+    symptom:
+      "เกิด Error: @prisma/client did not initialize yet หรือ PrismaClientInitializationError",
+    cause:
+      "ยังไม่ได้รัน prisma generate หลังติดตั้งแพ็กเกจ หรือ DATABASE_URL ในไฟล์ .env ไม่ถูกต้อง / PostgreSQL ยังไม่ทำงาน",
+    solution:
+      "ตรวจสอบว่า PostgreSQL Service กำลังทำงาน ตรวจสอบค่า DATABASE_URL ใน .env แล้วสั่งสร้าง Prisma Client ใหม่",
     command: "npx prisma generate && npx prisma db push",
   },
   {
     id: "nginx-413",
-    symptom: "อัปโหลดไฟล์ขนาดใหญ่ (10–45 MB) แล้วขึ้น HTTP 413 Request Entity Too Large",
-    cause: "next.config.ts ตั้งค่า serverActions.bodySizeLimit ไว้ที่ 50mb แล้ว แต่ Reverse Proxy (Nginx) มีค่าเริ่มต้นเพียง 1MB",
-    solution: "เพิ่ม client_max_body_size 55M; และ proxy_read_timeout 120s; ในบล็อก server ของ Nginx แล้ว reload Nginx",
+    symptom:
+      "อัปโหลดไฟล์ขนาดใหญ่ (10–45 MB) แล้วขึ้น HTTP 413 Request Entity Too Large",
+    cause:
+      "next.config.ts ตั้งค่า serverActions.bodySizeLimit ไว้ที่ 50mb แล้ว แต่ Reverse Proxy (Nginx) มีค่าเริ่มต้นเพียง 1MB",
+    solution:
+      "เพิ่ม client_max_body_size 55M; และ proxy_read_timeout 120s; ในบล็อก server ของ Nginx แล้ว reload Nginx",
     command: "sudo nginx -t && sudo systemctl reload nginx",
   },
   {
     id: "nextauth-redirect",
-    symptom: "เข้าสู่ระบบสำเร็จแต่ถูกเด้งกลับหน้า /login หรือ Cookie ไม่ถูกบันทึก",
-    cause: "ค่า NEXTAUTH_URL ไม่ตรงกับ URL/Protocol ที่เปิดใช้งานจริง หรือ Reverse Proxy ไม่ได้ส่ง Header X-Forwarded-Proto และ X-Forwarded-Host",
-    solution: "ตั้งค่า NEXTAUTH_URL ให้ตรงกับโดเมนจริง (เช่น https://...) และตรวจสอบว่า Nginx ส่ง proxy_set_header Host และ X-Forwarded-Proto ครบถ้วน",
+    symptom:
+      "เข้าสู่ระบบสำเร็จแต่ถูกเด้งกลับหน้า /login หรือ Cookie ไม่ถูกบันทึก",
+    cause:
+      "ค่า NEXTAUTH_URL ไม่ตรงกับ URL/Protocol ที่เปิดใช้งานจริง หรือ Reverse Proxy ไม่ได้ส่ง Header X-Forwarded-Proto และ X-Forwarded-Host",
+    solution:
+      "ตั้งค่า NEXTAUTH_URL ให้ตรงกับโดเมนจริง (เช่น https://...) และตรวจสอบว่า Nginx ส่ง proxy_set_header Host และ X-Forwarded-Proto ครบถ้วน",
   },
   {
     id: "storage-permission",
     symptom: "อัปโหลดไฟล์แนบหรือรูปภาพไม่สำเร็จ (EACCES: permission denied)",
-    cause: "บัญชีผู้ใช้ระบบ (OS User) ที่รัน Next.js / PM2 ไม่มีสิทธิ์เขียนไฟล์ลงในโฟลเดอร์ storage/ หรือ STORAGE_DIR",
-    solution: "สร้างโฟลเดอร์ย่อยครบทั้ง 6 หมวด และกำหนดเจ้าของสิทธิ์ (chown) ให้ตรงกับผู้ใช้ที่รันโปรเซส Node.js",
-    command: "mkdir -p storage/{documents,responses,news,manuals,popups,executives} && chmod -R 750 storage",
+    cause:
+      "บัญชีผู้ใช้ระบบ (OS User) ที่รัน Next.js / PM2 ไม่มีสิทธิ์เขียนไฟล์ลงในโฟลเดอร์ storage/ หรือ STORAGE_DIR",
+    solution:
+      "สร้างโฟลเดอร์ย่อยครบทั้ง 6 หมวด และกำหนดเจ้าของสิทธิ์ (chown) ให้ตรงกับผู้ใช้ที่รันโปรเซส Node.js",
+    command:
+      "mkdir -p storage/{documents,responses,news,manuals,popups,executives} && chmod -R 750 storage",
   },
   {
     id: "bcrypt-linux",
     symptom: "npm install ล้มเหลวตอนคอมไพล์แพ็กเกจ bcrypt บน Linux Server",
-    cause: "เครื่องเซิร์ฟเวอร์ยังไม่ได้ติดตั้ง build tools พื้นฐานสำหรับ Native Addon (node-gyp)",
-    solution: "ติดตั้ง build-essential และ python3 (สำหรับ Ubuntu/Debian) ก่อนรัน npm install ใหม่",
-    command: "sudo apt-get update && sudo apt-get install -y build-essential python3 && npm rebuild bcrypt",
+    cause:
+      "เครื่องเซิร์ฟเวอร์ยังไม่ได้ติดตั้ง build tools พื้นฐานสำหรับ Native Addon (node-gyp)",
+    solution:
+      "ติดตั้ง build-essential และ python3 (สำหรับ Ubuntu/Debian) ก่อนรัน npm install ใหม่",
+    command:
+      "sudo apt-get update && sudo apt-get install -y build-essential python3 && npm rebuild bcrypt",
   },
 ];
-

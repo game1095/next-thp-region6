@@ -126,10 +126,12 @@ export default function DocumentForm({
 
   // Target POs for acknowledgement (default responseType = "none" / ไม่ระบุ)
   const [selectedPos, setSelectedPos] = useState<number[]>([]);
-  const [responseType, setResponseType] =
-    useState<doc_response_type>("none");
+  const [responseType, setResponseType] = useState<doc_response_type>("none");
   const requiresPoTracking = responseType !== "none";
-  const targetBeYear = useMemo(() => getBeYearFromDateInput(docDate), [docDate]);
+  const targetBeYear = useMemo(
+    () => getBeYearFromDateInput(docDate),
+    [docDate],
+  );
   const effectiveDeptId =
     session?.user?.role === "department_user" && session.user.department_id
       ? session.user.department_id
@@ -449,7 +451,8 @@ export default function DocumentForm({
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             กรอกข้อมูลรายละเอียดเอกสาร แนบไฟล์ ลิงก์
-            และเลือกที่ทำการไปรษณีย์ปลายทางพร้อมรูปแบบการตอบกลับ (ส่งไฟล์ / โปรดทราบ)
+            และเลือกที่ทำการไปรษณีย์ปลายทางพร้อมรูปแบบการตอบกลับ (ส่งไฟล์ /
+            โปรดทราบ)
           </p>
         </div>
 
@@ -514,13 +517,13 @@ export default function DocumentForm({
                 <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
                   {docNoAutoInfo.latestDocNo ? (
                     <>
-                      เลขล่าสุดของฝ่าย:{" "}
+                      เลขล่าสุดของส่วน:{" "}
                       <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
                         {docNoAutoInfo.latestDocNo}
                       </span>
                     </>
                   ) : (
-                    <span>เลขแรกของฝ่ายในปี พ.ศ. {docNoAutoInfo.beYear}</span>
+                    <span>เลขแรกของส่วนในปี พ.ศ. {docNoAutoInfo.beYear}</span>
                   )}
                 </p>
               )}
@@ -667,7 +670,10 @@ export default function DocumentForm({
                   ไฟล์แนบเอกสาร (อัปโหลดได้หลายไฟล์)
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  รองรับไฟล์ {formatAllowedExtensionsUpper(docPolicy.allowedExtensions)} (สูงสุด {docPolicy.maxFileSizeMb} MB/ไฟล์ · รวม {docPolicy.maxBatchSizeMb} MB/ครั้ง)
+                  รองรับไฟล์{" "}
+                  {formatAllowedExtensionsUpper(docPolicy.allowedExtensions)}{" "}
+                  (สูงสุด {docPolicy.maxFileSizeMb} MB/ไฟล์ · รวม{" "}
+                  {docPolicy.maxBatchSizeMb} MB/ครั้ง)
                 </p>
               </div>
               <span className="text-xs font-semibold text-sky-600">
@@ -892,24 +898,24 @@ export default function DocumentForm({
                       />
                     </motion.div>
                   ) : (
-                <motion.div
-                  key="form-due-date-hint"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed border-[#cbd5e1]/80 dark:border-slate-700/70 bg-[#f8fafc] dark:bg-slate-800/30 text-[11px] text-[#64748b] dark:text-slate-400"
-                >
-                  <div className="w-6 h-6 rounded-md bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center shrink-0">
-                    <CalendarClock size={13} strokeWidth={1.75} />
-                  </div>
-                  <span>
-                    เลือกที่ทำการไปรษณีย์ปลายทางด้านบน
-                    เพื่อเปิดกำหนดวันที่ส่งงานสำหรับติดตามผล (ถ้ามี)
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                    <motion.div
+                      key="form-due-date-hint"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed border-[#cbd5e1]/80 dark:border-slate-700/70 bg-[#f8fafc] dark:bg-slate-800/30 text-[11px] text-[#64748b] dark:text-slate-400"
+                    >
+                      <div className="w-6 h-6 rounded-md bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] flex items-center justify-center shrink-0">
+                        <CalendarClock size={13} strokeWidth={1.75} />
+                      </div>
+                      <span>
+                        เลือกที่ทำการไปรษณีย์ปลายทางด้านบน
+                        เพื่อเปิดกำหนดวันที่ส่งงานสำหรับติดตามผล (ถ้ามี)
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </>
             ) : (
               <div className="p-3.5 rounded-[12px] border border-dashed border-[#cbd5e1] dark:border-slate-700 bg-[#f8fafc] dark:bg-slate-800/40 text-xs text-[#64748b] dark:text-slate-400 leading-relaxed flex items-start gap-2.5">
@@ -920,7 +926,8 @@ export default function DocumentForm({
                 />
                 <span>
                   เอกสารแจ้งเวียนทั่วไป (ไม่ระบุรูปแบบตอบกลับ) —
-                  เมื่อเผยแพร่แล้ว ทุกที่ทำการสามารถเปิดอ่านและดาวน์โหลดได้ทันทีโดยไม่ต้องส่งไฟล์หรือกดรับทราบ
+                  เมื่อเผยแพร่แล้ว
+                  ทุกที่ทำการสามารถเปิดอ่านและดาวน์โหลดได้ทันทีโดยไม่ต้องส่งไฟล์หรือกดรับทราบ
                 </span>
               </div>
             )}

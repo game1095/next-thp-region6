@@ -58,7 +58,7 @@ const QUICK_ACCOUNTS: QuickAccount[] = [
   },
   {
     username: "user_rp",
-    roleLabel: "เจ้าหน้าที่ฝ่าย รป.",
+    roleLabel: "เจ้าหน้าที่ส่วน รป.",
     departmentTag: "รป.",
     icon: Building2,
     tagStyle:
@@ -88,7 +88,10 @@ function ThpWingEmblem({ className = "w-8 h-8" }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
-      <path d="M62 22 Q45.6 29.5 41.9 42.1 L35.8 31.8 L38.7 28.4 Z" fill="#C7C7C9" />
+      <path
+        d="M62 22 Q45.6 29.5 41.9 42.1 L35.8 31.8 L38.7 28.4 Z"
+        fill="#C7C7C9"
+      />
       <path d="M2 22 L36.1 32.1 L41.9 42.1 Z" fill="#9EA0A2" />
       <path d="M34.2 22 L62 22 L38.6 28.6 Z" fill="#FA381E" />
       <path
@@ -460,8 +463,8 @@ export default function LoginClient() {
                 className="text-[#94a3b8] shrink-0 mt-0.5"
               />
               <p className="leading-[1.45]">
-                หากลืมรหัสผ่านหรือบัญชีถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบส่วนกลาง
-                (ส่วนเทคโนโลยีสารสนเทศฯ ปข.6)
+                หากลืมรหัสผ่านหรือบัญชีถูกระงับการใช้งาน
+                กรุณาติดต่อผู้ดูแลระบบส่วนกลาง (ส่วนเทคโนโลยีสารสนเทศฯ ปข.6)
               </p>
             </div>
 
@@ -543,7 +546,8 @@ export default function LoginClient() {
       {/* Subtle Bottom Copyright */}
       <footer className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pb-4 pt-1 text-center shrink-0">
         <p className="text-[11.5px] text-[#94a3b8] dark:text-slate-500">
-          © {new Date().getFullYear() + 543} สำนักงานไปรษณีย์เขต 6 · บริษัท ไปรษณีย์ไทย จำกัด (Thailand Post Region 6)
+          © {new Date().getFullYear() + 543} สำนักงานไปรษณีย์เขต 6 · บริษัท
+          ไปรษณีย์ไทย จำกัด (Thailand Post Region 6)
         </p>
       </footer>
     </div>

@@ -423,8 +423,7 @@ export default function ContactsClient({
     [deleteMutation],
   );
 
-  const hasActiveFilters =
-    searchQuery.trim() !== "" || postalFilter !== "all";
+  const hasActiveFilters = searchQuery.trim() !== "" || postalFilter !== "all";
 
   const handleResetFilters = () => {
     setSearchQuery("");
@@ -604,7 +603,9 @@ export default function ContactsClient({
         columnHelper.display({
           id: "actions",
           header: () => (
-            <div className="text-center">{isAdmin ? "จัดการ" : "การติดต่อ"}</div>
+            <div className="text-center">
+              {isAdmin ? "จัดการ" : "การติดต่อ"}
+            </div>
           ),
           enableSorting: false,
           cell: ({ row }) => {
@@ -765,11 +766,7 @@ export default function ContactsClient({
             </motion.button>
           ) : (
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 text-[#64748b] dark:text-slate-300 rounded-[10px] text-xs font-medium border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)]">
-              <Shield
-                size={14}
-                strokeWidth={1.75}
-                className="text-[#94a3b8]"
-              />
+              <Shield size={14} strokeWidth={1.75} className="text-[#94a3b8]" />
               <span>โหมดดูข้อมูล (Read-Only)</span>
             </div>
           )}
@@ -947,7 +944,10 @@ export default function ContactsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={columns.length} className="py-16 px-4 text-center">
+                  <td
+                    colSpan={columns.length}
+                    className="py-16 px-4 text-center"
+                  >
                     <div className="max-w-sm mx-auto space-y-3">
                       <div className="w-14 h-14 rounded-full bg-[#f1f5f9] dark:bg-slate-800 text-[#94a3b8] ring-8 ring-slate-100/70 dark:ring-slate-800/40 flex items-center justify-center mx-auto">
                         <Phone size={22} strokeWidth={1.75} />
@@ -1411,7 +1411,7 @@ export default function ContactsClient({
                                 }));
                               }
                             }}
-                            placeholder="ระบุตำแหน่ง / แผนก เช่น งานบริการลูกค้า, ฝ่ายปฏิบัติการ (รป.)"
+                            placeholder="ระบุตำแหน่ง / แผนก เช่น งานบริการลูกค้า, ส่วน รป."
                             className={`w-full pl-10 pr-3.5 py-2.5 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 border rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 transition-all ${
                               formErrors.position_name
                                 ? "border-[#ef4444] focus:ring-rose-500/20 focus:border-[#ef4444]"

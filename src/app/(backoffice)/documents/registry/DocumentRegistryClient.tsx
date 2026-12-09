@@ -217,9 +217,9 @@ export default function DocumentRegistryClient({
   const ownDeptSummary = useMemo(() => {
     if (isDepartmentUser && currentUserDeptId) {
       return (
-        departmentSummaries.find(
-          (d) => d.departmentId === currentUserDeptId,
-        ) || departmentSummaries[0] || null
+        departmentSummaries.find((d) => d.departmentId === currentUserDeptId) ||
+        departmentSummaries[0] ||
+        null
       );
     }
     if (selectedDeptId !== "ALL") {
@@ -229,7 +229,12 @@ export default function DocumentRegistryClient({
       );
     }
     return null;
-  }, [isDepartmentUser, currentUserDeptId, selectedDeptId, departmentSummaries]);
+  }, [
+    isDepartmentUser,
+    currentUserDeptId,
+    selectedDeptId,
+    departmentSummaries,
+  ]);
 
   const yearOptions = useMemo<SelectOption[]>(() => {
     const years = registry.availableYears.length
@@ -279,10 +284,10 @@ export default function DocumentRegistryClient({
 
   const hasActiveFilters = Boolean(
     searchInput.trim() ||
-      beYear !== registry.currentBeYear ||
-      (!isDepartmentUser && selectedDeptId !== "ALL") ||
-      selectedDocTypeId !== "ALL" ||
-      publishStatus !== "all",
+    beYear !== registry.currentBeYear ||
+    (!isDepartmentUser && selectedDeptId !== "ALL") ||
+    selectedDocTypeId !== "ALL" ||
+    publishStatus !== "all",
   );
 
   const handleResetFilters = useCallback(() => {
@@ -397,7 +402,7 @@ export default function DocumentRegistryClient({
             </div>
             <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
               {isDepartmentUser && ownDeptSummary
-                ? `ตรวจสอบลำดับเลขที่ออกของฝ่าย ${ownDeptSummary.departmentCode} (${ownDeptSummary.departmentName}) และค้นหาเรื่องที่บันทึกไว้ทั้งหมด`
+                ? `ตรวจสอบลำดับเลขที่ออกของส่วน ${ownDeptSummary.departmentCode} (${ownDeptSummary.departmentName}) และค้นหาเรื่องที่บันทึกไว้ทั้งหมด`
                 : "ตรวจสอบและค้นหาบันทึกข้อความ คำสั่ง และหนังสือเวียน เรียงตามลำดับเลขที่ออกของแต่ละส่วนงาน"}
             </p>
           </div>
@@ -526,7 +531,11 @@ export default function DocumentRegistryClient({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#334155] dark:text-slate-300">
-              <Building2 size={14} strokeWidth={1.85} className="text-[#4f46e5] dark:text-indigo-400" />
+              <Building2
+                size={14}
+                strokeWidth={1.85}
+                className="text-[#4f46e5] dark:text-indigo-400"
+              />
               <span>สรุปเลขที่ออกล่าสุดแยกตามส่วนงาน ({summaryYearLabel})</span>
             </div>
             {selectedDeptId !== "ALL" && (
@@ -876,10 +885,7 @@ export default function DocumentRegistryClient({
                               title="คัดลอกเลขที่ออก"
                             >
                               {copiedDocId === doc.id ? (
-                                <Check
-                                  size={13}
-                                  className="text-emerald-600"
-                                />
+                                <Check size={13} className="text-emerald-600" />
                               ) : (
                                 <Copy size={13} />
                               )}
@@ -920,21 +926,23 @@ export default function DocumentRegistryClient({
 
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                           {doc.document_types?.name && (
-                            <DocumentTypeBadge
-                              name={doc.document_types.name}
-                            />
+                            <DocumentTypeBadge name={doc.document_types.name} />
                           )}
                           {doc.priority && doc.priority !== "normal" && (
                             <PriorityBadge priority={doc.priority} />
                           )}
-                          {doc.response_type && doc.response_type !== "none" && (
-                            <ResponseTypeBadge
-                              responseType={doc.response_type}
+                          {doc.response_type &&
+                            doc.response_type !== "none" && (
+                              <ResponseTypeBadge
+                                responseType={doc.response_type}
+                                variant="compact"
+                              />
+                            )}
+                          {doc.due_date && (
+                            <DueDateBadge
+                              dueDate={doc.due_date}
                               variant="compact"
                             />
-                          )}
-                          {doc.due_date && (
-                            <DueDateBadge dueDate={doc.due_date} variant="compact" />
                           )}
                           {(doc.document_files?.length || 0) > 0 && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10.5px] text-[#64748b] dark:text-slate-400 font-mono">
@@ -1228,4 +1236,3 @@ export default function DocumentRegistryClient({
     </motion.div>
   );
 }
-
