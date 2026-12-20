@@ -21,6 +21,7 @@ import { stripHtml } from "@/lib/html-utils";
 import NewsCreateModal from "@/components/news/NewsCreateModal";
 import NewsDetailModal from "@/components/news/NewsDetailModal";
 import NewsEditModal from "@/components/news/NewsEditModal";
+import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
 
 interface Department {
   id: number;
@@ -44,6 +45,7 @@ interface NewsItem {
   content: string;
   cover_image_url: string | null;
   department_id: number | null;
+  created_by?: number | null;
   created_at: Date | string | null;
   departments: Department | null;
   users: { id: number; full_name: string } | null;
@@ -111,77 +113,71 @@ export default function NewsClient({
           setDetailModalNews(null);
         }
         sweetAlertToast("success", "ลบข่าวสารประชาสัมพันธ์เรียบร้อยแล้ว");
-      } catch (err: any) {
-        sweetAlertToast("error", err.message || "ไม่สามารถลบข่าวสารได้");
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "ไม่สามารถลบข่าวสารได้";
+        sweetAlertToast("error", message);
       }
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header & Controls */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-900/40 shrink-0">
-              <Megaphone size={22} strokeWidth={1.75} />
+      <BackofficePageHeader
+        title="ข่าวสารและประชาสัมพันธ์"
+        meta={
+          <span className="font-mono text-[11px] font-medium text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 px-2 py-0.5 rounded-[6px]">
+            {filteredNews.length} ข่าว
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quick Search */}
+            <div className="relative flex-1 sm:flex-initial min-w-[190px] sm:w-52 lg:w-60">
+              <Search
+                size={14}
+                strokeWidth={1.75}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]"
+              />
+              <input
+                type="text"
+                placeholder="ค้นหาข่าวสาร..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 rounded-[8px] text-xs text-[#0f172a] dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7]"
+              />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-                ข่าวสารและประชาสัมพันธ์
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                อัปเดตข่าวสาร กิจกรรม และประกาศสำคัญจากทุกส่วนงานในสังกัด ปข.6
-              </p>
-            </div>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Quick Search */}
-          <div className="relative flex-1 sm:flex-initial min-w-[200px] sm:w-56 lg:w-64">
-            <Search
-              size={14}
-              strokeWidth={1.75}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            {/* Department Filter */}
+            <CustomSelect
+              value={selectedDept}
+              onChange={(val) => setSelectedDept(String(val))}
+              options={deptFilterOptions}
+              size="sm"
             />
-            <input
-              type="text"
-              placeholder="ค้นหาข่าวสาร..."
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-            />
+
+            {/* Create Button */}
+            {canCreate && (
+              <button
+                onClick={() => setCreateModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
+              >
+                <Plus size={15} strokeWidth={1.75} />
+                <span>สร้างข่าวใหม่</span>
+              </button>
+            )}
           </div>
-
-          {/* Department Filter */}
-          <CustomSelect
-            value={selectedDept}
-            onChange={(val) => setSelectedDept(String(val))}
-            options={deptFilterOptions}
-            size="sm"
-          />
-
-          {/* Create Button */}
-          {canCreate && (
-            <button
-              onClick={() => setCreateModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer shrink-0"
-            >
-              <Plus size={15} strokeWidth={2} />
-              <span>สร้างข่าวใหม่</span>
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {/* News Grid */}
       {filteredNews.length === 0 ? (
-        <div className="py-20 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="py-16 text-center text-[#64748b] bg-white dark:bg-slate-900 rounded-[12px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
           <Megaphone
-            size={36}
+            size={32}
             strokeWidth={1.5}
-            className="text-slate-300 dark:text-slate-600 mx-auto mb-2"
+            className="text-[#94a3b8] dark:text-slate-600 mx-auto mb-2"
           />
           <p className="text-sm font-medium">ไม่พบข่าวสารตามเงื่อนไขที่เลือก</p>
           {(selectedDept !== "ALL" || searchKeyword) && (
@@ -190,17 +186,17 @@ export default function NewsClient({
                 setSelectedDept("ALL");
                 setSearchKeyword("");
               }}
-              className="mt-3 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sky-600 dark:text-sky-400 text-xs font-semibold transition-colors cursor-pointer"
+              className="mt-3 px-3.5 py-1.5 rounded-[8px] bg-[#f1f5f9] hover:bg-[#e2e8f0] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0284c7] dark:text-sky-400 text-xs font-medium transition-colors cursor-pointer"
             >
               ล้างเงื่อนไขการค้นหา
             </button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
           {filteredNews.map((news) => {
             const isCreator =
-              (news as any).created_by === Number(session?.user?.id) ||
+              news.created_by === Number(session?.user?.id) ||
               news.users?.id === Number(session?.user?.id);
             const canManage =
               userRole === "admin" ||
@@ -215,19 +211,19 @@ export default function NewsClient({
               <div
                 key={news.id}
                 onClick={() => setDetailModalNews(news)}
-                className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer"
+                className="group bg-white dark:bg-slate-900 rounded-[12px] border border-[#e2e8f0] dark:border-slate-800 overflow-hidden shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:border-[#cbd5e1] dark:hover:border-slate-700 transition-colors flex flex-col justify-between cursor-pointer"
               >
                 <div>
                   {/* Card Cover with Image Count Badge */}
-                  <div className="relative h-48 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="relative h-44 w-full bg-[#f1f5f9] dark:bg-slate-800 overflow-hidden border-b border-[#f1f5f9] dark:border-slate-800">
                     {coverImage ? (
                       <div
-                        className="w-full h-full bg-cover bg-center transition-transform duration-300 group-hover:scale-105"
+                        className="w-full h-full bg-cover bg-center transition-transform duration-300 group-hover:scale-[1.03]"
                         style={{ backgroundImage: `url(${coverImage})` }}
                       />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-sky-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 flex items-center justify-center text-slate-400">
-                        <Megaphone size={32} strokeWidth={1.5} />
+                      <div className="w-full h-full bg-[#f8fafc] dark:bg-slate-800/70 flex items-center justify-center text-[#94a3b8]">
+                        <Megaphone size={28} strokeWidth={1.5} />
                       </div>
                     )}
 
@@ -344,16 +340,14 @@ export default function NewsClient({
         canEdit={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            ((detailModalNews as any)?.created_by ===
-              Number(session?.user?.id) ||
+            (detailModalNews?.created_by === Number(session?.user?.id) ||
               detailModalNews?.users?.id === Number(session?.user?.id)))
         }
         onDelete={handleDeleteNews}
         canDelete={
           userRole === "admin" ||
           (userRole === "department_user" &&
-            ((detailModalNews as any)?.created_by ===
-              Number(session?.user?.id) ||
+            (detailModalNews?.created_by === Number(session?.user?.id) ||
               detailModalNews?.users?.id === Number(session?.user?.id)))
         }
       />

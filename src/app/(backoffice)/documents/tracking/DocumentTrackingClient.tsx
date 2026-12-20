@@ -76,7 +76,8 @@ import {
   type DocumentItem,
   type TrackingDocumentsQueryResult,
 } from "@/hooks/useDocuments";
-import { fadeUpVariants } from "@/lib/animations";
+import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
+import MetricStrip from "@/components/shared/MetricStrip";
 import {
   sweetAlertConfirm,
   sweetAlertToast,
@@ -2474,208 +2475,140 @@ export default function DocumentTrackingClient({
   );
 
   return (
-    <motion.div
-      variants={fadeUpVariants}
-      initial="initial"
-      animate="animate"
-      className="space-y-6"
-    >
-      {/* Top Header (design.md v2.0) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
-            <CalendarClock size={20} strokeWidth={1.75} />
+    <div className="space-y-5">
+      <BackofficePageHeader
+        title={
+          isLocalPoUser
+            ? "ปฏิทินกำหนดส่งและรับทราบเอกสาร"
+            : "ปฏิทินติดตามกำหนดส่งและรับทราบ"
+        }
+        subtitle={
+          isLocalPoUser
+            ? "ตรวจสอบกำหนดส่งงานและรับทราบเอกสารของบันทึกข้อความที่ส่งถึงที่ทำการ"
+            : "ติดตามบันทึกข้อความที่มีกำหนดส่งงาน ตรวจสอบไฟล์ตอบกลับ PDF และสถานะการรับทราบ"
+        }
+        meta={
+          <div className="inline-flex items-center gap-2">
+            <span className="font-mono text-[11px] font-medium text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 px-2 py-0.5 rounded-[6px]">
+              {isLocalPoUser
+                ? `${summary.totalWithDueDate} งานที่มีกำหนดส่ง`
+                : `${summary.totalWithDueDate} ฉบับที่มีกำหนดส่ง`}
+            </span>
+            {isFetching && (
+              <CircularProgress size={14} sx={{ color: "#0284c7" }} />
+            )}
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
-                {isLocalPoUser
-                  ? "ปฏิทินกำหนดส่งและรับทราบเอกสาร"
-                  : "ปฏิทินติดตามกำหนดส่งและรับทราบ"}
-              </h1>
-              <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
-                {isLocalPoUser
-                  ? `${summary.totalWithDueDate} งานที่มีกำหนดส่ง`
-                  : `${summary.totalWithDueDate} ฉบับที่มีกำหนดส่ง`}
+        }
+      />
+
+      {/* Unified Tracking Metric Strip */}
+      <MetricStrip
+        columns={4}
+        items={[
+          {
+            id: "overdue",
+            label: "เลยกำหนดส่งงาน",
+            value: summary.overdueCount,
+            valueTone: summary.overdueCount > 0 ? "danger" : "default",
+            icon: <AlertTriangle size={15} strokeWidth={1.75} />,
+            active: trackingLens === "overdue",
+            onClick: () => {
+              handleToggleLens("overdue");
+              setInspectorTab("urgent");
+            },
+            detail: (
+              <span className="inline-flex items-center gap-1">
+                <span>
+                  {trackingLens === "overdue" ? "กำลังกรอง" : "คลิกเพื่อกรองดู"}
+                </span>
+                <ArrowRight size={11} strokeWidth={1.75} />
               </span>
-              {isFetching && (
-                <CircularProgress size={14} sx={{ color: "#0284c7" }} />
-              )}
-            </div>
-            <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-              {isLocalPoUser
-                ? "ตรวจสอบกำหนดส่งงานและรับทราบเอกสารของบันทึกข้อความที่ส่งถึงที่ทำการของคุณ พร้อมแนบไฟล์ตอบกลับหรือกดรับทราบได้ทันที"
-                : "ติดตามบันทึกข้อความที่มีวันกำหนดส่งงานในมุมมองปฏิทิน พร้อมตรวจสอบไฟล์ตอบกลับ PDF และสถานะการรับทราบของแต่ละที่ทำการได้ในคลิกเดียว"}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* 4 Interactive Tracking KPI Cards (design.md dashboard-widget) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <button
-          type="button"
-          onClick={() => {
-            handleToggleLens("overdue");
-            setInspectorTab("urgent");
-          }}
-          className={`text-left group bg-white dark:bg-slate-900 rounded-[14px] border p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer ${
-            trackingLens === "overdue"
-              ? "border-rose-400 ring-2 ring-rose-500/15 dark:border-rose-600"
-              : "border-[#e2e8f0] dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-              เลยกำหนดส่งงาน
-            </span>
-            <div className="w-8 h-8 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/50 text-[#ef4444] dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/60 flex items-center justify-center shrink-0">
-              <AlertTriangle size={16} strokeWidth={1.75} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
-            <span
-              className={`text-2xl font-bold font-mono tracking-tight ${
-                summary.overdueCount > 0
-                  ? "text-[#ef4444] dark:text-rose-400"
-                  : "text-[#0f172a] dark:text-white"
-              }`}
-            >
-              {summary.overdueCount}
-            </span>
-            <span className="text-[11px] text-[#94a3b8] group-hover:text-rose-600 dark:group-hover:text-rose-400 inline-flex items-center gap-0.5 transition-colors">
-              <span>{trackingLens === "overdue" ? "กำลังกรอง" : "กรองดู"}</span>
-              <ArrowRight size={11} />
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            handleToggleLens("soon");
-            setInspectorTab("urgent");
-          }}
-          className={`text-left group bg-white dark:bg-slate-900 rounded-[14px] border p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer ${
-            trackingLens === "soon"
-              ? "border-amber-400 ring-2 ring-amber-500/15 dark:border-amber-600"
-              : "border-[#e2e8f0] dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-800"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-              ครบกำหนดวันนี้ – 3 วัน
-            </span>
-            <div className="w-8 h-8 rounded-[10px] bg-[#fffbeb] dark:bg-amber-950/50 text-[#f59e0b] dark:text-amber-400 border border-amber-200/70 dark:border-amber-900/60 flex items-center justify-center shrink-0">
-              <Clock3 size={16} strokeWidth={1.75} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
-            <span
-              className={`text-2xl font-bold font-mono tracking-tight ${
-                summary.dueSoonCount > 0
-                  ? "text-amber-600 dark:text-amber-400"
-                  : "text-[#0f172a] dark:text-white"
-              }`}
-            >
-              {summary.dueSoonCount}
-            </span>
-            <span className="text-[11px] text-[#94a3b8] group-hover:text-amber-600 dark:group-hover:text-amber-400 inline-flex items-center gap-0.5 transition-colors">
-              <span>{trackingLens === "soon" ? "กำลังกรอง" : "ติดตามด่วน"}</span>
-              <ArrowRight size={11} />
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            handleToggleLens("pending_ack");
-            setInspectorTab("month");
-          }}
-          className={`text-left group bg-white dark:bg-slate-900 rounded-[14px] border p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer ${
-            trackingLens === "pending_ack"
-              ? "border-[#0284c7] ring-2 ring-sky-500/15 dark:border-sky-500"
-              : "border-[#e2e8f0] dark:border-slate-800 hover:border-sky-300 dark:hover:border-sky-800"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#64748b] dark:text-slate-400 truncate">
-              {isLocalPoUser
-                ? `รอดำเนินการ (${thaiMonthLabel})`
-                : `รอ ปณ. ตอบกลับ (${thaiMonthLabel})`}
-            </span>
-            <div className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/80 dark:bg-sky-950/50 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-900/60 flex items-center justify-center shrink-0">
-              <Users size={16} strokeWidth={1.75} />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold font-mono tracking-tight text-[#0f172a] dark:text-white">
-              {monthTrackingMetrics.pendingAckDocs}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {monthTrackingMetrics.pendingFileDocs > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0369a1] dark:text-sky-300 font-mono text-[10px] font-semibold">
-                  <FileUp size={9} strokeWidth={2.2} />
-                  {monthTrackingMetrics.pendingFileDocs}
+            ),
+          },
+          {
+            id: "soon",
+            label: "ครบกำหนดวันนี้ – 3 วัน",
+            value: summary.dueSoonCount,
+            valueTone: summary.dueSoonCount > 0 ? "warning" : "default",
+            icon: <Clock3 size={15} strokeWidth={1.75} />,
+            active: trackingLens === "soon",
+            onClick: () => {
+              handleToggleLens("soon");
+              setInspectorTab("urgent");
+            },
+            detail: (
+              <span className="inline-flex items-center gap-1">
+                <span>
+                  {trackingLens === "soon" ? "กำลังกรอง" : "ติดตามด่วน"}
                 </span>
-              )}
-              {monthTrackingMetrics.pendingAckOnlyDocs > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-teal-50/90 dark:bg-teal-950/60 text-[#0f766e] dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60 font-mono text-[10px] font-semibold">
-                  <CheckCircle2 size={9} strokeWidth={2.2} />
-                  {monthTrackingMetrics.pendingAckOnlyDocs}
-                </span>
-              )}
-              {monthTrackingMetrics.pendingAckDocs === 0 && (
-                <span className="text-[11px] text-[#94a3b8]">ไม่มีงานค้าง</span>
-              )}
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            handleToggleLens("completed_ack");
-            setInspectorTab("month");
-          }}
-          className={`text-left group bg-white dark:bg-slate-900 rounded-[14px] border p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer ${
-            trackingLens === "completed_ack"
-              ? "border-[#10b981] ring-2 ring-emerald-500/15 dark:border-emerald-500"
-              : "border-[#e2e8f0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#64748b] dark:text-slate-400 truncate">
-              {isLocalPoUser
-                ? `ดำเนินการแล้ว (${thaiMonthLabel})`
-                : `ดำเนินการครบ (${thaiMonthLabel})`}
-            </span>
-            <div className="w-8 h-8 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#10b981] dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/60 flex items-center justify-center shrink-0">
-              <CheckCircle2 size={16} strokeWidth={1.75} />
-            </div>
-          </div>
-          <div className="mt-2 space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-bold font-mono tracking-tight text-[#0f172a] dark:text-white">
+                <ArrowRight size={11} strokeWidth={1.75} />
+              </span>
+            ),
+          },
+          {
+            id: "pending_ack",
+            label: isLocalPoUser
+              ? `รอดำเนินการ (${thaiMonthLabel})`
+              : `รอ ปณ. ตอบกลับ (${thaiMonthLabel})`,
+            value: monthTrackingMetrics.pendingAckDocs,
+            valueTone:
+              monthTrackingMetrics.pendingAckDocs > 0 ? "primary" : "default",
+            icon: <Users size={15} strokeWidth={1.75} />,
+            active: trackingLens === "pending_ack",
+            onClick: () => {
+              handleToggleLens("pending_ack");
+              setInspectorTab("month");
+            },
+            detail:
+              monthTrackingMetrics.pendingAckDocs > 0 ? (
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  {monthTrackingMetrics.pendingFileDocs > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[#0284c7] dark:text-sky-400">
+                      <FileUp size={11} strokeWidth={1.75} />
+                      ส่งไฟล์ {monthTrackingMetrics.pendingFileDocs}
+                    </span>
+                  )}
+                  {monthTrackingMetrics.pendingAckOnlyDocs > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[#0f766e] dark:text-teal-400">
+                      <CheckCircle2 size={11} strokeWidth={1.75} />
+                      รับทราบ {monthTrackingMetrics.pendingAckOnlyDocs}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                "ไม่มีงานค้างในเดือนนี้"
+              ),
+          },
+          {
+            id: "completed_ack",
+            label: isLocalPoUser
+              ? `ดำเนินการแล้ว (${thaiMonthLabel})`
+              : `ดำเนินการครบ (${thaiMonthLabel})`,
+            value: (
+              <span>
                 {monthTrackingMetrics.completedAckDocs}
                 <span className="text-xs font-normal text-[#94a3b8] ml-1">
                   /{monthTrackingMetrics.withTargets}
                 </span>
               </span>
-              <span className="text-[11px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                {monthTrackingMetrics.completionPct}%
+            ),
+            valueTone: "default",
+            icon: <CheckCircle2 size={15} strokeWidth={1.75} />,
+            active: trackingLens === "completed_ack",
+            progressPct: monthTrackingMetrics.completionPct,
+            progressTone: "success",
+            onClick: () => {
+              handleToggleLens("completed_ack");
+              setInspectorTab("month");
+            },
+            detail: (
+              <span className="font-mono text-[#059669] dark:text-emerald-400 font-medium">
+                {monthTrackingMetrics.completionPct}% ของงานที่มีเป้าหมาย
               </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-[#f1f5f9] dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#10b981] transition-all duration-300"
-                style={{ width: `${monthTrackingMetrics.completionPct}%` }}
-              />
-            </div>
-          </div>
-        </button>
-      </div>
+            ),
+          },
+        ]}
+      />
 
       {/* Filter & Navigation Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] p-4 space-y-3">
@@ -3396,6 +3329,6 @@ export default function DocumentTrackingClient({
           }}
         />
       )}
-    </motion.div>
+    </div>
   );
 }

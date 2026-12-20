@@ -137,18 +137,18 @@ export default function ManagementLayout({
             type={broadcast.type}
           />
         )}
-        <main className="flex-1 w-full min-w-0 p-4 sm:p-5 lg:p-5 xl:p-6">
-          <div className="w-full max-w-[1860px] mx-auto space-y-6">
+        <main className="flex-1 w-full min-w-0 p-4 sm:p-5 lg:p-6">
+          <div className="w-full max-w-[1680px] mx-auto space-y-5">
             {children}
           </div>
         </main>
-        <footer className="py-4 px-4 sm:px-6 border-t border-slate-200/80 dark:border-slate-800/80 text-center text-xs text-slate-400">
-          <div className="max-w-[1860px] mx-auto">
+        <footer className="py-3.5 px-4 sm:px-6 border-t border-[#e2e8f0]/80 dark:border-slate-800/80 text-center text-[11.5px] text-[#94a3b8]">
+          <div className="max-w-[1680px] mx-auto">
             <span>
-              THP Region 6 — สำนักงานไปรษณีย์เขต 6 | Craft and Design by{" "}
-              <strong className="text-[#0284c7] dark:text-sky-400 font-semibold">
+              สำนักงานไปรษณีย์เขต 6 (ปข.6) · Craft and Design by{" "}
+              <span className="text-[#64748b] dark:text-slate-400 font-medium">
                 ฮ.ฮูก
-              </strong>
+              </span>
             </span>
           </div>
         </footer>

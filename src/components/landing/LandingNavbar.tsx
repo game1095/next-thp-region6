@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
   Menu,
   X,
 } from "lucide-react";
@@ -16,6 +19,7 @@ import { contactsQueryKey } from "@/hooks/useContacts";
 import { getPublicExecutives } from "@/actions/executives";
 import { executivesQueryKey } from "@/hooks/useExecutives";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
+import { getTactileDeptStyle } from "./tactileTheme";
 
 const PhoneDirectoryModal = dynamic(() => import("./PhoneDirectoryModal"), {
   ssr: false,
@@ -77,9 +81,32 @@ const NAV_ITEMS_BY_ID: Record<LandingSectionId, NavItemConfig> = {
  * - Candy-coated active states, bouncy button physics, and Phone Directory modal
  */
 export default function LandingNavbar() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
+
+  const isAuthenticated = status === "authenticated" && Boolean(session?.user);
+  const loggedInName =
+    session?.user?.name?.trim() || session?.user?.username?.trim() || "";
+  const loggedInUsername = session?.user?.username?.trim() || "";
+  const loggedInInitial = (loggedInName[0] || "U").toUpperCase();
+  const loggedInSubLabel = session?.user?.department_code
+    ? `ฝ่าย ${session.user.department_code}`
+    : session?.user?.local_po_name
+      ? session.user.local_po_name
+      : session?.user?.role === "admin"
+        ? "ผู้ดูแลระบบ"
+        : "เจ้าหน้าที่";
+  const avatarToneClass = session?.user?.department_code
+    ? getTactileDeptStyle(session.user.department_code).bg
+    : session?.user?.role === "local_po_user"
+      ? "bg-[#38BDF8]"
+      : "bg-[#FFD43B]";
+  const badgeSoftToneClass = session?.user?.department_code
+    ? getTactileDeptStyle(session.user.department_code).softBg
+    : session?.user?.role === "local_po_user"
+      ? "bg-[#E0F2FE]"
+      : "bg-[#FEF08A]";
 
   const rawPrefs = useSyncExternalStore(
     subscribeToLandingSectionPrefs,
@@ -96,8 +123,33 @@ export default function LandingNavbar() {
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [executiveModalOpen, setExecutiveModalOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [userMenuOpen]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -161,7 +213,7 @@ export default function LandingNavbar() {
     setExecutiveModalOpen(true);
   };
 
-  const staffHref = status === "authenticated" ? "/dashboard" : "/login";
+  const staffHref = isAuthenticated ? "/dashboard" : "/login";
 
   if (hideNavbar) {
     return null;
@@ -282,28 +334,157 @@ export default function LandingNavbar() {
               </li>
             </ul>
 
-            {/* Right: 1545 Hotline + Staff Login Tactile Button */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <a
-                href="tel:1545"
-                className="tactile-btn-xs hidden items-center gap-1.5 rounded-xl bg-[#FFD43B] px-2.5 py-2 font-mono text-[12px] font-bold text-[#18181B] hover:bg-[#FEF08A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:inline-flex lg:hidden xl:inline-flex xl:px-3 xl:text-[12.5px]"
-              >
-                <TactileIcon name="hotline" size={16} accentColor="#FF3B30" />
-                <span>1545</span>
-              </a>
+            {/* Right: Authenticated Postal Profile Capsule or Staff Login Button */}
+            <div className="flex shrink-0 items-center">
+              {isAuthenticated ? (
+                <div ref={userMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                    aria-haspopup="menu"
+                    aria-expanded={userMenuOpen}
+                    aria-label={`บัญชีผู้ใช้ ${loggedInName}`}
+                    className={`tactile-btn-xs group inline-flex h-[42px] max-w-[175px] cursor-pointer items-center gap-2 rounded-xl py-1 pr-2.5 pl-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:max-w-[240px] sm:gap-2.5 sm:pr-3 ${
+                      userMenuOpen
+                        ? "bg-[#FFFDF8] ring-2 ring-[#FF3B30]/20"
+                        : "bg-[#FAF8F5] hover:bg-[#FFFDF8]"
+                    }`}
+                  >
+                    <span
+                      className={`relative inline-flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-[9px] border-2 border-[#18181B] font-display-prompt text-[12px] font-extrabold text-[#18181B] sm:h-8 sm:w-8 sm:text-[12.5px] ${avatarToneClass}`}
+                    >
+                      {loggedInInitial}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-white bg-[#34D399]"
+                      />
+                    </span>
 
-              <Link
-                href={staffHref}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-3 py-2 font-display-prompt text-[12px] font-bold whitespace-nowrap text-white hover:bg-[#FF3B30] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px] xl:px-4"
-              >
-                <span className="hidden sm:inline lg:hidden xl:inline">
-                  เข้าสู่ระบบเจ้าหน้าที่
-                </span>
-                <span className="sm:hidden lg:inline xl:hidden">
-                  เจ้าหน้าที่
-                </span>
-                <ArrowRight size={14} strokeWidth={2.5} />
-              </Link>
+                    <div className="min-w-0 leading-tight">
+                      <p className="font-display-prompt truncate text-[12px] font-bold text-[#18181B] sm:text-[12.5px]">
+                        {loggedInName}
+                      </p>
+                      <p className="hidden truncate text-[10.5px] font-semibold text-neutral-500 sm:block">
+                        {loggedInSubLabel}
+                      </p>
+                    </div>
+
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={2.3}
+                      className={`shrink-0 text-neutral-500 transition-transform duration-200 group-hover:text-[#18181B] ${
+                        userMenuOpen ? "rotate-180 text-[#18181B]" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence>
+                    {userMenuOpen && (
+                      <motion.div
+                        role="menu"
+                        initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                        transition={{
+                          duration: 0.16,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="absolute top-[calc(100%+10px)] right-0 z-50 w-[272px] overflow-hidden rounded-2xl border-2 border-[#18181B] bg-[#FFFDF8] shadow-[6px_6px_0px_#18181B]"
+                      >
+                        {/* Signature Air Mail Top Accent */}
+                        <div
+                          aria-hidden="true"
+                          className="airmail-stripe h-2 w-full border-b-2 border-[#18181B]"
+                        />
+
+                        {/* Profile Identity Header */}
+                        <div className="flex items-center gap-3 border-b border-[#E4E4E7] bg-white px-4 py-3.5">
+                          <span
+                            className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] font-display-prompt text-[15px] font-extrabold text-[#18181B] shadow-[2px_2px_0px_#18181B] ${avatarToneClass}`}
+                          >
+                            {loggedInInitial}
+                            <span
+                              aria-hidden="true"
+                              className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#34D399]"
+                            />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display-prompt truncate text-[13.5px] font-bold text-[#18181B]">
+                              {loggedInName}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center rounded-md border border-[#18181B]/20 px-1.5 py-0.5 text-[10.5px] font-bold text-[#18181B] ${badgeSoftToneClass}`}
+                              >
+                                {loggedInSubLabel}
+                              </span>
+                              {loggedInUsername && (
+                                <span className="truncate font-mono text-[10.5px] font-medium text-neutral-500">
+                                  @{loggedInUsername}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Quick Portal Actions */}
+                        <div className="space-y-1.5 p-2.5">
+                          <Link
+                            href="/dashboard"
+                            role="menuitem"
+                            onClick={() => setUserMenuOpen(false)}
+                            className="tactile-btn-xs flex w-full items-center justify-between rounded-xl bg-[#FF3B30] px-3.5 py-2.5 font-display-prompt text-[13px] font-bold text-white hover:bg-[#E03127]"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <LayoutDashboard size={15} strokeWidth={2.2} />
+                              <span>เข้าสู่แดชบอร์ด</span>
+                            </span>
+                            <ArrowRight size={14} strokeWidth={2.5} />
+                          </Link>
+
+                          <Link
+                            href="/documents"
+                            role="menuitem"
+                            onClick={() => setUserMenuOpen(false)}
+                            className="flex w-full items-center gap-2.5 rounded-xl border-2 border-transparent px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:border-[#18181B] hover:bg-white"
+                          >
+                            <TactileIcon name="circular" size={16} />
+                            <span>ระบบงานสารบรรณ</span>
+                          </Link>
+
+                          <div className="border-t border-[#E4E4E7] pt-1.5">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setUserMenuOpen(false);
+                                signOut({ callbackUrl: "/" });
+                              }}
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-[12.5px] font-bold text-[#DC2626] transition-colors hover:bg-[#FEF2F2]"
+                            >
+                              <LogOut size={15} strokeWidth={2.2} />
+                              <span>ออกจากระบบ</span>
+                            </button>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              ) : (
+                <Link
+                  href={staffHref}
+                  className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-3 py-2 font-display-prompt text-[12px] font-bold whitespace-nowrap text-white hover:bg-[#FF3B30] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px] xl:px-4"
+                >
+                  <span className="hidden sm:inline lg:hidden xl:inline">
+                    เข้าสู่ระบบเจ้าหน้าที่
+                  </span>
+                  <span className="sm:hidden lg:inline xl:hidden">
+                    เจ้าหน้าที่
+                  </span>
+                  <ArrowRight size={14} strokeWidth={2.5} />
+                </Link>
+              )}
             </div>
           </nav>
 
@@ -353,24 +534,78 @@ export default function LandingNavbar() {
                     <span>ทำเนียบผู้บริหาร ปข.6</span>
                   </button>
 
-                  <div className="mt-1 flex flex-col gap-2 border-t border-[#E4E4E7] pt-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
-                    <a
-                      href="tel:1545"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="tactile-btn-xs inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFD43B] px-3.5 py-2.5 font-mono text-[13px] font-bold text-[#18181B]"
-                    >
-                      <TactileIcon name="hotline" size={16} accentColor="#FF3B30" />
-                      <span>สายด่วน 1545</span>
-                    </a>
+                  <div className="mt-1 space-y-2.5 border-t border-[#E4E4E7] pt-3">
+                    {isAuthenticated ? (
+                      <>
+                        <div className="overflow-hidden rounded-2xl border-2 border-[#18181B] bg-[#FAF8F5]">
+                          <div
+                            aria-hidden="true"
+                            className="airmail-stripe h-1.5 w-full border-b-2 border-[#18181B]"
+                          />
+                          <div className="flex items-center gap-3 px-3.5 py-2.5">
+                            <span
+                              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] font-display-prompt text-[14px] font-extrabold text-[#18181B] ${avatarToneClass}`}
+                            >
+                              {loggedInInitial}
+                              <span
+                                aria-hidden="true"
+                                className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-white bg-[#34D399]"
+                              />
+                            </span>
+                            <div className="min-w-0 flex-1 leading-tight">
+                              <p className="font-display-prompt truncate text-[13.5px] font-bold text-[#18181B]">
+                                {loggedInName}
+                              </p>
+                              <div className="mt-1 flex items-center gap-1.5">
+                                <span
+                                  className={`inline-flex items-center rounded-md border border-[#18181B]/20 px-1.5 py-0.5 text-[10.5px] font-bold text-[#18181B] ${badgeSoftToneClass}`}
+                                >
+                                  {loggedInSubLabel}
+                                </span>
+                                {loggedInUsername && (
+                                  <span className="truncate font-mono text-[10.5px] font-medium text-neutral-500">
+                                    @{loggedInUsername}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
 
-                    <Link
-                      href={staffHref}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="tactile-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B30] px-4 py-2.5 font-display-prompt text-[13px] font-bold text-white"
-                    >
-                      <span>เข้าสู่ระบบเจ้าหน้าที่</span>
-                      <ArrowRight size={14} strokeWidth={2.5} />
-                    </Link>
+                        <div className="flex flex-col gap-2 min-[400px]:flex-row min-[400px]:items-center">
+                          <Link
+                            href="/dashboard"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="tactile-btn inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#FF3B30] px-4 py-2.5 font-display-prompt text-[13px] font-bold text-white"
+                          >
+                            <LayoutDashboard size={15} strokeWidth={2.2} />
+                            <span>เข้าสู่แดชบอร์ด</span>
+                            <ArrowRight size={14} strokeWidth={2.5} />
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileMenuOpen(false);
+                              signOut({ callbackUrl: "/" });
+                            }}
+                            className="tactile-btn-xs inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2.5 font-display-prompt text-[13px] font-bold text-[#DC2626] hover:bg-[#FEF2F2]"
+                          >
+                            <LogOut size={15} strokeWidth={2.2} />
+                            <span>ออกจากระบบ</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <Link
+                        href={staffHref}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="tactile-btn inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-4 py-2.5 font-display-prompt text-[13px] font-bold text-white hover:bg-[#FF3B30]"
+                      >
+                        <span>เข้าสู่ระบบเจ้าหน้าที่</span>
+                        <ArrowRight size={14} strokeWidth={2.5} />
+                      </Link>
+                    )}
                   </div>
                 </div>
               </motion.div>

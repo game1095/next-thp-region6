@@ -334,7 +334,7 @@ export default function ManagementSidebar({
           {isMini ? (
             /* Mini Mode: Centered User Avatar with Hover Tooltip */
             <div className="relative group flex justify-center">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-100 to-sky-200 dark:from-sky-950 dark:to-sky-900 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/60 dark:border-sky-800/60 shadow-2xs cursor-pointer">
+              <div className="w-8 h-8 rounded-[8px] bg-[#f1f5f9] dark:bg-slate-800 text-[#0f172a] dark:text-slate-100 flex items-center justify-center font-semibold text-xs shrink-0 border border-[#e2e8f0] dark:border-slate-700 cursor-pointer">
                 {user?.name?.[0] || user?.username?.[0]?.toUpperCase() || "U"}
               </div>
               {user && (
@@ -354,37 +354,22 @@ export default function ManagementSidebar({
             /* Expanded Mode: User Identity & Mobile Close */
             <>
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-100 to-sky-200 dark:from-sky-950 dark:to-sky-900 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs shrink-0 border border-sky-200/80 dark:border-sky-800/80 shadow-2xs">
+                <div className="w-8 h-8 rounded-[8px] bg-[#f1f5f9] dark:bg-slate-800 text-[#0f172a] dark:text-slate-100 flex items-center justify-center font-semibold text-xs shrink-0 border border-[#e2e8f0] dark:border-slate-700">
                   {user?.name?.[0] || user?.username?.[0]?.toUpperCase() || "U"}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-xs text-slate-800 dark:text-slate-100 truncate leading-snug">
+                  <p className="font-semibold text-xs text-[#0f172a] dark:text-slate-100 truncate leading-snug">
                     {user?.name || user?.username || "ผู้ใช้งานระบบ"}
                   </p>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                      {user?.department_code ? (
-                        <span className="text-sky-700 dark:text-sky-400 font-semibold">
-                          ส่วน {user.department_code}
-                        </span>
-                      ) : user?.local_po_name ? (
-                        <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                          {user.local_po_name}
-                        </span>
-                      ) : user ? (
-                        getRoleLabel(user.role)
-                      ) : (
-                        "ผู้ใช้งาน"
-                      )}
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-700">
-                      •
-                    </span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium shrink-0">
-                      พร้อมใช้งาน
-                    </span>
-                  </div>
+                  <p className="text-[11px] text-[#64748b] dark:text-slate-400 truncate mt-0.5 leading-none">
+                    {user?.department_code
+                      ? `ส่วน ${user.department_code}`
+                      : user?.local_po_name
+                        ? user.local_po_name
+                        : user
+                          ? getRoleLabel(user.role)
+                          : "ผู้ใช้งาน"}
+                  </p>
                 </div>
               </div>
 

@@ -162,7 +162,7 @@ function shortenDepartmentName(name: string): string {
  * - Single clean Tactile Section Shell (Sunshine top ribbon, generous whitespace)
  * - Minimal Pinned Favorites Sticky Note (#FEF08A)
  * - Breathable 2-Column Split (Calm Left Department Rail + Open Right Workspace)
- * - Compact default view with tactile snap-on-hover + Card view toggle + auto pagination
+ * - Card default view with tactile snap-on-hover + Compact view toggle + auto pagination
  */
 export default function SystemsManualsSection({
   categories,
@@ -178,9 +178,9 @@ export default function SystemsManualsSection({
   const [activeCategoryId, setActiveCategoryId] = useState<number>(ALL_CATS_ID);
   const [kindFilter, setKindFilter] = useState<ItemKindFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("compact");
+  const [viewMode, setViewMode] = useState<ViewMode>("card");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(COMPACT_PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState<number>(CARD_PAGE_SIZES[0]);
 
   const rawFavorites = useSyncExternalStore(
     subscribeToFavorites,
@@ -965,19 +965,6 @@ export default function SystemsManualsSection({
                       >
                         <button
                           type="button"
-                          onClick={() => handleSwitchViewMode("compact")}
-                          aria-pressed={viewMode === "compact"}
-                          title="มุมมองกระชับ (Compact)"
-                          className={`inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-xl transition-colors ${
-                            viewMode === "compact"
-                              ? "border border-[#18181B] bg-[#38BDF8] text-[#18181B]"
-                              : "text-neutral-500 hover:bg-[#FAF8F5] hover:text-[#18181B]"
-                          }`}
-                        >
-                          <List size={15} strokeWidth={2.4} />
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => handleSwitchViewMode("card")}
                           aria-pressed={viewMode === "card"}
                           title="มุมมองการ์ด (Card)"
@@ -988,6 +975,19 @@ export default function SystemsManualsSection({
                           }`}
                         >
                           <LayoutGrid size={15} strokeWidth={2.4} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchViewMode("compact")}
+                          aria-pressed={viewMode === "compact"}
+                          title="มุมมองกระชับ (Compact)"
+                          className={`inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-xl transition-colors ${
+                            viewMode === "compact"
+                              ? "border border-[#18181B] bg-[#38BDF8] text-[#18181B]"
+                              : "text-neutral-500 hover:bg-[#FAF8F5] hover:text-[#18181B]"
+                          }`}
+                        >
+                          <List size={15} strokeWidth={2.4} />
                         </button>
                       </div>
 

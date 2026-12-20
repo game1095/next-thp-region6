@@ -49,8 +49,9 @@ import {
 } from "lucide-react";
 import CircularProgress from "@/components/ui/Spinner";
 import { motion, AnimatePresence } from "framer-motion";
+import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
+import MetricStrip from "@/components/shared/MetricStrip";
 import {
-  fadeUpVariants,
   modalBackdropVariants,
   modalDialogVariants,
   smoothTransition,
@@ -694,163 +695,78 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
   };
 
   return (
-    <motion.div
-      variants={fadeUpVariants}
-      initial="initial"
-      animate="animate"
-      className="space-y-6"
-    >
-      {/* 1. Header & Executive Summary (design.md v2.0) */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
-              <BookOpen size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
-                  ระบบงานและคู่มือการปฏิบัติงาน
-                </h1>
-                <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
-                  {totalSystemsCount} รายการ
-                </span>
-              </div>
-              <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-                ศูนย์รวมลิงก์เข้าสู่ระบบงานสารสนเทศทั้งหมดของ ปณท
-                และคลังคู่มือขั้นตอนการปฏิบัติงาน
-              </p>
-            </div>
-          </div>
+    <div className="space-y-5">
+      {/* 1. Editorial Header & Unified Metric Strip (design.md v2.0) */}
+      <div className="space-y-4">
+        <BackofficePageHeader
+          title="ระบบงานและคู่มือการปฏิบัติงาน"
+          meta={
+            <span className="font-mono text-[11px] font-medium text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 px-2 py-0.5 rounded-[6px]">
+              {totalSystemsCount} รายการ
+            </span>
+          }
+          actions={
+            canManage ? (
+              <button
+                type="button"
+                onClick={() => handleOpenCreateModal()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13px] font-medium shadow-2xs transition-colors cursor-pointer"
+              >
+                <PlusCircle size={15} strokeWidth={1.75} />
+                <span>เพิ่มระบบงาน / คู่มือใหม่</span>
+              </button>
+            ) : undefined
+          }
+        />
 
-          {canManage && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              onClick={() => handleOpenCreateModal()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer shrink-0 self-start sm:self-auto"
-            >
-              <PlusCircle size={17} strokeWidth={1.75} />
-              <span>เพิ่มระบบงาน / คู่มือใหม่</span>
-            </motion.button>
-          )}
-        </div>
-
-        {/* Executive KPI Summary Widgets (design.md: dashboard-widget) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700 p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                หมวดหมู่ระบบงาน
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#f1f5f9] dark:bg-slate-800 text-[#334155] dark:text-slate-300 flex items-center justify-center shrink-0">
-                <FolderOpen size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {categories.length}
-              </span>
-              <span className="text-xs text-[#94a3b8]">หมวดหมู่</span>
-            </div>
-          </motion.div>
-
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.99 }}
-            transition={smoothTransition}
-            onClick={() => setSelectedTypeFilter("ALL")}
-            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
-              selectedTypeFilter === "ALL"
-                ? "border-sky-300 dark:border-sky-700 ring-2 ring-sky-500/10"
-                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                ระบบงานและคู่มือรวม
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Laptop size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-[#0284c7] dark:text-sky-400 tracking-tight">
-                {totalSystemsCount}
-              </span>
-              <span className="text-xs text-[#94a3b8]">รายการ</span>
-            </div>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.99 }}
-            transition={smoothTransition}
-            onClick={() =>
-              setSelectedTypeFilter((prev) =>
-                prev === "MANUAL" ? "ALL" : "MANUAL",
-              )
-            }
-            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
-              selectedTypeFilter === "MANUAL"
-                ? "border-rose-300 dark:border-rose-700 ring-2 ring-rose-500/15"
-                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                มีคู่มือ PDF ในระบบ
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#fef2f2] dark:bg-rose-950/60 text-[#ef4444] dark:text-rose-400 flex items-center justify-center shrink-0">
-                <FileText size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-rose-600 dark:text-rose-400 tracking-tight">
-                {totalWithManualCount}
-              </span>
-              <span className="text-xs text-[#94a3b8]">ไฟล์คู่มือ</span>
-            </div>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.99 }}
-            transition={smoothTransition}
-            onClick={() =>
-              setSelectedTypeFilter((prev) =>
-                prev === "LINK" ? "ALL" : "LINK",
-              )
-            }
-            className={`text-left bg-white dark:bg-slate-900 rounded-[14px] border p-4 sm:p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] hover:shadow-[0_10px_15px_-3px_rgba(15,23,42,0.06),0_4px_6px_-4px_rgba(15,23,42,0.03)] transition-all cursor-pointer ${
-              selectedTypeFilter === "LINK"
-                ? "border-emerald-300 dark:border-emerald-700 ring-2 ring-emerald-500/15"
-                : "border-[#e2e8f0] dark:border-slate-800 hover:border-[#cbd5e1] dark:hover:border-slate-700"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                ลิงก์เข้าระบบงานจริง
-              </span>
-              <span className="w-8 h-8 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <ExternalLink size={16} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-2.5">
-              <span className="text-2xl font-semibold font-mono text-emerald-600 dark:text-emerald-400 tracking-tight">
-                {totalWithLinkCount}
-              </span>
-              <span className="text-xs text-[#94a3b8]">ระบบงาน</span>
-            </div>
-          </motion.button>
-        </div>
+        <MetricStrip
+          columns={4}
+          items={[
+            {
+              id: "sys-categories",
+              label: "หมวดหมู่ระบบงาน",
+              value: categories.length,
+              unit: "หมวดหมู่",
+              icon: <FolderOpen size={15} strokeWidth={1.75} />,
+            },
+            {
+              id: "sys-all",
+              label: "ระบบงานและคู่มือรวม",
+              value: totalSystemsCount,
+              unit: "รายการ",
+              valueTone: "primary",
+              icon: <Laptop size={15} strokeWidth={1.75} />,
+              active: selectedTypeFilter === "ALL",
+              onClick: () => setSelectedTypeFilter("ALL"),
+            },
+            {
+              id: "sys-manual",
+              label: "มีคู่มือ PDF ในระบบ",
+              value: totalWithManualCount,
+              unit: "ไฟล์คู่มือ",
+              valueTone: "danger",
+              icon: <FileText size={15} strokeWidth={1.75} />,
+              active: selectedTypeFilter === "MANUAL",
+              onClick: () =>
+                setSelectedTypeFilter((prev) =>
+                  prev === "MANUAL" ? "ALL" : "MANUAL",
+                ),
+            },
+            {
+              id: "sys-link",
+              label: "ลิงก์เข้าระบบงานจริง",
+              value: totalWithLinkCount,
+              unit: "ระบบงาน",
+              valueTone: "success",
+              icon: <ExternalLink size={15} strokeWidth={1.75} />,
+              active: selectedTypeFilter === "LINK",
+              onClick: () =>
+                setSelectedTypeFilter((prev) =>
+                  prev === "LINK" ? "ALL" : "LINK",
+                ),
+            },
+          ]}
+        />
       </div>
 
       {/* 2. Elevated Omni-Search & Filter Toolbar (Notion / Linear Style) */}
@@ -1857,6 +1773,6 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
           </div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

@@ -58,8 +58,8 @@ import {
   useUpdateContactMutation,
   useDeleteContactMutation,
 } from "@/hooks/useContacts";
+import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
 import {
-  fadeUpVariants,
   modalBackdropVariants,
   modalDialogVariants,
 } from "@/lib/animations";
@@ -524,14 +524,9 @@ export default function ContactsClient({
               "th",
             ),
           cell: ({ row }) => (
-            <div className="flex items-center gap-3 transition-transform duration-150 group-hover:translate-x-[2px]">
-              <div className="w-8 h-8 rounded-[10px] bg-[#e0f2fe]/70 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/50 dark:border-sky-800/40 flex items-center justify-center shrink-0">
-                <Building2 size={15} strokeWidth={1.75} />
-              </div>
-              <span className="font-medium text-[#0f172a] dark:text-white leading-snug">
-                {row.original.office_name}
-              </span>
-            </div>
+            <span className="font-medium text-[#0f172a] dark:text-white leading-snug">
+              {row.original.office_name}
+            </span>
           ),
           meta: {
             headerClassName: "py-2.5 px-4",
@@ -721,57 +716,38 @@ export default function ContactsClient({
   );
 
   return (
-    <motion.div
-      variants={fadeUpVariants}
-      initial="initial"
-      animate="animate"
-      className="space-y-6"
-    >
-      {/* 1. Page Header (design.md v2.0) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[14px] bg-[#e0f2fe]/80 dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 border border-sky-200/70 dark:border-sky-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
-            <Phone size={20} strokeWidth={1.75} />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
-                จัดการหมายเลขโทรศัพท์
-              </h1>
-              <span className="inline-flex items-center font-mono text-xs font-medium text-[#0369a1] dark:text-sky-300 bg-[#e0f2fe] dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 px-2.5 py-0.5 rounded-full">
-                {contacts.length} หมายเลข
-              </span>
-              {isFetching && (
-                <CircularProgress size={13} sx={{ color: "#0284c7" }} />
-              )}
-            </div>
-            <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-              สมุดโทรศัพท์สายตรงและเบอร์ติดต่อภายใน สำนักงานไปรษณีย์เขต 6
-              และที่ทำการไปรษณีย์ในสังกัด
-            </p>
-          </div>
-        </div>
-
-        {/* Primary Action or Read-Only Status */}
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          {isAdmin ? (
-            <motion.button
+    <div className="space-y-5">
+      {/* 1. Editorial Page Header (design.md v2.0) */}
+      <BackofficePageHeader
+        title="จัดการหมายเลขโทรศัพท์"
+        meta={
+          <>
+            <span className="font-mono text-[11px] font-medium text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 px-2 py-0.5 rounded-[6px]">
+              {contacts.length} หมายเลข
+            </span>
+            {isFetching && (
+              <CircularProgress size={13} sx={{ color: "#0284c7" }} />
+            )}
+          </>
+        }
+        actions={
+          isAdmin ? (
+            <button
               type="button"
-              whileTap={{ scale: 0.98 }}
               onClick={handleOpenCreate}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white rounded-[10px] text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white rounded-[8px] text-[13px] font-medium shadow-2xs transition-colors cursor-pointer shrink-0"
             >
-              <PlusCircle size={17} strokeWidth={1.75} />
+              <PlusCircle size={15} strokeWidth={1.75} />
               <span>เพิ่มหมายเลขโทรศัพท์</span>
-            </motion.button>
+            </button>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 text-[#64748b] dark:text-slate-300 rounded-[10px] text-xs font-medium border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_2px_0_rgba(15,23,42,0.03)]">
-              <Shield size={14} strokeWidth={1.75} className="text-[#94a3b8]" />
-              <span>โหมดดูข้อมูล (Read-Only)</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f8fafc] dark:bg-slate-900 text-[#64748b] dark:text-slate-400 rounded-[8px] text-xs font-medium border border-[#e2e8f0] dark:border-slate-800">
+              <Shield size={13} strokeWidth={1.75} className="text-[#94a3b8]" />
+              <span>โหมดดูข้อมูล</span>
             </div>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* 2. Elevated Data Table Container (TanStack Table v9 + design.md) */}
       <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 shadow-[0_1px_3px_0_rgba(15,23,42,0.04),0_1px_2px_-1px_rgba(15,23,42,0.02)] overflow-hidden transition-colors">
@@ -1505,6 +1481,6 @@ export default function ContactsClient({
           </div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

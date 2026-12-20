@@ -100,7 +100,7 @@ export default function ManagementHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-20 w-full h-14 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-5 lg:px-6 xl:px-8 flex items-center justify-between gap-3 transition-colors">
+      <header className="sticky top-0 z-20 w-full h-14 bg-white dark:bg-slate-900 border-b border-[#e2e8f0] dark:border-slate-800 px-4 sm:px-5 lg:px-6 xl:px-8 flex items-center justify-between gap-3 transition-colors">
         {/* Left: Mobile hamburger / Desktop sidebar toggle & breadcrumb */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
@@ -150,7 +150,7 @@ export default function ManagementHeader({
           {/* Search Trigger (Omni-Search Ctrl+K) */}
           <button
             onClick={() => setSearchOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-750 rounded-lg border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 text-xs text-[#64748b] dark:text-slate-400 bg-[#f8fafc] dark:bg-slate-800 hover:bg-[#f1f5f9] dark:hover:bg-slate-750 rounded-[8px] border border-[#e2e8f0] dark:border-slate-700 transition-colors cursor-pointer"
           >
             <Search size={14} strokeWidth={1.75} className="text-slate-400" />
             <span className="hidden sm:inline">
@@ -196,7 +196,7 @@ export default function ManagementHeader({
                 aria-haspopup="menu"
                 className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold text-xs border border-sky-200 dark:border-sky-800">
+                <div className="w-7 h-7 rounded-[8px] bg-[#f1f5f9] dark:bg-slate-800 text-[#0f172a] dark:text-slate-100 flex items-center justify-center font-semibold text-xs border border-[#e2e8f0] dark:border-slate-700">
                   {session.user.name?.[0] ||
                     session.user.username[0]?.toUpperCase()}
                 </div>

@@ -3,9 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import {
-  BookMarked,
   PlusCircle,
   Search,
   X,
@@ -23,12 +21,13 @@ import {
   ChevronRight,
   RotateCcw,
   FileText,
-  Sparkles,
   Hash,
   Inbox,
   CheckCircle2,
   Building2,
 } from "lucide-react";
+import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
+import MetricStrip from "@/components/shared/MetricStrip";
 import CircularProgress from "@/components/ui/Spinner";
 import CustomSelect, { type SelectOption } from "@/components/ui/CustomSelect";
 import PriorityBadge from "@/components/shared/PriorityBadge";
@@ -52,7 +51,6 @@ import {
   type DocumentRegistryQueryResult,
 } from "@/hooks/useDocuments";
 import { parseDepartmentDocNo } from "@/lib/doc-number";
-import { fadeUpVariants, smoothTransition } from "@/lib/animations";
 import { sweetAlertConfirm, sweetAlertToast } from "@/lib/sweetalert";
 
 interface Department {
@@ -379,151 +377,110 @@ export default function DocumentRegistryClient({
   const summaryYearLabel = `พ.ศ. ${registry.summary.summaryBeYear}`;
 
   return (
-    <motion.div
-      variants={fadeUpVariants}
-      initial="initial"
-      animate="animate"
-      className="space-y-6"
-    >
-      {/* 1. Top Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e2e8f0] dark:border-slate-800">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[14px] bg-[#eef2ff] dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-center shrink-0 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)]">
-            <BookMarked size={20} strokeWidth={1.75} />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[22px] sm:text-2xl font-semibold text-[#0f172a] dark:text-white tracking-[-0.2px] leading-[1.3]">
-                ทะเบียนบันทึกเรื่องตามเลขที่ออก
-              </h1>
-              <span className="inline-flex items-center font-mono text-xs font-medium text-[#4338ca] dark:text-indigo-300 bg-[#eef2ff] dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800/70 px-2.5 py-0.5 rounded-full">
-                {registry.summary.totalDocs} รายการ
-              </span>
-            </div>
-            <p className="text-[13.5px] text-[#64748b] dark:text-slate-400 mt-0.5 leading-[1.4]">
-              {isDepartmentUser && ownDeptSummary
-                ? `ตรวจสอบลำดับเลขที่ออกของส่วน ${ownDeptSummary.departmentCode} (${ownDeptSummary.departmentName}) และค้นหาเรื่องที่บันทึกไว้ทั้งหมด`
-                : "ตรวจสอบและค้นหาบันทึกข้อความ คำสั่ง และหนังสือเวียน เรียงตามลำดับเลขที่ออกของแต่ละส่วนงาน"}
-            </p>
-          </div>
-        </div>
-
-        {canCreate && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.98 }}
-            onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13.5px] font-medium shadow-[0_1px_3px_0_rgba(2,132,199,0.28),0_1px_2px_-1px_rgba(15,23,42,0.08)] hover:shadow-[0_6px_16px_-4px_rgba(2,132,199,0.35)] transition-all shrink-0 self-start sm:self-auto cursor-pointer"
-          >
-            <PlusCircle size={17} strokeWidth={1.75} />
-            <span>ออกเลข / สร้างบันทึกใหม่</span>
-          </motion.button>
-        )}
-      </div>
+    <div className="space-y-5">
+      {/* 1. Editorial Page Header */}
+      <BackofficePageHeader
+        title="ทะเบียนบันทึกเรื่องตามเลขที่ออก"
+        subtitle={
+          isDepartmentUser && ownDeptSummary
+            ? `ลำดับเลขที่ออกของส่วน ${ownDeptSummary.departmentCode} (${ownDeptSummary.departmentName})`
+            : "รายการบันทึกข้อความ คำสั่ง และหนังสือเวียน เรียงตามลำดับเลขที่ออกของแต่ละส่วนงาน"
+        }
+        meta={
+          <span className="font-mono text-[11px] font-medium text-[#64748b] dark:text-slate-400 bg-[#f1f5f9] dark:bg-slate-800 border border-[#e2e8f0] dark:border-slate-700 px-2 py-0.5 rounded-[6px]">
+            {registry.summary.totalDocs} รายการ
+          </span>
+        }
+        actions={
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#0284c7] hover:bg-[#0369a1] active:bg-[#075985] text-white text-[13px] font-medium shadow-2xs transition-colors cursor-pointer"
+            >
+              <PlusCircle size={15} strokeWidth={1.75} />
+              <span>ออกเลข / สร้างบันทึกใหม่</span>
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* 2. Department Running Number Summary Strip */}
       {isDepartmentUser && ownDeptSummary && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Card 1: Latest Issued Number */}
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            onClick={() => openLatestDocDetail(ownDeptSummary.latestDocId)}
-            className={`bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] transition-all flex flex-col justify-between ${
-              ownDeptSummary.latestDocId ? "cursor-pointer" : ""
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                เลขหนังสือล่าสุด ({summaryYearLabel})
-              </span>
-              <span className="w-9 h-9 rounded-[10px] bg-[#eef2ff] dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shrink-0">
-                <Hash size={17} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="mt-3 min-w-0">
-              {ownDeptSummary.latestDocNo ? (
-                <p className="text-lg sm:text-xl font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight truncate">
+        <MetricStrip
+          columns={3}
+          items={[
+            {
+              id: "latest-no",
+              label: `เลขหนังสือล่าสุด (${summaryYearLabel})`,
+              value: ownDeptSummary.latestDocNo ? (
+                <span className="text-[19px] sm:text-[21px]">
                   {ownDeptSummary.latestDocNo}
-                </p>
+                </span>
               ) : (
-                <p className="text-base font-semibold text-[#94a3b8] dark:text-slate-500">
+                <span className="text-[16px] text-[#94a3b8] font-sans font-medium">
                   ยังไม่มีเลขออก
-                </p>
-              )}
-            </div>
-            <p className="text-[11px] text-[#64748b] dark:text-slate-400 mt-2 truncate">
-              {ownDeptSummary.latestDocTitle
-                ? `เรื่อง: ${ownDeptSummary.latestDocTitle}`
-                : `ยังไม่พบบันทึกที่มีเลขที่ออกใน${summaryYearLabel}`}
-            </p>
-          </motion.div>
-
-          {/* Card 2: Next Auto-Generated Number */}
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            onClick={() => setIsCreateOpen(true)}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 hover:border-sky-300 dark:hover:border-sky-700 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] transition-all flex flex-col justify-between cursor-pointer group"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                เลขที่ออกถัดไป (อัตโนมัติ)
-              </span>
-              <span className="w-9 h-9 rounded-[10px] bg-[#e0f2fe] dark:bg-sky-950/60 text-[#0284c7] dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Sparkles size={17} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="mt-3 min-w-0">
-              <p className="text-lg sm:text-xl font-semibold font-mono text-[#0284c7] dark:text-sky-400 tracking-tight truncate">
-                {ownDeptSummary.nextDocNo}
-              </p>
-            </div>
-            <p className="text-[11px] text-[#0284c7]/85 dark:text-sky-400/80 mt-2 font-medium group-hover:underline">
-              คลิกเพื่อสร้างบันทึกด้วยเลขลำดับนี้ทันที →
-            </p>
-          </motion.div>
-
-          {/* Card 3: Total Issued This Year */}
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={smoothTransition}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#e2e8f0] dark:border-slate-800 p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.04)] transition-all flex flex-col justify-between"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#64748b] dark:text-slate-400">
-                จำนวนบันทึกใน{summaryYearLabel}
-              </span>
-              <span className="w-9 h-9 rounded-[10px] bg-[#ecfdf5] dark:bg-emerald-950/60 text-[#10b981] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <FileText size={17} strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2 mt-3">
-              <span className="text-2xl sm:text-[28px] font-semibold font-mono text-[#0f172a] dark:text-white tracking-tight">
-                {ownDeptSummary.yearDocCount}
-              </span>
-              <span className="text-xs text-[#94a3b8]">ฉบับ</span>
-            </div>
-            <p className="text-[11px] text-[#64748b] dark:text-slate-400 mt-2">
-              มีเลขที่ออกแล้ว{" "}
-              <span className="font-mono font-semibold text-[#059669] dark:text-emerald-400">
-                {ownDeptSummary.yearNumberedCount}
-              </span>{" "}
-              ฉบับ
-              {ownDeptSummary.yearDocCount - ownDeptSummary.yearNumberedCount >
-                0 && (
-                <>
-                  {" "}
-                  · ไม่ระบุเลขที่{" "}
-                  <span className="font-mono">
-                    {ownDeptSummary.yearDocCount -
-                      ownDeptSummary.yearNumberedCount}
-                  </span>
-                </>
-              )}
-            </p>
-          </motion.div>
-        </div>
+                </span>
+              ),
+              icon: <Hash size={15} strokeWidth={1.75} />,
+              detail: ownDeptSummary.latestDocTitle ? (
+                <span className="block truncate">
+                  {ownDeptSummary.latestDocTitle}
+                </span>
+              ) : (
+                `ยังไม่มีเลขที่ออกใน${summaryYearLabel}`
+              ),
+              onClick: ownDeptSummary.latestDocId
+                ? () => openLatestDocDetail(ownDeptSummary.latestDocId)
+                : undefined,
+            },
+            {
+              id: "next-no",
+              label: "เลขที่ออกถัดไป (อัตโนมัติ)",
+              value: (
+                <span className="text-[19px] sm:text-[21px]">
+                  {ownDeptSummary.nextDocNo}
+                </span>
+              ),
+              valueTone: "primary",
+              icon: <PlusCircle size={15} strokeWidth={1.75} />,
+              detail: (
+                <span className="text-[#0284c7] dark:text-sky-400 font-medium">
+                  คลิกเพื่อสร้างบันทึกด้วยเลขลำดับนี้ →
+                </span>
+              ),
+              onClick: () => setIsCreateOpen(true),
+            },
+            {
+              id: "year-total",
+              label: `จำนวนบันทึกใน${summaryYearLabel}`,
+              value: ownDeptSummary.yearDocCount,
+              unit: "ฉบับ",
+              icon: <FileText size={15} strokeWidth={1.75} />,
+              detail: (
+                <span>
+                  มีเลขที่ออกแล้ว{" "}
+                  <span className="font-mono font-medium text-[#059669] dark:text-emerald-400">
+                    {ownDeptSummary.yearNumberedCount}
+                  </span>{" "}
+                  ฉบับ
+                  {ownDeptSummary.yearDocCount -
+                    ownDeptSummary.yearNumberedCount >
+                    0 && (
+                    <>
+                      {" "}
+                      · ไม่ระบุเลขที่{" "}
+                      <span className="font-mono">
+                        {ownDeptSummary.yearDocCount -
+                          ownDeptSummary.yearNumberedCount}
+                      </span>
+                    </>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* Multi-department Running Number Strip (Admin & Local PO) */}
@@ -1233,6 +1190,6 @@ export default function DocumentRegistryClient({
           currentUser={currentUser}
         />
       )}
-    </motion.div>
+    </div>
   );
 }
