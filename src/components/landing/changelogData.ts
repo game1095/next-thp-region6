@@ -88,9 +88,49 @@ export const CHANGELOG_CATEGORY_ORDER: readonly ChangelogCategory[] = [
 
 /**
  * Daily release history of Thailand Post Region 6 Portal
- * Written in short, friendly Thai for all staff members (10 พ.ย. – 8 ธ.ค. 2569).
+ * Written in short, friendly Thai for all staff members (10 พ.ย. – 21 ธ.ค. 2569).
  */
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
+  {
+    version: "v2.8",
+    dateLabel: "21 ธ.ค. 2569",
+    isoDate: "2026-12-21",
+    title:
+      "โฉมใหม่ Backoffice เรียบคม, โปรไฟล์ผู้ใช้บน Navbar และกระดานรายการโปรดแบบ Launchpad",
+    summary:
+      "ยกเครื่องหน้า Backoffice ให้คลีนและอ่านง่ายขึ้น แสดงข้อมูลผู้ใช้พร้อมเมนูลัดบนแถบนำทางหน้าแรก ปรับส่วนระบบงานและคู่มือเป็นมุมมองการ์ดพร้อมกระดานปักหมุดที่ซ่อนรายการอื่นได้ และอัปเกรดค้นหาด่วนหน้าแรก",
+    highlightTag: {
+      label: "ล่าสุด",
+      tone: "postal",
+    },
+    accentHex: "#FF3B30",
+    items: [
+      {
+        category: "design",
+        title: "โฉมใหม่ Backoffice เรียบ คม และเน้นข้อมูลจริง (Editorial UI)",
+        detail:
+          "ปรับหัวหน้าเว็บทุกหน้าให้เป็นสไตล์ Typographic ที่สม่ำเสมอ รวมการ์ดสรุปตัวเลขเป็นแถบ Metric Strip เดียวแบ่งด้วยเส้นบาง และลดความรกบน Sidebar กับ Dashboard โดยยังยึดมาตรฐานสีของระบบ",
+      },
+      {
+        category: "feature",
+        title: "Postal Profile Capsule แสดงบัญชีผู้ใช้และเมนูลัดบน Navbar หน้าแรก",
+        detail:
+          "เมื่อเจ้าหน้าที่เข้าสู่ระบบแล้ว แถบเมนูด้านบนจะแสดงชื่อเต็ม สังกัด และ Avatar แยกสีตามส่วนงาน คลิกเพื่อเปิดเมนูลัดเข้าแดชบอร์ด ระบบสารบรรณ หรือออกจากระบบได้ทันที",
+      },
+      {
+        category: "design",
+        title: "กระดานรายการโปรดแบบ Launchpad, ค่าเริ่มต้นแบบ Card และปุ่มซ่อนระบบงานอื่น",
+        detail:
+          "ตั้งค่ามุมมองเริ่มต้นของระบบงานและคู่มือเป็นแบบการ์ด ปรับกระดานรายการโปรดให้เป็นการ์ดทางลัดแยกสีส่วนงาน พร้อมปุ่มซ่อน/แสดงระบบงานอื่นและปุ่มล้างทั้งหมดที่จำค่าไว้ในเครื่อง",
+      },
+      {
+        category: "improvement",
+        title: "เปิดระบบงานจากช่องค้นหาด่วนหน้าแรกได้ทันที & ซิงก์ลิงก์ท้ายเว็บ",
+        detail:
+          "คลิกผลลัพธ์จาก Live Search บน Hero เพื่อเปิดระบบงานหรือคู่มือได้ในคลิกเดียว ปรับไม่ให้กล่องผลลัพธ์ถูกตัดขอบ และซิงก์เมนูลัดท้ายเว็บให้กางหัวข้อที่พับไว้พร้อมรองรับสถานะล็อกอิน",
+      },
+    ],
+  },
   {
     version: "v2.7",
     dateLabel: "8 ธ.ค. 2569",
@@ -100,8 +140,8 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     summary:
       "ออกเลขที่เอกสารอัตโนมัติในรูปแบบ ปข.6(ส่วน)เลข/ปี แยกตามส่วนงานพร้อมกันเลขซ้ำ เพิ่มเมนูทะเบียนเลขที่ออก การ์ดสรุปเลขล่าสุดบนแดชบอร์ด และปรับแถบเมนูด้านข้างให้ยุบ/ขยายหมวดหมู่ได้",
     highlightTag: {
-      label: "ล่าสุด",
-      tone: "postal",
+      label: "งานสารบรรณ",
+      tone: "mint",
     },
     accentHex: "#FF3B30",
     items: [

@@ -12,7 +12,6 @@ import UploadPolicySection from "./_components/uploads/UploadPolicySection";
 import WelcomePopupsSection from "./_components/popups/WelcomePopupsSection";
 import ExecutivesSection from "./_components/executives/ExecutivesSection";
 import AuditLogsSection from "./_components/logs/AuditLogsSection";
-import ExportSection from "./_components/export/ExportSection";
 import SystemArchitectureSection from "./_components/architecture/SystemArchitectureSection";
 
 export type { AdminSection };
@@ -30,7 +29,6 @@ export default function AdminClient({
   executives = [],
   deletedDocuments = [],
   deletedNews = [],
-  initialExportData,
   tableCounts,
 }: AdminClientProps) {
   return (
@@ -80,10 +78,6 @@ export default function AdminClient({
       )}
 
       {section === "logs" && <AuditLogsSection auditLogs={auditLogs} />}
-
-      {section === "export" && (
-        <ExportSection initialExportData={initialExportData} />
-      )}
 
       {section === "architecture" && (
         <SystemArchitectureSection tableCounts={tableCounts} />

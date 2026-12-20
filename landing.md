@@ -198,7 +198,7 @@ Unified `24×24` optical grid, stroke `#18181B` (`2px`, rounded caps & joins) �
 ### 4.2 ระบบงานและคู่มือปฏิบัติงาน (`SystemsManualsSection.tsx`)
 
 * **Section Shell:** `#FFFDF8` พร้อมแถบริบบอนด้านบนสี `#FFD43B` (Sunshine), Sticker `SYSTEMS & MANUALS` เอียง `-1deg`, รองรับปุ่ม **ขยายเต็มจอ** และพับเก็บหัวข้อได้
-* **Pinned Favorites Bar (Sticky Note):** แถบสี `#FEF08A` บันทึกรายการโปรดลง `localStorage` (`thp_region6_favorite_systems_v1`, sync ข้ามแท็บผ่าน `useSyncExternalStore`)
+* **Pinned Favorites Board (Sticky Note Launchpad):** กระดานทางลัดสี `#FEF08A` (`#FFFBEB` ใน Lite Mode) พร้อม Sticker `star-pin` สี `#FFD43B`, ปุ่มคำแนะนำกดดาวเมื่อยังไม่มีรายการ และเมื่อปักหมุดแล้วจะแสดงเป็นการ์ดทางลัดแบบ Grid (`1–4` คอลัมน์) แยกไอคอน `WEB` / `PDF`, แท็กสีส่วนงาน, ปุ่มเปิดด่วน, ปุ่มถอดหมุดรายใบ, ปุ่ม **`ซ่อนระบบงานอื่น` / `แสดงระบบงานและคู่มืออื่น`** (บันทึกลง `localStorage` key `thp_region6_hide_other_systems_v1` และเปิดกลับอัตโนมัติเมื่อล้างรายการโปรดหรือค้นหาจาก Hero) และปุ่ม `ล้างทั้งหมด` (บันทึกลง `localStorage` key `thp_region6_favorite_systems_v1`, sync ข้ามแท็บผ่าน `useSyncExternalStore`)
 * **2-Column Airy Launcher Workspace:**
   * **Left Rail:** รายการส่วนงานทั้งหมด พร้อมตัวนับจำนวนรายการที่ตรงกับคำค้นหา และตัวกรองหมวดหมู่ย่อยภายในส่วนงาน
   * **Right Workspace:**

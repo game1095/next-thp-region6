@@ -2,20 +2,37 @@
 
 import React from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { ArrowUp } from "lucide-react";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
+import {
+  dispatchExpandSection,
+  type LandingSectionId,
+} from "./landingSectionPrefs";
 
 const QUICK_LINKS: ReadonlyArray<{
   iconName: TactileIconName;
   label: string;
   href: string;
+  sectionId: LandingSectionId;
 }> = [
-  { iconName: "apps", label: "ระบบงาน / คู่มือ", href: "#systems-manuals" },
-  { iconName: "megaphone", label: "ข่าวสารล่าสุด", href: "#latest-news" },
+  {
+    iconName: "apps",
+    label: "ระบบงาน / คู่มือ",
+    href: "#systems-manuals",
+    sectionId: "systems-manuals",
+  },
+  {
+    iconName: "megaphone",
+    label: "ข่าวสารล่าสุด",
+    href: "#latest-news",
+    sectionId: "latest-news",
+  },
   {
     iconName: "circular",
-    label: "หนังสือเวียน / เอกสาร",
+    label: "ระบบสารบรรณ",
     href: "#public-documents",
+    sectionId: "public-documents",
   },
 ];
 
@@ -25,6 +42,10 @@ const QUICK_LINKS: ReadonlyArray<{
  * - Bespoke Tactile Duotone icons harmonized on dark charcoal & warm sunshine surfaces
  */
 export default function LandingFooter() {
+  const { data: session, status } = useSession();
+  const isAuthenticated = status === "authenticated" && Boolean(session?.user);
+  const currentThaiYear = new Date().getFullYear() + 543;
+
   const handleScrollTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -83,10 +104,11 @@ export default function LandingFooter() {
                 เมนูลัดด่วน
               </h3>
               <ul className="space-y-3 text-[14px] font-medium">
-                {QUICK_LINKS.map(({ iconName, label, href }) => (
+                {QUICK_LINKS.map(({ iconName, label, href, sectionId }) => (
                   <li key={href}>
                     <a
                       href={href}
+                      onClick={() => dispatchExpandSection(sectionId)}
                       className="group inline-flex items-center gap-2.5 text-neutral-200 transition-colors hover:text-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50"
                     >
                       <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/95 transition-transform duration-200 group-hover:scale-110">
@@ -98,13 +120,17 @@ export default function LandingFooter() {
                 ))}
                 <li>
                   <Link
-                    href="/login"
+                    href={isAuthenticated ? "/dashboard" : "/login"}
                     className="group inline-flex items-center gap-2.5 text-neutral-200 transition-colors hover:text-[#FFD43B] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/50"
                   >
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/95 transition-transform duration-200 group-hover:scale-110">
                       <TactileIcon name="staff-shield" size={17} />
                     </span>
-                    <span>เข้าสู่ระบบเจ้าหน้าที่</span>
+                    <span>
+                      {isAuthenticated
+                        ? "เข้าสู่แดชบอร์ด"
+                        : "เข้าสู่ระบบเจ้าหน้าที่"}
+                    </span>
                   </Link>
                 </li>
               </ul>
@@ -145,7 +171,7 @@ export default function LandingFooter() {
           {/* Bottom Bar */}
           <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-white/15 pt-6 sm:flex-row">
             <p className="text-center text-[12.5px] text-neutral-400 sm:text-left">
-              © {new Date().getFullYear()} สำนักงานไปรษณีย์เขต 6 • บริษัท
+              © พ.ศ. {currentThaiYear} สำนักงานไปรษณีย์เขต 6 • บริษัท
               ไปรษณีย์ไทย จำกัด สงวนลิขสิทธิ์
             </p>
 

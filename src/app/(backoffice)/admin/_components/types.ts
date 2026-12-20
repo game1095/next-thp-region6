@@ -11,7 +11,6 @@ export type AdminSection =
   | "uploads"
   | "popups"
   | "logs"
-  | "export"
   | "architecture";
 
 export interface Department {
@@ -105,25 +104,6 @@ export interface OrphanScanResult {
   totalSizeKb: number;
 }
 
-export interface ExportAcknowledgementRow {
-  id: number;
-  doc_no: string;
-  title: string;
-  doc_date: string;
-  due_date: string;
-  department: string;
-  doc_type: string;
-  creator: string;
-  priority: string;
-  response_type?: string;
-  target_count: number;
-  ack_count: number;
-  pending_count: number;
-  percentage: string;
-  acknowledged_pos: string;
-  pending_pos: string;
-}
-
 export interface WelcomePopupImageItem {
   id: number;
   popup_id: number;
@@ -162,7 +142,6 @@ export interface AdminClientProps {
   executives?: ExecutiveItem[];
   deletedDocuments?: DeletedDocumentItem[];
   deletedNews?: DeletedNewsItem[];
-  initialExportData?: ExportAcknowledgementRow[];
   tableCounts?: Record<string, number>;
 }
 

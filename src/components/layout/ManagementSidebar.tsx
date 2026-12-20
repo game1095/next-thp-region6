@@ -20,7 +20,6 @@ import {
   Sparkles,
   Award,
   History,
-  FileSpreadsheet,
   Database,
   Globe,
   KeyRound,
@@ -286,12 +285,6 @@ export default function ManagementSidebar({
                 label: "ประวัติการใช้งาน",
                 href: "/admin/logs",
                 icon: <History size={18} strokeWidth={1.75} />,
-              },
-              {
-                label: "รายงานและส่งออก",
-                href: "/admin/export",
-                icon: <FileSpreadsheet size={18} strokeWidth={1.75} />,
-                badgeTone: "success" as const,
               },
               {
                 label: "โครงสร้างฐานข้อมูล & ติดตั้ง",

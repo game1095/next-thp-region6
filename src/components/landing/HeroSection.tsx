@@ -2,9 +2,10 @@
 
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import Image from "next/image";
-import { ExternalLink, Search, X } from "lucide-react";
+import { ExternalLink, FileText, Search, X } from "lucide-react";
+import { sanitizeHref } from "@/lib/sanitize";
 import type { LandingSystemCategory } from "./SystemsManualsSection";
-import { dispatchUniversalSearch } from "./tactileTheme";
+import { dispatchUniversalSearch, getTactileDeptStyle } from "./tactileTheme";
 import { dispatchExpandSection } from "./landingSectionPrefs";
 import { TactileIcon } from "./TactileIcon";
 
@@ -65,8 +66,17 @@ export default function HeroSection({
         setDropdownOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDropdownOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const handleUniversalSearch = (
@@ -106,12 +116,14 @@ export default function HeroSection({
       }`}
     >
       {/* Postcard Hero Container */}
-      <div className="overflow-hidden rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[8px_8px_0px_#18181B]">
+      <div className="rounded-[26px] border-2 border-[#18181B] bg-[#FFFDF8] shadow-[5px_5px_0px_#18181B] sm:rounded-[36px] sm:shadow-[8px_8px_0px_#18181B]">
         {/* Top Air Mail Stripe */}
         <div
           aria-hidden="true"
-          className="airmail-stripe h-2.5 w-full border-b-2 border-[#18181B] sm:h-3"
-        />
+          className="overflow-hidden rounded-t-[24px] sm:rounded-t-[34px]"
+        >
+          <div className="airmail-stripe h-2.5 w-full border-b-2 border-[#18181B] sm:h-3" />
+        </div>
 
         {/* 12-Column Postcard Body */}
         <div className="p-4 sm:p-8 lg:p-10">
@@ -210,27 +222,75 @@ export default function HeroSection({
                           <span>ระบบงานและคู่มือที่ตรงกัน</span>
                         </p>
                         <div className="space-y-1">
-                          {matchedSystems.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={(e) =>
-                                handleUniversalSearch(e, "systems")
-                              }
-                              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] font-semibold text-[#18181B] transition-colors hover:bg-[#FEF08A]"
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="shrink-0 rounded-md border border-[#18181B] bg-[#FAF8F5] px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
-                                  {item.deptCode}
-                                </span>
-                                <span className="truncate">{item.title}</span>
-                              </div>
-                              <ExternalLink
-                                size={13}
-                                className="shrink-0 text-neutral-500"
-                              />
-                            </button>
-                          ))}
+                          {matchedSystems.map((item) => {
+                            const deptStyle = getTactileDeptStyle(item.deptCode);
+                            const directHref =
+                              item.link_url || item.manual_file_url;
+                            const isWeb = Boolean(item.link_url);
+
+                            const rowInner = (
+                              <>
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`shrink-0 rounded-md border border-[#18181B]/25 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B] ${deptStyle.bg}`}
+                                  >
+                                    {item.deptCode}
+                                  </span>
+                                  <span className="truncate">{item.title}</span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#18181B] ${
+                                      isWeb
+                                        ? "bg-[#38BDF8]/25"
+                                        : "bg-[#34D399]/30"
+                                    }`}
+                                  >
+                                    {isWeb ? "WEB" : "PDF"}
+                                  </span>
+                                  {isWeb ? (
+                                    <ExternalLink
+                                      size={13}
+                                      className="text-neutral-500"
+                                    />
+                                  ) : (
+                                    <FileText
+                                      size={13}
+                                      className="text-neutral-500"
+                                    />
+                                  )}
+                                </div>
+                              </>
+                            );
+
+                            if (directHref) {
+                              return (
+                                <a
+                                  key={item.id}
+                                  href={sanitizeHref(directHref)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => setDropdownOpen(false)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] font-semibold text-[#18181B] transition-colors hover:bg-[#FEF08A]"
+                                >
+                                  {rowInner}
+                                </a>
+                              );
+                            }
+
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={(e) =>
+                                  handleUniversalSearch(e, "systems")
+                                }
+                                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] font-semibold text-[#18181B] transition-colors hover:bg-[#FEF08A]"
+                              >
+                                {rowInner}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -251,7 +311,7 @@ export default function HeroSection({
                       >
                         <TactileIcon name="circular" size={15} />
                         <span>
-                          ค้นหาในหนังสือเวียน &ldquo;{query.trim()}&rdquo;
+                          ค้นหาในระบบสารบรรณ &ldquo;{query.trim()}&rdquo;
                         </span>
                       </button>
                     </div>

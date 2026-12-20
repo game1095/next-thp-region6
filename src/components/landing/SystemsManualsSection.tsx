@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   FolderOpen,
   LayoutGrid,
@@ -95,6 +96,8 @@ const COMPACT_PAGE_SIZES = [12, 24, 48];
 const CARD_PAGE_SIZES = [6, 12, 24];
 const FAVORITES_STORAGE_KEY = "thp_region6_favorite_systems_v1";
 const FAVORITES_SYNC_EVENT = "thp_region6_favorite_systems_sync";
+const HIDE_OTHER_CATALOG_STORAGE_KEY = "thp_region6_hide_other_systems_v1";
+const HIDE_OTHER_CATALOG_SYNC_EVENT = "thp_region6_hide_other_systems_sync";
 
 function isPdfUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -151,6 +154,47 @@ function writeFavoriteIdsToStorage(ids: number[]): void {
   }
 }
 
+function subscribeToHideOtherCatalog(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === HIDE_OTHER_CATALOG_STORAGE_KEY) {
+      onStoreChange();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(HIDE_OTHER_CATALOG_SYNC_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(HIDE_OTHER_CATALOG_SYNC_EVENT, onStoreChange);
+  };
+}
+
+function getHideOtherCatalogSnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(HIDE_OTHER_CATALOG_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getHideOtherCatalogServerSnapshot(): boolean {
+  return false;
+}
+
+function writeHideOtherCatalogToStorage(hidden: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      HIDE_OTHER_CATALOG_STORAGE_KEY,
+      hidden ? "1" : "0"
+    );
+    window.dispatchEvent(new Event(HIDE_OTHER_CATALOG_SYNC_EVENT));
+  } catch {
+    // Ignore storage quota or private mode restrictions
+  }
+}
+
 function shortenDepartmentName(name: string): string {
   const cleaned = name.replace(/^(ส่วน|ฝ่าย)/, "").trim();
   if (cleaned.length <= 20) return cleaned;
@@ -190,6 +234,11 @@ export default function SystemsManualsSection({
   const favoriteIds = useMemo(
     () => parseFavoriteIds(rawFavorites),
     [rawFavorites]
+  );
+  const hideOtherCatalog = useSyncExternalStore(
+    subscribeToHideOtherCatalog,
+    getHideOtherCatalogSnapshot,
+    getHideOtherCatalogServerSnapshot
   );
   const [pdfPreview, setPdfPreview] = useState<{
     url: string;
@@ -269,6 +318,7 @@ export default function SystemsManualsSection({
       const detail = (event as CustomEvent<UniversalSearchEventDetail>).detail;
       if (!detail) return;
       if (detail.target === "systems" || detail.target === "all") {
+        writeHideOtherCatalogToStorage(false);
         setActiveDeptKey(ALL_DEPTS_KEY);
         setActiveCategoryId(ALL_CATS_ID);
         setKindFilter("ALL");
@@ -290,6 +340,18 @@ export default function SystemsManualsSection({
       ? current.filter((item) => item !== id)
       : [id, ...current];
     writeFavoriteIdsToStorage(next);
+    if (next.length === 0) {
+      writeHideOtherCatalogToStorage(false);
+    }
+  }, []);
+
+  const clearAllFavorites = useCallback(() => {
+    writeFavoriteIdsToStorage([]);
+    writeHideOtherCatalogToStorage(false);
+  }, []);
+
+  const toggleHideOtherCatalog = useCallback(() => {
+    writeHideOtherCatalogToStorage(!getHideOtherCatalogSnapshot());
   }, []);
 
   // Close PDF viewer modal on Escape
@@ -313,6 +375,8 @@ export default function SystemsManualsSection({
       .map((id) => byId.get(id))
       .filter((item): item is EnrichedSystemItem => Boolean(item));
   }, [allItems, favoriteIds]);
+
+  const isCatalogHidden = favoritedItems.length > 0 && hideOtherCatalog;
 
   const matchesSearchAndKind = useCallback(
     (item: EnrichedSystemItem, q: string) => {
@@ -588,130 +652,260 @@ export default function SystemsManualsSection({
             </div>
           ) : (
             <>
-              {/* 2. Sticky Note Pinned Favorites Bar (#FEF08A per landing.md §4.1) */}
-              <div className="mt-6 flex flex-col gap-3 rounded-3xl border-2 border-[#18181B] bg-[#FEF08A] px-4 py-3.5 shadow-[4px_4px_0px_#18181B] sm:px-5 md:flex-row md:items-center md:justify-between">
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="inline-flex h-9 w-9 -rotate-3 items-center justify-center rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-0">
-                    <TactileIcon name="star-pin" size={19} />
-                  </span>
-                  <span className="font-display-prompt text-[14.5px] font-bold text-[#18181B]">
-                    รายการโปรดของคุณ (Pinned)
-                  </span>
-                  {favoritedItems.length > 0 && (
-                    <span className="rounded-full border-2 border-[#18181B] bg-[#18181B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#FFD43B]">
-                      {favoritedItems.length}
+              {/* 2. Sticky Note Pinned Shortcuts Board (#FEF08A per landing.md §4.2) */}
+              <div className="mt-6 overflow-hidden rounded-[22px] border-2 border-[#18181B] bg-[#FEF08A] shadow-[4px_4px_0px_#18181B]">
+                {/* Header Bar */}
+                <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="tactile-sticker inline-flex h-9 w-9 shrink-0 -rotate-3 items-center justify-center rounded-xl bg-[#FFD43B]">
+                      <TactileIcon name="star-pin" size={18} />
                     </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display-prompt text-[14.5px] font-extrabold text-[#18181B] sm:text-[15px]">
+                          รายการโปรดที่ปักหมุด
+                        </span>
+                        {favoritedItems.length > 0 ? (
+                          <span className="inline-flex items-center rounded-full border border-[#18181B]/20 bg-white px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-[#18181B]">
+                            {favoritedItems.length} รายการ
+                          </span>
+                        ) : (
+                          <span className="hidden rounded-full border border-[#18181B]/15 bg-white/80 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-neutral-600 sm:inline-flex">
+                            PINNED
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[12px] font-medium text-neutral-600 sm:text-[12.5px]">
+                        {favoritedItems.length > 0
+                          ? "ทางลัดระบบงานและคู่มือที่ใช้ประจำ เปิดใช้งานได้ทันทีในคลิกเดียว"
+                          : "ปักหมุดระบบงานหรือคู่มือที่ใช้บ่อย เพื่อเปิดใช้งานได้ทันทีในคลิกเดียว"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {favoritedItems.length === 0 ? (
+                    <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border-2 border-dashed border-[#18181B]/25 bg-white/85 px-3 py-1.5 text-[12px] font-bold text-[#18181B] sm:self-center">
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#18181B]/25 bg-[#FFD43B]">
+                        <Star
+                          size={11}
+                          strokeWidth={2.5}
+                          className="fill-[#18181B] text-[#18181B]"
+                        />
+                      </span>
+                      <span>กดดาวบนการ์ดด้านล่างเพื่อปักหมุด</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                      <button
+                        type="button"
+                        onClick={toggleHideOtherCatalog}
+                        aria-expanded={!isCatalogHidden}
+                        className={`tactile-btn-xs inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                          isCatalogHidden
+                            ? "bg-[#18181B] text-white hover:bg-[#FF3B30]"
+                            : "bg-white text-[#18181B] hover:bg-[#FAF8F5]"
+                        }`}
+                      >
+                        {isCatalogHidden ? (
+                          <>
+                            <Eye size={13.5} strokeWidth={2.3} />
+                            <span>แสดงระบบงานและคู่มืออื่น ({allItems.length})</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff size={13.5} strokeWidth={2.3} />
+                            <span>ซ่อนระบบงานอื่น</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={clearAllFavorites}
+                        className="tactile-btn-xs inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12px] font-bold text-neutral-600 hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                      >
+                        <X size={13} strokeWidth={2.5} />
+                        <span>ล้างทั้งหมด</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                {favoritedItems.length === 0 ? (
-                  <p className="text-[13px] font-medium text-neutral-700">
-                    กดไอคอน{" "}
-                    <Star
-                      size={13}
-                      strokeWidth={2.4}
-                      className="-mt-0.5 inline text-[#18181B]"
-                    />{" "}
-                    บนรายการด้านล่าง เพื่อปักหมุดทางลัดไว้เปิดใช้ทันที
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {favoritedItems.map((fav) => {
-                      const deptStyle = getTactileDeptStyle(fav.departmentCode);
-                      const manualIsPdf = isPdfUrl(fav.manual_file_url);
-
-                      if (fav.link_url) {
-                        return (
-                          <div
-                            key={fav.id}
-                            className="inline-flex items-center overflow-hidden rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
-                          >
-                            <a
-                              href={sanitizeHref(fav.link_url)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#FAF8F5]"
-                            >
-                              <span
-                                className={`rounded px-1.5 py-0.2 font-mono text-[10px] font-bold ${deptStyle.bg}`}
-                              >
-                                {fav.departmentCode}
-                              </span>
-                              <span className="max-w-[160px] truncate">
-                                {fav.title}
-                              </span>
-                              <ArrowUpRight size={13} strokeWidth={2.5} />
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => toggleFavorite(fav.id)}
-                              title="นำออกจากรายการโปรด"
-                              aria-label={`นำ ${fav.title} ออกจากรายการโปรด`}
-                              className="flex h-full cursor-pointer items-center border-l border-[#18181B]/15 px-2 text-neutral-400 hover:bg-[#FF3B30] hover:text-white"
-                            >
-                              <X size={12.5} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        );
+                {/* Pinned Quick-Launch Grid */}
+                {favoritedItems.length > 0 && (
+                  <div className="border-t-2 border-dashed border-[#18181B]/15 px-4 pt-3.5 pb-4 sm:px-5">
+                    <div
+                      className={
+                        bentoCompact
+                          ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                          : "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
                       }
+                    >
+                      <AnimatePresence initial={false} mode="popLayout">
+                        {favoritedItems.map((fav) => {
+                          const deptStyle = getTactileDeptStyle(
+                            fav.departmentCode
+                          );
+                          const hasWebLink = Boolean(fav.link_url);
+                          const manualIsPdf = isPdfUrl(fav.manual_file_url);
 
-                      return (
-                        <div
-                          key={fav.id}
-                          className="inline-flex items-center overflow-hidden rounded-xl border-2 border-[#18181B] bg-white shadow-[2px_2px_0px_#18181B] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (fav.manual_file_url && manualIsPdf) {
-                                setPdfPreview({
-                                  url: fav.manual_file_url,
-                                  title: fav.title,
-                                });
-                              } else if (fav.manual_file_url) {
-                                window.open(
-                                  fav.manual_file_url,
-                                  "_blank",
-                                  "noopener,noreferrer"
-                                );
+                          const cardBody = (
+                            <>
+                              <span
+                                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#18181B] ${deptStyle.softBg}`}
+                              >
+                                <TactileIcon
+                                  name={
+                                    hasWebLink ? "web-system" : "manual-book"
+                                  }
+                                  size={19}
+                                  accentColor={deptStyle.accentHex}
+                                />
+                              </span>
+
+                              <div className="min-w-0 flex-1 text-left">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center rounded-md border border-[#18181B]/20 px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold text-[#18181B] ${deptStyle.bg}`}
+                                  >
+                                    {fav.departmentCode}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-bold text-[#18181B] ${
+                                      hasWebLink
+                                        ? "bg-[#38BDF8]/25"
+                                        : "bg-[#34D399]/30"
+                                    }`}
+                                  >
+                                    {hasWebLink ? "WEB" : "PDF"}
+                                  </span>
+                                </div>
+                                <p className="font-display-prompt mt-1 truncate text-[13.5px] font-bold text-[#18181B] transition-colors group-hover:text-[#FF3B30]">
+                                  {fav.title}
+                                </p>
+                              </div>
+
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                                  hasWebLink
+                                    ? "bg-[#18181B] text-white group-hover:bg-[#FF3B30]"
+                                    : "border border-[#18181B]/20 bg-[#34D399] text-[#18181B] group-hover:bg-[#10B981]"
+                                }`}
+                              >
+                                {hasWebLink ? (
+                                  <ArrowUpRight size={14} strokeWidth={2.4} />
+                                ) : manualIsPdf ? (
+                                  <Eye size={14} strokeWidth={2.3} />
+                                ) : (
+                                  <FileText size={13.5} strokeWidth={2.3} />
+                                )}
+                              </span>
+                            </>
+                          );
+
+                          return (
+                            <motion.div
+                              key={fav.id}
+                              layout={!prefersReducedMotion}
+                              initial={
+                                prefersReducedMotion
+                                  ? false
+                                  : { opacity: 0, scale: 0.96 }
                               }
-                            }}
-                            className="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#FAF8F5]"
-                          >
-                            <span
-                              className={`rounded px-1.5 py-0.2 font-mono text-[10px] font-bold ${deptStyle.bg}`}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={
+                                prefersReducedMotion
+                                  ? { opacity: 0 }
+                                  : { opacity: 0, scale: 0.94 }
+                              }
+                              transition={{
+                                duration: 0.18,
+                                ease: [0.22, 1, 0.36, 1],
+                              }}
+                              className="tactile-card group relative flex items-center gap-1.5 rounded-2xl bg-white p-2 pr-2"
                             >
-                              {fav.departmentCode}
-                            </span>
-                            <span className="max-w-[160px] truncate">
-                              {fav.title}
-                            </span>
-                            <FileText size={13} strokeWidth={2.4} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleFavorite(fav.id)}
-                            title="นำออกจากรายการโปรด"
-                            aria-label={`นำ ${fav.title} ออกจากรายการโปรด`}
-                            className="flex h-full cursor-pointer items-center border-l border-[#18181B]/15 px-2 text-neutral-400 hover:bg-[#FF3B30] hover:text-white"
-                          >
-                            <X size={12.5} strokeWidth={2.5} />
-                          </button>
-                        </div>
-                      );
-                    })}
+                              {fav.link_url ? (
+                                <a
+                                  href={sanitizeHref(fav.link_url)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`${fav.title} (${fav.departmentName})`}
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B30]"
+                                >
+                                  {cardBody}
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title={`${fav.title} (${fav.departmentName})`}
+                                  onClick={() => {
+                                    if (fav.manual_file_url && manualIsPdf) {
+                                      setPdfPreview({
+                                        url: fav.manual_file_url,
+                                        title: fav.title,
+                                      });
+                                    } else if (fav.manual_file_url) {
+                                      window.open(
+                                        fav.manual_file_url,
+                                        "_blank",
+                                        "noopener,noreferrer"
+                                      );
+                                    }
+                                  }}
+                                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B30]"
+                                >
+                                  {cardBody}
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => toggleFavorite(fav.id)}
+                                title="นำออกจากรายการโปรด"
+                                aria-label={`นำ ${fav.title} ออกจากรายการโปรด`}
+                                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#FF3B30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B30]"
+                              >
+                                <X size={13.5} strokeWidth={2.4} />
+                              </button>
+                            </motion.div>
+                          );
+                        })}
+                      </AnimatePresence>
+                    </div>
                   </div>
                 )}
               </div>
 
               {/* 3. Open, Breathable Split Layout (Calm Left Department Rail + Airy Right Workspace) */}
-              <div
-                className={
-                  bentoCompact
-                    ? "mt-5 grid grid-cols-1 gap-4"
-                    : "mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[236px_1fr] lg:gap-8"
-                }
-              >
+              <AnimatePresence initial={false}>
+                {!isCatalogHidden && (
+                  <motion.div
+                    key="systems-catalog-workspace"
+                    initial={
+                      prefersReducedMotion
+                        ? false
+                        : { height: 0, opacity: 0 }
+                    }
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { height: 0, opacity: 0 }
+                    }
+                    transition={{
+                      duration: 0.24,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="-mx-1.5 overflow-hidden px-1.5 pb-2"
+                  >
+                    <div
+                      className={
+                        bentoCompact
+                          ? "mt-5 grid grid-cols-1 gap-4"
+                          : "mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[236px_1fr] lg:gap-8"
+                      }
+                    >
                 {/* Mobile & Tablet Horizontal Department Tabs (also used in Bento Compact tiles) */}
                 <div className={bentoCompact ? "block" : "lg:hidden"}>
                   <div
@@ -1521,7 +1715,10 @@ export default function SystemsManualsSection({
                     </div>
                   )}
                 </div>
-              </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </>
           )}
               </motion.div>

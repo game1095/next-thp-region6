@@ -6,7 +6,6 @@ import { prisma } from '@/lib/prisma';
 import {
   getUsersAdmin,
   getAuditLogsAdmin,
-  getAcknowledgementExportDataAdmin,
 } from '@/actions/admin';
 import { getWelcomePopupsAdmin } from '@/actions/welcome-popup';
 import { getExecutivesAdmin } from '@/actions/executives';
@@ -24,7 +23,6 @@ const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   uploads: 'uploads',
   popups: 'popups',
   logs: 'logs',
-  export: 'export',
   architecture: 'architecture',
 };
 
@@ -263,14 +261,6 @@ export default async function AdminSectionPage({
     return <AdminClient section="architecture" tableCounts={tableCounts} />;
   }
 
-  // activeSection === 'export'
-  const initialExportData = await getAcknowledgementExportDataAdmin();
-
-  return (
-    <AdminClient
-      section="export"
-      initialExportData={initialExportData as any}
-    />
-  );
+  redirect('/admin/users');
 }
 
