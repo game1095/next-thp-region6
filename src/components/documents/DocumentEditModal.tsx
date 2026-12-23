@@ -7,6 +7,13 @@ import {
   uploadDocumentFiles,
   UpdateDocumentInput,
 } from "@/actions/documents";
+import {
+  streamPdfIndex,
+  type PdfOcrLiveProgress,
+} from "@/lib/pdf-index-stream-client";
+import PdfOcrProgressOverlay, {
+  type PdfUploadPhase,
+} from "@/components/shared/PdfOcrProgressOverlay";
 import { doc_priority, doc_response_type } from "@prisma/client";
 import {
   FileEdit,
@@ -109,6 +116,9 @@ function DocumentEditModalContent({
     : [];
   const prevSelectedPosCountRef = useRef<number>(initialPoIds.length);
   const [saving, setSaving] = useState(false);
+  const [pdfUploadPhase, setPdfUploadPhase] = useState<PdfUploadPhase>("idle");
+  const [ocrLiveProgress, setOcrLiveProgress] =
+    useState<PdfOcrLiveProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [mobileTab, setMobileTab] = useState<"compose" | "distribute">(
@@ -417,7 +427,13 @@ function DocumentEditModalContent({
       return;
     }
 
+    const pendingPdfFiles = pendingFiles.filter((f) =>
+      f.name.toLowerCase().endsWith(".pdf"),
+    );
+    const hasPendingPdf = pendingPdfFiles.length > 0;
+
     setSaving(true);
+    if (hasPendingPdf) setPdfUploadPhase("uploading");
 
     try {
       // 1. Upload new files if any
@@ -434,6 +450,8 @@ function DocumentEditModalContent({
         const uploadRes = await uploadDocumentFiles(formData);
         uploadedFileRecords = uploadRes.files || [];
       }
+
+      if (hasPendingPdf) setPdfUploadPhase("saving");
 
       // Combined files: existing files + newly uploaded files
       const combinedFiles = [
@@ -493,11 +511,39 @@ function DocumentEditModalContent({
           link_url: l.link_url,
         })),
         target_local_pos: requiresPoTracking ? selectedPos : [],
+        skipBackgroundIndex: hasPendingPdf,
       };
 
       const res = await updateDocument(payload);
       if (res.success) {
-        sweetAlertToast("success", "บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว");
+        let ocrSuffix = "";
+        if (hasPendingPdf) {
+          setPdfUploadPhase("indexing");
+          setOcrLiveProgress(null);
+          try {
+            const idxSummary = await streamPdfIndex({
+              targetType: "document",
+              id: doc.id,
+              onProgress: (p) => setOcrLiveProgress(p),
+            });
+            if (idxSummary.totalPages > 0) {
+              const bgNote =
+                idxSummary.backgroundRemainingOcrPages > 0
+                  ? ` (อีก ${idxSummary.backgroundRemainingOcrPages} หน้าทำต่อในพื้นหลัง)`
+                  : "";
+              ocrSuffix =
+                idxSummary.ocrPages > 0
+                  ? ` • แตกข้อความ ${idxSummary.totalPages} หน้า (OCR ไทย ${idxSummary.ocrPages} หน้า)${bgNote}`
+                  : ` • แตกข้อความ ${idxSummary.totalPages} หน้าพร้อมค้นหาแล้ว${bgNote}`;
+            }
+          } catch {
+            ocrSuffix = " (บันทึกสำเร็จ — รอจัดทำดัชนี PDF ภายหลัง)";
+          }
+        }
+        sweetAlertToast(
+          "success",
+          `บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว${ocrSuffix}`,
+        );
         onSuccess();
       }
     } catch (err: unknown) {
@@ -512,13 +558,25 @@ function DocumentEditModalContent({
       setError(errMsg);
     } finally {
       setSaving(false);
+      setPdfUploadPhase("idle");
+      setOcrLiveProgress(null);
     }
   };
 
   const totalFilesCount = files.length + pendingFiles.length;
+  const pendingPdfNames = pendingFiles
+    .filter((f) => f.name.toLowerCase().endsWith(".pdf"))
+    .map((f) => f.name);
 
   return (
     <div className="fixed inset-0 z-50 flex">
+      <PdfOcrProgressOverlay
+        phase={pdfUploadPhase}
+        pdfCount={pendingPdfNames.length}
+        pdfFileNames={pendingPdfNames}
+        entityLabel="บันทึกข้อความ"
+        liveProgress={ocrLiveProgress}
+      />
       {/* Backdrop (design.md v2.0) */}
       <motion.div
         variants={modalBackdropVariants}

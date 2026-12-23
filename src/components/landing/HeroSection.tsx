@@ -1,13 +1,45 @@
 "use client";
 
 import React, { useMemo, useRef, useState, useEffect } from "react";
-import Image from "next/image";
-import { ExternalLink, FileText, Search, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ExternalLink, FileSearch, FileText, Loader2, Search, Sparkles, X } from "lucide-react";
 import { sanitizeHref } from "@/lib/sanitize";
 import type { LandingSystemCategory } from "./SystemsManualsSection";
 import { dispatchUniversalSearch, getTactileDeptStyle } from "./tactileTheme";
 import { dispatchExpandSection } from "./landingSectionPrefs";
 import { TactileIcon } from "./TactileIcon";
+
+const SmartPdfSearchModal = dynamic(() => import("./SmartPdfSearchModal"), {
+  ssr: false,
+});
+
+const HeroBuildingScene3D = dynamic(() => import("./HeroBuildingScene3D"), {
+  ssr: false,
+  loading: () => (
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-b from-[#38BDF8] via-[#93DDFA] to-[#F7F3EA]">
+      {/* Soft warm plaza ground strip matching the 3D scene horizon */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[#EFE9DE] to-[#F7F3EA]/90"
+      />
+      {/* Top-left 3D badge */}
+      <div className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFFDF8]/95 px-2.5 py-1 font-mono text-[10.5px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+        <Loader2 size={11} className="animate-spin text-[#0284C7]" />
+        <span>3D VIEW</span>
+      </div>
+      {/* Subtle centered loading pill */}
+      <div className="relative z-10 inline-flex items-center gap-2 rounded-2xl border-2 border-[#18181B] bg-[#FFFDF8]/95 px-3.5 py-2 text-[12px] font-bold text-[#18181B] shadow-[3px_3px_0px_#18181B]">
+        <Loader2 size={14} className="animate-spin text-[#FF3B30]" />
+        <span>กำลังโหลดอาคาร 3 มิติ...</span>
+      </div>
+      {/* Bottom-left location sticker */}
+      <div className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFFDF8] px-2.5 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+        <TactileIcon name="pin-hq" size={14} />
+        <span>Nakhon Sawan</span>
+      </div>
+    </div>
+  ),
+});
 
 interface HeroSectionProps {
   systemsCategories?: LandingSystemCategory[];
@@ -28,7 +60,15 @@ export default function HeroSection({
 }: HeroSectionProps) {
   const [query, setQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [smartSearchOpen, setSmartSearchOpen] = useState(false);
+  const [smartSearchQuery, setSmartSearchQuery] = useState("");
   const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  const handleOpenSmartPdfSearch = (initialQ?: string) => {
+    setDropdownOpen(false);
+    setSmartSearchQuery((initialQ ?? query).trim());
+    setSmartSearchOpen(true);
+  };
 
   // Flatten systems for instant universal search preview
   const flatSystems = useMemo(() => {
@@ -295,25 +335,43 @@ export default function HeroSection({
                       </div>
                     )}
 
-                    <div className="flex flex-col gap-1 border-t border-[#E4E4E7] pt-2 sm:flex-row">
+                    <div className="space-y-1.5 border-t border-[#E4E4E7] pt-2">
                       <button
                         type="button"
-                        onClick={(e) => handleUniversalSearch(e, "systems")}
-                        className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFD43B]/45 px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
+                        onClick={() => handleOpenSmartPdfSearch(query)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-[#18181B] bg-[#FEF08A] px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
                       >
-                        <TactileIcon name="apps" size={15} />
-                        <span>ค้นหาในระบบงาน</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleUniversalSearch(e, "documents")}
-                        className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#34D399]/40 px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:bg-[#34D399]"
-                      >
-                        <TactileIcon name="circular" size={15} />
-                        <span>
-                          ค้นหาในระบบสารบรรณ &ldquo;{query.trim()}&rdquo;
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <Sparkles size={14} strokeWidth={2.4} className="shrink-0 text-[#FF3B30]" />
+                          <span className="truncate">
+                            ค้นหาคำตอบในไฟล์ PDF &amp; คู่มือ &ldquo;{query.trim()}&rdquo;
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                          Smart PDF
                         </span>
                       </button>
+
+                      <div className="flex flex-col gap-1 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={(e) => handleUniversalSearch(e, "systems")}
+                          className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFD43B]/45 px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
+                        >
+                          <TactileIcon name="apps" size={15} />
+                          <span>ค้นหาในระบบงาน</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleUniversalSearch(e, "documents")}
+                          className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#34D399]/40 px-3 py-2 text-[12.5px] font-bold text-[#18181B] transition-colors hover:bg-[#34D399]"
+                        >
+                          <TactileIcon name="circular" size={15} />
+                          <span>
+                            ค้นหาในระบบสารบรรณ &ldquo;{query.trim()}&rdquo;
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -348,6 +406,14 @@ export default function HeroSection({
                   <TactileIcon name="circular" size={15} />
                   <span>ระบบสารบรรณ</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => handleOpenSmartPdfSearch("")}
+                  className="tactile-btn-xs inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#C084FC]/30 px-3 py-1.5 text-[12.5px] font-bold text-[#18181B] hover:bg-[#C084FC]/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:px-3.5 sm:text-[13px]"
+                >
+                  <FileSearch size={14.5} strokeWidth={2.3} />
+                  <span>ค้นหาใน PDF</span>
+                </button>
               </div>
             </div>
 
@@ -371,28 +437,22 @@ export default function HeroSection({
 
               {/* 2. Large Postcard / Polaroid Frame */}
               <div className="rounded-[22px] border-2 border-[#18181B] bg-[#FAF8F5] p-2 shadow-[5px_5px_0px_#18181B] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] sm:rotate-1 sm:rounded-[28px] sm:p-3 sm:shadow-[6px_6px_0px_#18181B] sm:hover:rotate-0">
-                {/* 3. Large Photo Area */}
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border-2 border-[#18181B] bg-[#18181B] sm:aspect-[16/11] sm:rounded-[20px]">
-                  <Image
-                    src="/images/hero.webp"
-                    alt="อาคารสำนักงานไปรษณีย์เขต 6 นครสวรรค์"
-                    fill
-                    preload
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    className="object-cover object-center transition-transform duration-500 hover:scale-105"
-                  />
-
-                  {/* Floating HQ Sticker Bottom-Left */}
-                  <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-white px-3 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-                    <TactileIcon name="pin-hq" size={15} />
-                    <span>Nakhon Sawan</span>
-                  </div>
+                {/* 3. Interactive WebGL 3D Region 6 Diorama Area */}
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border-2 border-[#18181B] bg-[#4DA7F2] sm:aspect-[16/11] sm:rounded-[20px]">
+                  <HeroBuildingScene3D />
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+      {smartSearchOpen && (
+        <SmartPdfSearchModal
+          open={smartSearchOpen}
+          initialQuery={smartSearchQuery}
+          onClose={() => setSmartSearchOpen(false)}
+        />
+      )}
     </section>
   );
 }

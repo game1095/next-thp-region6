@@ -8,6 +8,13 @@ import {
   CreateDocumentInput,
   type NextDepartmentDocNoResult,
 } from "@/actions/documents";
+import {
+  streamPdfIndex,
+  type PdfOcrLiveProgress,
+} from "@/lib/pdf-index-stream-client";
+import PdfOcrProgressOverlay, {
+  type PdfUploadPhase,
+} from "@/components/shared/PdfOcrProgressOverlay";
 import { getBeYearFromDateInput } from "@/lib/doc-number";
 import { doc_priority, doc_response_type } from "@prisma/client";
 import {
@@ -109,6 +116,9 @@ function DocumentCreateModalContent({
   const dueDateSectionRef = useRef<HTMLDivElement>(null);
   const prevSelectedPosCountRef = useRef<number>(0);
   const [submitting, setSubmitting] = useState(false);
+  const [pdfUploadPhase, setPdfUploadPhase] = useState<PdfUploadPhase>("idle");
+  const [ocrLiveProgress, setOcrLiveProgress] =
+    useState<PdfOcrLiveProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [mobileTab, setMobileTab] = useState<"compose" | "distribute">(
@@ -400,7 +410,13 @@ function DocumentCreateModalContent({
       return;
     }
 
+    const pendingPdfFiles = pendingFiles.filter((f) =>
+      f.name.toLowerCase().endsWith(".pdf"),
+    );
+    const hasPendingPdf = pendingPdfFiles.length > 0;
+
     setSubmitting(true);
+    if (hasPendingPdf) setPdfUploadPhase("uploading");
 
     try {
       // 1. Upload files first if any
@@ -417,6 +433,8 @@ function DocumentCreateModalContent({
         const uploadRes = await uploadDocumentFiles(formData);
         uploadedFileRecords = uploadRes.files || [];
       }
+
+      if (hasPendingPdf) setPdfUploadPhase("saving");
 
       // Collect all links including any pending input
       const finalLinks = [...links];
@@ -466,22 +484,51 @@ function DocumentCreateModalContent({
           link_url: l.link_url,
         })),
         target_local_pos: requiresPoTracking ? selectedPos : [],
+        skipBackgroundIndex: hasPendingPdf,
       };
 
       const res = await createDocument(payload);
       if (res.success) {
+        let ocrSuffix = "";
+        if (hasPendingPdf && res.documentId) {
+          setPdfUploadPhase("indexing");
+          setOcrLiveProgress(null);
+          try {
+            const idxSummary = await streamPdfIndex({
+              targetType: "document",
+              id: res.documentId,
+              onProgress: (p) => setOcrLiveProgress(p),
+            });
+            if (idxSummary.totalPages > 0) {
+              const bgNote =
+                idxSummary.backgroundRemainingOcrPages > 0
+                  ? ` (อีก ${idxSummary.backgroundRemainingOcrPages} หน้าทำต่อในพื้นหลัง)`
+                  : "";
+              ocrSuffix =
+                idxSummary.ocrPages > 0
+                  ? ` • แตกข้อความ ${idxSummary.totalPages} หน้า (OCR ไทย ${idxSummary.ocrPages} หน้า)${bgNote}`
+                  : ` • แตกข้อความ ${idxSummary.totalPages} หน้าพร้อมค้นหาแล้ว${bgNote}`;
+            }
+          } catch {
+            ocrSuffix = " (บันทึกสำเร็จ — รอจัดทำดัชนี PDF ภายหลัง)";
+          }
+        }
+
         if (res.wasAutoAdjusted && res.docNo) {
           sweetAlertToast(
             "info",
-            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ (เลขเดิมถูกใช้งานไปแล้ว)`,
+            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ${ocrSuffix}`,
           );
         } else if (res.docNo) {
           sweetAlertToast(
             "success",
-            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})`,
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})${ocrSuffix}`,
           );
         } else {
-          sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+          sweetAlertToast(
+            "success",
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว${ocrSuffix}`,
+          );
         }
         onSuccess(res.documentId);
       }
@@ -503,6 +550,8 @@ function DocumentCreateModalContent({
       setError(errMsg);
     } finally {
       setSubmitting(false);
+      setPdfUploadPhase("idle");
+      setOcrLiveProgress(null);
     }
   };
 
@@ -512,8 +561,20 @@ function DocumentCreateModalContent({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const pendingPdfFiles = pendingFiles.filter((f) =>
+    f.name.toLowerCase().endsWith(".pdf"),
+  );
+  const pendingPdfNames = pendingPdfFiles.map((f) => f.name);
+
   return (
     <div className="fixed inset-0 z-50 flex">
+      <PdfOcrProgressOverlay
+        phase={pdfUploadPhase}
+        pdfCount={pendingPdfNames.length}
+        pdfFileNames={pendingPdfNames}
+        entityLabel="บันทึกข้อความ"
+        liveProgress={ocrLiveProgress}
+      />
       {/* Backdrop (design.md v2.0) */}
       <motion.div
         variants={modalBackdropVariants}

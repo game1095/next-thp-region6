@@ -19,6 +19,10 @@ import { isSafeHttpUrl } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
 import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
 import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
+import {
+  deletePdfIndexForSystemManual,
+  scheduleSystemManualPdfIndexing,
+} from '@/lib/pdf-indexer';
 
 export async function getSystemsAndManuals() {
   try {
@@ -43,6 +47,7 @@ export interface CreateSystemManualInput {
   category_id: number;
   link_url?: string;
   manual_file_url?: string;
+  skipBackgroundIndex?: boolean;
 }
 
 export async function createSystemManual(input: CreateSystemManualInput) {
@@ -131,6 +136,10 @@ export async function createSystemManual(input: CreateSystemManualInput) {
     details: { title: system.title },
   });
 
+  if (manualUrl && !input.skipBackgroundIndex) {
+    scheduleSystemManualPdfIndexing(system.id);
+  }
+
   revalidatePath('/systems');
   revalidatePath('/manuals');
   revalidatePath('/');
@@ -142,6 +151,7 @@ export interface UpdateSystemManualInput {
   category_id: number;
   link_url?: string;
   manual_file_url?: string;
+  skipBackgroundIndex?: boolean;
 }
 
 export async function updateSystemManual(id: number, input: UpdateSystemManualInput) {
@@ -235,9 +245,17 @@ export async function updateSystemManual(id: number, input: UpdateSystemManualIn
     },
   });
 
-  // Clean up previous uploaded manual file if replaced or cleared
-  if (existing.manual_file_url && existing.manual_file_url !== nextManualUrl) {
+  // Clean up previous uploaded manual file & stale OCR index if replaced or cleared
+  const manualFileChanged = existing.manual_file_url !== nextManualUrl;
+  const nextIsPdf =
+    Boolean(nextManualUrl) &&
+    nextManualUrl!.toLowerCase().split(/[?#]/)[0].endsWith('.pdf');
+
+  if (existing.manual_file_url && manualFileChanged) {
     await deleteUnreferencedStoredFiles([existing.manual_file_url]);
+  }
+  if (manualFileChanged || !nextIsPdf) {
+    await deletePdfIndexForSystemManual(prisma, id);
   }
 
   await logAudit({
@@ -247,6 +265,10 @@ export async function updateSystemManual(id: number, input: UpdateSystemManualIn
     recordId: id,
     details: { title: updated.title },
   });
+
+  if (nextManualUrl && !input.skipBackgroundIndex) {
+    scheduleSystemManualPdfIndexing(id);
+  }
 
   revalidatePath('/systems');
   revalidatePath('/manuals');
@@ -287,7 +309,8 @@ export async function deleteSystemManual(id: number) {
     }
   }
 
-  // Delete DB record first, then clean up physical file if no longer referenced
+  // Clean up OCR index & delete DB record first, then clean up physical file if no longer referenced
+  await deletePdfIndexForSystemManual(prisma, id);
   await prisma.systems_manuals.delete({
     where: { id },
   });

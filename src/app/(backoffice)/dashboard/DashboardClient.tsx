@@ -63,7 +63,8 @@ import DueDateBadge, { getDueDateMeta } from "@/components/shared/DueDateBadge";
 import ResponseTypeBadge, {
   isAcknowledgeOnlyResponse,
 } from "@/components/shared/ResponseTypeBadge";
-import type { DocumentItem } from "@/hooks/useDocuments";
+import type { DocumentItem, DocumentPdfMatchItem } from "@/hooks/useDocuments";
+import PdfMatchCallout from "@/components/shared/PdfMatchCallout";
 import BackofficePageHeader from "@/components/layout/BackofficePageHeader";
 import MetricStrip from "@/components/shared/MetricStrip";
 import LocalPoPendingAckSection from "./_components/LocalPoPendingAckSection";
@@ -119,6 +120,7 @@ interface DashboardDocument {
   document_links?: { id: number }[];
   document_acknowledgements?: DocumentAckItem[];
   users?: { id: number; full_name: string; username?: string } | null;
+  pdf_match?: DocumentPdfMatchItem | null;
 }
 
 interface AuditLogItem {
@@ -721,6 +723,7 @@ export default function DashboardClient({
                   </span>
                 )}
               </div>
+              {doc.pdf_match && <PdfMatchCallout match={doc.pdf_match} />}
             </div>
           );
         },
@@ -1425,7 +1428,7 @@ export default function DashboardClient({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, หรือรายละเอียด..."
+                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, หรือข้อความใน PDF / OCR..."
                   className="w-full pl-9 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
                 {effectiveIsSearching ? (
@@ -1745,6 +1748,9 @@ export default function DashboardClient({
                         )}
                         <span className="line-clamp-2">{doc.title}</span>
                       </p>
+                      {doc.pdf_match && (
+                        <PdfMatchCallout match={doc.pdf_match} className="mt-1.5" />
+                      )}
                       {doc.due_date && (
                         <div className="pt-1">
                           <DueDateBadge

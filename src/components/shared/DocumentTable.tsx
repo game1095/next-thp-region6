@@ -81,6 +81,7 @@ import DocumentResponseModal, {
   type ResponseModalDocument,
 } from "@/components/documents/DocumentResponseModal";
 import DocumentResponsesReviewModal from "@/components/documents/DocumentResponsesReviewModal";
+import PdfMatchCallout from "@/components/shared/PdfMatchCallout";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   modalBackdropVariants,
@@ -933,6 +934,7 @@ export default function DocumentTable({
               <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors line-clamp-1">
                 {doc.title}
               </span>
+              {doc.pdf_match && <PdfMatchCallout match={doc.pdf_match} />}
               {(doc.document_files.length > 0 ||
                 (doc.document_links && doc.document_links.length > 0)) && (
                 <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
@@ -1467,7 +1469,7 @@ export default function DocumentTable({
                   type="text"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, หรือรายละเอียดเอกสาร..."
+                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, รายละเอียด หรือข้อความในไฟล์ PDF..."
                   className="w-full pl-10 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
                 {isFetching ? (

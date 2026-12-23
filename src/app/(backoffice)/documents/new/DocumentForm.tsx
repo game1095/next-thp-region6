@@ -10,6 +10,13 @@ import {
   CreateDocumentInput,
   type NextDepartmentDocNoResult,
 } from "@/actions/documents";
+import {
+  streamPdfIndex,
+  type PdfOcrLiveProgress,
+} from "@/lib/pdf-index-stream-client";
+import PdfOcrProgressOverlay, {
+  type PdfUploadPhase,
+} from "@/components/shared/PdfOcrProgressOverlay";
 import { getBeYearFromDateInput } from "@/lib/doc-number";
 import { getBangkokTodayKey } from "@/components/shared/DueDateBadge";
 import { doc_priority, doc_response_type } from "@prisma/client";
@@ -81,6 +88,9 @@ export default function DocumentForm({
   const isAdmin = session?.user?.role === "admin";
 
   const [loading, setLoading] = useState(false);
+  const [pdfUploadPhase, setPdfUploadPhase] = useState<PdfUploadPhase>("idle");
+  const [ocrLiveProgress, setOcrLiveProgress] =
+    useState<PdfOcrLiveProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Form State
@@ -326,7 +336,13 @@ export default function DocumentForm({
       return;
     }
 
+    const pendingPdfFiles = pendingFiles.filter((f) =>
+      f.name.toLowerCase().endsWith(".pdf"),
+    );
+    const hasPendingPdf = pendingPdfFiles.length > 0;
+
     setLoading(true);
+    if (hasPendingPdf) setPdfUploadPhase("uploading");
     setError(null);
 
     try {
@@ -344,6 +360,8 @@ export default function DocumentForm({
         }
         uploadedFiles = uploadRes.files;
       }
+
+      if (hasPendingPdf) setPdfUploadPhase("saving");
 
       // Collect all links including any pending in input
       const finalLinks = [...links];
@@ -391,22 +409,51 @@ export default function DocumentForm({
           link_url: l.link_url,
         })),
         target_local_pos: requiresPoTracking ? selectedPos : [],
+        skipBackgroundIndex: hasPendingPdf,
       };
 
       const res = await createDocument(payload);
       if (res.success) {
+        let ocrSuffix = "";
+        if (hasPendingPdf && res.documentId) {
+          setPdfUploadPhase("indexing");
+          setOcrLiveProgress(null);
+          try {
+            const idxSummary = await streamPdfIndex({
+              targetType: "document",
+              id: res.documentId,
+              onProgress: (p) => setOcrLiveProgress(p),
+            });
+            if (idxSummary.totalPages > 0) {
+              const bgNote =
+                idxSummary.backgroundRemainingOcrPages > 0
+                  ? ` (อีก ${idxSummary.backgroundRemainingOcrPages} หน้าทำต่อในพื้นหลัง)`
+                  : "";
+              ocrSuffix =
+                idxSummary.ocrPages > 0
+                  ? ` • แตกข้อความ ${idxSummary.totalPages} หน้า (OCR ไทย ${idxSummary.ocrPages} หน้า)${bgNote}`
+                  : ` • แตกข้อความ ${idxSummary.totalPages} หน้าพร้อมค้นหาแล้ว${bgNote}`;
+            }
+          } catch {
+            ocrSuffix = " (บันทึกสำเร็จ — รอจัดทำดัชนี PDF ภายหลัง)";
+          }
+        }
+
         if (res.wasAutoAdjusted && res.docNo) {
           sweetAlertToast(
             "info",
-            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ (เลขเดิมถูกใช้งานไปแล้ว)`,
+            `บันทึกเรียบร้อย — ปรับเลขที่ออกเป็น ${res.docNo} อัตโนมัติ${ocrSuffix}`,
           );
         } else if (res.docNo) {
           sweetAlertToast(
             "success",
-            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})`,
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว (${res.docNo})${ocrSuffix}`,
           );
         } else {
-          sweetAlertToast("success", "สร้างบันทึกข้อความเรียบร้อยแล้ว");
+          sweetAlertToast(
+            "success",
+            `สร้างบันทึกข้อความเรียบร้อยแล้ว${ocrSuffix}`,
+          );
         }
         router.push(`/documents/${res.documentId}`);
         router.refresh();
@@ -428,11 +475,25 @@ export default function DocumentForm({
       setError(errMsg);
     } finally {
       setLoading(false);
+      setPdfUploadPhase("idle");
+      setOcrLiveProgress(null);
     }
   };
 
+  const pendingPdfFiles = pendingFiles.filter((f) =>
+    f.name.toLowerCase().endsWith(".pdf"),
+  );
+  const pendingPdfNames = pendingPdfFiles.map((f) => f.name);
+
   return (
     <div className="max-w-4xl xl:max-w-5xl mx-auto space-y-6">
+      <PdfOcrProgressOverlay
+        phase={pdfUploadPhase}
+        pdfCount={pendingPdfNames.length}
+        pdfFileNames={pendingPdfNames}
+        entityLabel="บันทึกข้อความ"
+        liveProgress={ocrLiveProgress}
+      />
       {/* Top back link and title */}
       <div className="flex items-center justify-between">
         <Link

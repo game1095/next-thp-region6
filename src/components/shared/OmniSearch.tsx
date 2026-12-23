@@ -19,13 +19,16 @@ import {
   Sparkles,
   Award,
   History,
-  Database,
+  FileSearch,
+  Loader2,
   X,
   LayoutGrid,
   Globe,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { modalBackdropVariants, dropdownPopVariants } from "@/lib/animations";
+import { smartSearchPdfs, type SmartPdfSearchHit } from "@/actions/pdf-search";
+import { sanitizeHref } from "@/lib/sanitize";
 
 interface OmniSearchProps {
   open?: boolean;
@@ -39,6 +42,8 @@ export default function OmniSearch({
   const { data: session } = useSession();
   const [internalOpen, setInternalOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [pdfHits, setPdfHits] = useState<SmartPdfSearchHit[]>([]);
+  const [pdfSearching, setPdfSearching] = useState(false);
   const router = useRouter();
 
   const isAdmin = session?.user?.role === "admin";
@@ -50,6 +55,42 @@ export default function OmniSearch({
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setIsOpen = onOpenChange || setInternalOpen;
+
+  // Live debounced Smart PDF Search inside Ctrl+K Command Palette
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!isOpen || trimmed.length < 2) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setPdfSearching(true);
+      try {
+        const res = await smartSearchPdfs({
+          query: trimmed,
+          scope: "backoffice",
+          limit: 5,
+        });
+        if (!cancelled) {
+          setPdfHits(res.results);
+        }
+      } catch {
+        if (!cancelled) {
+          setPdfHits([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setPdfSearching(false);
+        }
+      }
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, query]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -104,8 +145,14 @@ export default function OmniSearch({
                 />
                 <Command.Input
                   value={query}
-                  onValueChange={setQuery}
-                  placeholder="พิมพ์เพื่อค้นหาทุกอย่างในระบบ (เอกสาร, ข่าว, คู่มือ, เมนู)..."
+                  onValueChange={(val) => {
+                    setQuery(val);
+                    if (val.trim().length < 2) {
+                      setPdfHits([]);
+                      setPdfSearching(false);
+                    }
+                  }}
+                  placeholder="พิมพ์คำถามค้นหาในคู่มือ/เอกสาร PDF หรือชื่อเมนู..."
                   className="w-full py-4 bg-transparent text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
                   autoFocus
                 />
@@ -117,10 +164,60 @@ export default function OmniSearch({
                 </button>
               </div>
 
-              <Command.List className="max-h-80 overflow-y-auto p-2">
+              <Command.List className="max-h-96 overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-sm text-slate-500">
-                  ไม่พบผลลัพธ์ที่ตรงกับคำค้นหา
+                  {pdfSearching
+                    ? "กำลังค้นหาเนื้อหาในไฟล์ PDF..."
+                    : "ไม่พบผลลัพธ์ที่ตรงกับคำค้นหา"}
                 </Command.Empty>
+
+                {query.trim().length >= 2 && (pdfSearching || pdfHits.length > 0) && (
+                  <Command.Group
+                    heading="ค้นหาเนื้อหาในไฟล์ PDF & คู่มือ (Smart Search)"
+                    className="mb-2 px-2 py-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400 uppercase tracking-wider"
+                  >
+                    {pdfSearching && pdfHits.length === 0 && (
+                      <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">
+                        <Loader2 size={14} className="animate-spin text-sky-600" />
+                        <span>กำลังค้นหาในเอกสาร PDF...</span>
+                      </div>
+                    )}
+                    {pdfHits.map((hit) => (
+                      <Command.Item
+                        key={`pdf-${hit.chunkId}-${hit.pageNumber}`}
+                        value={`${query} pdf ${hit.title} ${hit.fileName}`}
+                        onSelect={() => {
+                          setIsOpen(false);
+                          window.open(
+                            `${sanitizeHref(hit.fileUrl)}#page=${hit.pageNumber}`,
+                            "_blank",
+                            "noopener,noreferrer"
+                          );
+                        }}
+                        className="flex flex-col gap-1 px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileSearch
+                              size={15}
+                              strokeWidth={1.75}
+                              className="text-sky-600 shrink-0"
+                            />
+                            <span className="font-medium truncate">
+                              {hit.title}
+                            </span>
+                          </div>
+                          <span className="shrink-0 rounded bg-sky-50 dark:bg-sky-950/70 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-sky-700 dark:text-sky-300">
+                            หน้า {hit.pageNumber}
+                          </span>
+                        </div>
+                        <p className="pl-6 text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                          {hit.snippet}
+                        </p>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
 
                 <Command.Group
                   heading="เมนูหลัก"
@@ -339,17 +436,15 @@ export default function OmniSearch({
                       <span>ประวัติการใช้งาน</span>
                     </Command.Item>
                     <Command.Item
-                      onSelect={() => navigate("/admin/architecture")}
+                      onSelect={() => navigate("/admin/search-index")}
                       className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
-                      <Database
+                      <FileSearch
                         size={16}
                         strokeWidth={1.75}
                         className="text-sky-600"
                       />
-                      <span>
-                        โครงสร้างฐานข้อมูล & คู่มือติดตั้ง (ER-Diagram / Setup)
-                      </span>
+                      <span>ดัชนีค้นหาไฟล์ PDF</span>
                     </Command.Item>
                   </Command.Group>
                 )}

@@ -8,6 +8,11 @@ import {
   computeDepartmentDocNumberSummary,
   getCurrentBangkokBeYear,
 } from '@/lib/doc-number';
+import { getDepartmentSequenceFloor } from '@/lib/doc-sequence-server';
+import {
+  findDocumentPdfMatches,
+  type DocumentPdfMatch,
+} from '@/lib/pdf-document-match';
 
 const DASHBOARD_RELATIONS_SELECT = {
   departments: {
@@ -124,6 +129,7 @@ export async function getDashboardData() {
       department,
       deptDocs,
       deptDocNoRecords,
+      deptSequenceFloor,
     ] = await Promise.all([
       prisma.documents.count({
         where: { department_id: deptId, deleted_at: null },
@@ -168,6 +174,7 @@ export async function getDashboardData() {
           created_at: true,
         },
       }),
+      getDepartmentSequenceFloor(prisma, deptId, currentBeYear),
     ]);
 
     const docNoSummary = department
@@ -175,6 +182,7 @@ export async function getDashboardData() {
           deptDocNoRecords,
           department.code,
           currentBeYear,
+          deptSequenceFloor,
         )
       : null;
 
@@ -390,13 +398,27 @@ export async function searchDashboardDocuments(
     };
   }
 
-  // Keyword search across doc_no, title, and content
+  // Keyword search across doc_no, title, content, and indexed PDF / Thai OCR text
+  let pdfMatchMap = new Map<number, DocumentPdfMatch>();
   if (keyword && keyword.trim() !== '') {
     const q = keyword.trim();
+    const isDirectDocNoLookup = /^ปข\.\s*6/i.test(q);
+    if (q.length >= 2 && !isDirectDocNoLookup) {
+      const scopedDeptId =
+        typeof where.department_id === 'number' && where.department_id > 0
+          ? where.department_id
+          : null;
+      pdfMatchMap = await findDocumentPdfMatches(q, {
+        departmentId: scopedDeptId,
+        onlyPublished: where.is_published === true,
+      });
+    }
+    const pdfDocIds = Array.from(pdfMatchMap.keys());
     where.OR = [
       { doc_no: { contains: q, mode: 'insensitive' } },
       { title: { contains: q, mode: 'insensitive' } },
       { content: { contains: q, mode: 'insensitive' } },
+      ...(pdfDocIds.length > 0 ? [{ id: { in: pdfDocIds } }] : []),
     ];
   }
 
@@ -429,9 +451,77 @@ export async function searchDashboardDocuments(
     }),
   ]);
 
+  const documentsWithPdfMatch = documents.map((doc) => ({
+    ...doc,
+    pdf_match: pdfMatchMap.get(doc.id) ?? null,
+  }));
+
   return {
-    documents,
+    documents: documentsWithPdfMatch,
     totalCount,
   };
+}
+
+/**
+ * Matches indexed PDF / Thai OCR text for the Local PO pending-acknowledgement worklist
+ * on /dashboard. Strictly scoped to published pending documents assigned to the signed-in PO.
+ */
+export async function searchLocalPoPendingPdfMatches(
+  keyword: string
+): Promise<Record<number, DocumentPdfMatch>> {
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return {};
+  }
+
+  await assertServerActionGuard({
+    bucket: 'server-action',
+    userId: session.user.id,
+  });
+
+  const q = keyword?.trim() ?? '';
+  if (q.length < 2 || /^ปข\.\s*6/i.test(q)) {
+    return {};
+  }
+
+  if (
+    session.user.role !== user_role.local_po_user ||
+    !session.user.local_po_id
+  ) {
+    return {};
+  }
+
+  const pdfMatchMap = await findDocumentPdfMatches(q, {
+    onlyPublished: true,
+  });
+  if (pdfMatchMap.size === 0) {
+    return {};
+  }
+
+  const candidateIds = Array.from(pdfMatchMap.keys());
+  const allowedPending = await prisma.document_acknowledgements.findMany({
+    where: {
+      local_po_id: session.user.local_po_id,
+      is_acknowledged: false,
+      document_id: { in: candidateIds },
+      documents: {
+        deleted_at: null,
+        is_published: true,
+        response_type: { not: doc_response_type.none },
+      },
+    },
+    select: { document_id: true },
+  });
+
+  const matches: Record<number, DocumentPdfMatch> = {};
+  for (const row of allowedPending) {
+    if (row.document_id == null) continue;
+    const hit = pdfMatchMap.get(row.document_id);
+    if (hit) {
+      matches[row.document_id] = hit;
+    }
+  }
+
+  return matches;
 }
 

@@ -305,13 +305,37 @@ export function preparseDocRecords<T extends DocNoCandidateRecord>(
 }
 
 /**
+ * Computes the highest numeric sequence issued for a specific BE year across a set of records
+ * (used to preserve monotonic numbering across soft-deleted documents).
+ */
+export function computeMaxSequenceForYear(
+  docs: Array<{ doc_no?: string | null }>,
+  beYear: number,
+): number {
+  let maxSeq = 0;
+  for (let i = 0; i < docs.length; i++) {
+    const raw = docs[i].doc_no;
+    if (!raw) continue;
+    const parsed = parseDepartmentDocNo(raw);
+    if (parsed && parsed.beYear === beYear && parsed.sequence > maxSeq) {
+      maxSeq = parsed.sequence;
+    }
+  }
+  return maxSeq;
+}
+
+/**
  * Computes the latest issued document number and next sequential default number
  * from already pre-parsed records (zero redundant regex work).
+ *
+ * `minSequenceFloor` preserves monotonic numbering after documents are soft-deleted
+ * or permanently deleted from Trash.
  */
 export function computeSummaryFromPreparsed<T extends DocNoCandidateRecord>(
   preparsed: PreparsedDocRecord<T>[],
   deptCode: string,
   beYear: number = getCurrentBangkokBeYear(),
+  minSequenceFloor: number = 0,
 ): DepartmentDocNumberSummary {
   let maxSequence = 0;
   let latestSeqDoc: T | null = null;
@@ -356,7 +380,12 @@ export function computeSummaryFromPreparsed<T extends DocNoCandidateRecord>(
     }
   }
 
-  const nextSequence = Math.min(MAX_DOC_SEQUENCE, maxSequence + 1);
+  const safeFloor =
+    Number.isFinite(minSequenceFloor) && minSequenceFloor > 0
+      ? Math.min(MAX_DOC_SEQUENCE, Math.floor(minSequenceFloor))
+      : 0;
+  const effectiveMaxSequence = Math.max(maxSequence, safeFloor);
+  const nextSequence = Math.min(MAX_DOC_SEQUENCE, effectiveMaxSequence + 1);
   const nextDocNo = formatDepartmentDocNo(deptCode, nextSequence, beYear);
 
   if (latestSeqDoc) {
@@ -417,8 +446,14 @@ export function computeDepartmentDocNumberSummary(
   docs: DocNoCandidateRecord[],
   deptCode: string,
   beYear: number = getCurrentBangkokBeYear(),
+  minSequenceFloor: number = 0,
 ): DepartmentDocNumberSummary {
-  return computeSummaryFromPreparsed(preparseDocRecords(docs), deptCode, beYear);
+  return computeSummaryFromPreparsed(
+    preparseDocRecords(docs),
+    deptCode,
+    beYear,
+    minSequenceFloor,
+  );
 }
 
 export interface SortableRegistryDoc {

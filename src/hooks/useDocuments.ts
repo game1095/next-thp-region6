@@ -39,11 +39,22 @@ export interface DocumentFileItem {
   file_size_kb?: number | null;
 }
 
+export interface DocumentPdfMatchItem {
+  pageNumber: number;
+  matchedPages?: number[];
+  fileName: string;
+  fileUrl: string;
+  snippet: string;
+  matchedTerms: string[];
+  usedOcr: boolean;
+}
+
 export interface DocumentItem {
   id: number;
   doc_no: string | null;
   title: string;
   content?: string | null;
+  pdf_match?: DocumentPdfMatchItem | null;
   doc_date: Date | string | null;
   due_date?: Date | string | null;
   department_id: number | null;

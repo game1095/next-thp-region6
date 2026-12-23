@@ -190,10 +190,10 @@ Unified `24×24` optical grid, stroke `#18181B` (`2px`, rounded caps & joins) �
   3. Subtitle: เน้นคำสำคัญ 3 จุดด้วยขีดเส้นใต้สีแดง (`decoration-[#FF3B30] decoration-2 underline-offset-4`) — **ระบบงานและคู่มือ · ข่าวสารล่าสุด และ ระบบสารบรรณ**
   4. **Chunky Universal Search Bar:** `h-[52px] rounded-2xl bg-white shadow-[4px_4px_0px_#18181B]` + ปุ่ม `ค้นหาเลย!` (`bg-[#FF3B30]`) พร้อม **Live Instant Search Popover** แสดงผลลัพธ์ระบบงานสูงสุด 4 รายการ และปุ่มเลือกว่าจะค้นหาต่อใน `ระบบงาน` หรือ `หนังสือเวียน` (ส่ง event `thp-region6:universal-search` พร้อมขยาย Section ปลายทางให้อัตโนมัติ)
   5. **Quick Jump Pills:** `ระบบงาน` (`#FFD43B/45`), `ข่าวสารล่าสุด` (`#38BDF8/35`), `ระบบสารบรรณ` (`#34D399/35`)
-* **ฝั่งขวา (Polaroid Building Showcase):**
+* **ฝั่งขวา (Interactive 3D WebGL Polaroid Building Showcase — R3F):**
   1. **Floating Round Stamp (`CALL 1545`):** วงกลม `80px × 80px` สี `#FFD43B` เส้นประด้านใน เอียง `12deg` ที่มุมขวาบน (ซ่อนบนมือถือ `< 640px`, คลิกโทร `tel:1545`)
   2. **Postcard Frame:** พื้นหลัง `#FAF8F5` `rounded-[22px] sm:rounded-[28px]` เอียง `1deg` (Hover `0deg`)
-  3. **Photo Area:** ภาพอาคาร `/images/hero.webp` (`aspect-[16/10] sm:aspect-[16/11]`, `preload`, Hover zoom `scale-105`) พร้อมป้ายมุมซ้ายล่าง **`Nakhon Sawan`** (ไอคอน `pin-hq`)
+  3. **Interactive WebGL Diorama (`HeroBuildingScene3D.tsx` + `hero3dTextures.ts`):** แบบจำลอง 3 มิติสไตล์ **Tactile Postal Toybox / Clay Matte** ที่ใช้ชุดสีเดียวกับ `landing.md` (Warm Cream `#FFFDF8` / `#FAF8F5`, Postal Red `#FF3B30`, Sunshine `#FFD43B`, Sky Pop `#38BDF8`, Mint `#34D399`, Lilac `#C084FC`) พร้อมเส้นตัดขอบ `<Edges>` ที่ **ซิงก์กับ Lite Mode / Tactile Pop อัตโนมัติ** แสดงอาคารสำนักงานไปรษณีย์เขต 6 (ครีบกันแดดเฉียงชั้น 2, ป้ายแดง `"สำนักงานไปรษณีย์เขต 6"`, ตู้ไปรษณีย์แดงหน้าอาคาร, ลานจอดรถพร้อมรถสีพาสเทลและรถตู้ไปรษณีย์, เสาธงชาติไทยโบกสะบัด, สวนและองค์พระสีทอง, ก้อนเมฆนุ่มลอยบนฟ้าคราม) รองรับเมาส์ Parallax, ลากหมุน/ซูม (`OrbitControls`), ปุ่มสลับแสง **`กลางวัน` / `ยามเย็น`**, รีเซ็ตมุมกล้อง และ Fallback เป็น `/images/hero.webp` อัตโนมัติหากไม่รองรับ WebGL พร้อมป้ายมุมซ้ายล่าง **`Nakhon Sawan`**
 
 ### 4.2 ระบบงานและคู่มือปฏิบัติงาน (`SystemsManualsSection.tsx`)
 

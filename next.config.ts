@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  serverExternalPackages: ['tesseract.js'],
   compiler: {
     removeConsole:
       process.env.NODE_ENV === 'production'

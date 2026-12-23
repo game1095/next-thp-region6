@@ -34,6 +34,7 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  FileSearch,
   FileText,
   Globe,
   Inbox,
@@ -43,6 +44,7 @@ import {
   Phone,
   Pin,
   RotateCcw,
+  ScanText,
   Search,
   User,
   X,
@@ -109,6 +111,37 @@ const columnHelper = createColumnHelper<
 >();
 
 const EMPTY_DOCUMENTS: PublicDocumentItem[] = [];
+
+function renderPublicPdfSnippet(snippet: string, matchedTerms: string[]) {
+  if (!snippet || matchedTerms.length === 0) return snippet;
+  const escaped = matchedTerms
+    .filter((t) => t.trim().length > 0)
+    .sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (escaped.length === 0) return snippet;
+
+  // Highlight cleanly at most once per unique term so 1-line snippets stay calm and readable
+  const regex = new RegExp(`(${escaped.join("|")})`, "gi");
+  const parts = snippet.split(regex);
+  const highlighted = new Set<string>();
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1) {
+      const lower = part.toLowerCase();
+      if (!highlighted.has(lower)) {
+        highlighted.add(lower);
+        return (
+          <mark
+            key={idx}
+            className="rounded bg-[#FFD43B] px-0.5 font-bold text-[#18181B]"
+          >
+            {part}
+          </mark>
+        );
+      }
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 const PRIORITY_FILTER_OPTIONS: Array<{
   value: doc_priority;
@@ -791,6 +824,19 @@ export default function PublicDocumentsSection({
     }
   }, []);
 
+  const handleOpenMatchedPdfPage = useCallback(
+    (doc: PublicDocumentItem, targetPage?: number) => {
+      const match = doc.pdf_match;
+      if (!match) return;
+      const page = targetPage ?? match.pageNumber;
+      setPdfPreview({
+        url: `${sanitizeHref(match.fileUrl)}#page=${page}`,
+        title: `${doc.doc_no ? `[${doc.doc_no}] ` : ""}${match.fileName} — หน้า ${page}`,
+      });
+    },
+    [],
+  );
+
   const advancedFilterCount = (startDate ? 1 : 0) + (endDate ? 1 : 0);
 
   const totalActiveFilterCount =
@@ -1070,10 +1116,74 @@ export default function PublicDocumentsSection({
                   {doc.title}
                 </p>
 
-                {excerpt && (
-                  <p className="line-clamp-1 text-[13px] leading-[1.5] text-neutral-600">
-                    {excerpt}
-                  </p>
+                {doc.pdf_match ? (
+                  <div className="mt-1 flex flex-col gap-1 rounded-xl border border-[#18181B]/15 bg-[#FEF08A]/50 px-2.5 py-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenMatchedPdfPage(doc, doc.pdf_match!.pageNumber);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#18181B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white transition-colors hover:bg-[#FF3B30]"
+                        title={`เปิดไฟล์ ${doc.pdf_match.fileName} ตรงหน้า ${doc.pdf_match.pageNumber}`}
+                      >
+                        <FileSearch size={11} strokeWidth={2.3} />
+                        <span>หน้า {doc.pdf_match.pageNumber}</span>
+                      </button>
+
+                      {(() => {
+                        const otherPages = (doc.pdf_match.matchedPages || []).filter(
+                          (p) => p !== doc.pdf_match!.pageNumber,
+                        );
+                        if (otherPages.length === 0) return null;
+                        return (
+                          <>
+                            {otherPages.slice(0, 2).map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenMatchedPdfPage(doc, p);
+                                }}
+                                className="inline-flex cursor-pointer items-center rounded-md border border-[#18181B]/20 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
+                                title={`เปิดหน้า ${p}`}
+                              >
+                                หน้า {p}
+                              </button>
+                            ))}
+                            {otherPages.length > 2 && (
+                              <span className="font-mono text-[10px] font-bold text-neutral-500">
+                                +{otherPages.length - 2} หน้า
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+
+                      {doc.pdf_match.usedOcr && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F3E8FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6B21A8]">
+                          <ScanText size={10} />
+                          <span>OCR</span>
+                        </span>
+                      )}
+                    </div>
+                    {doc.pdf_match.snippet && (
+                      <p className="line-clamp-1 text-[12px] leading-snug text-[#18181B]/85">
+                        {renderPublicPdfSnippet(
+                          doc.pdf_match.snippet,
+                          doc.pdf_match.matchedTerms,
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  excerpt && (
+                    <p className="line-clamp-1 text-[13px] leading-[1.5] text-neutral-600">
+                      {excerpt}
+                    </p>
+                  )
                 )}
               </div>
             );
@@ -1164,7 +1274,7 @@ export default function PublicDocumentsSection({
           } satisfies PublicDocumentColumnMeta,
         }),
       ]),
-    [handleOpenFirstPdf],
+    [handleOpenFirstPdf, handleOpenMatchedPdfPage],
   );
 
   const table = useTable({
@@ -1385,7 +1495,7 @@ export default function PublicDocumentsSection({
                             type="text"
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
-                            placeholder="ค้นหาเลขที่หนังสือ, ชื่อเรื่อง, หรือคำสำคัญ..."
+                            placeholder="ค้นหาเลขที่หนังสือ, ชื่อเรื่อง, หรือข้อความในไฟล์ PDF..."
                             aria-label="ค้นหาเอกสารและหนังสือเวียน"
                             className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-white pr-9 pl-10 text-[13.5px] font-medium text-[#18181B] shadow-[3px_3px_0px_#18181B] placeholder:text-neutral-500 transition-colors focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
                           />
@@ -1965,14 +2075,79 @@ export default function PublicDocumentsSection({
                               )}
                             </div>
 
-                            {/* Title & Excerpt */}
+                            {/* Title & Excerpt / PDF Match */}
                             <h4 className="font-display-prompt line-clamp-2 text-[15px] font-bold leading-[1.4] text-[#18181B]">
                               {doc.title}
                             </h4>
-                            {excerpt && (
-                              <p className="mt-1 line-clamp-2 text-[12.5px] text-neutral-600">
-                                {excerpt}
-                              </p>
+                            {doc.pdf_match ? (
+                              <div className="mt-1.5 flex flex-col gap-1 rounded-xl border border-[#18181B]/15 bg-[#FEF08A]/50 px-2.5 py-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenMatchedPdfPage(
+                                        doc,
+                                        doc.pdf_match!.pageNumber,
+                                      );
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#18181B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white hover:bg-[#FF3B30]"
+                                  >
+                                    <FileSearch size={11} strokeWidth={2.3} />
+                                    <span>หน้า {doc.pdf_match.pageNumber}</span>
+                                  </button>
+                                  {(() => {
+                                    const otherPages = (
+                                      doc.pdf_match.matchedPages || []
+                                    ).filter(
+                                      (p) => p !== doc.pdf_match!.pageNumber,
+                                    );
+                                    if (otherPages.length === 0) return null;
+                                    return (
+                                      <>
+                                        {otherPages.slice(0, 2).map((p) => (
+                                          <button
+                                            key={p}
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleOpenMatchedPdfPage(doc, p);
+                                            }}
+                                            className="inline-flex cursor-pointer items-center rounded-md border border-[#18181B]/20 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#18181B] hover:bg-[#FFD43B]"
+                                          >
+                                            หน้า {p}
+                                          </button>
+                                        ))}
+                                        {otherPages.length > 2 && (
+                                          <span className="font-mono text-[10px] font-bold text-neutral-500">
+                                            +{otherPages.length - 2}
+                                          </span>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                  {doc.pdf_match.usedOcr && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F3E8FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6B21A8]">
+                                      <ScanText size={10} />
+                                      <span>OCR</span>
+                                    </span>
+                                  )}
+                                </div>
+                                {doc.pdf_match.snippet && (
+                                  <p className="line-clamp-1 text-[12px] leading-snug text-[#18181B]/85">
+                                    {renderPublicPdfSnippet(
+                                      doc.pdf_match.snippet,
+                                      doc.pdf_match.matchedTerms,
+                                    )}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              excerpt && (
+                                <p className="mt-1 line-clamp-2 text-[12.5px] text-neutral-600">
+                                  {excerpt}
+                                </p>
+                              )
                             )}
 
                             {/* Footer Actions */}

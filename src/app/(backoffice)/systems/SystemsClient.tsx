@@ -25,6 +25,16 @@ import {
   deleteSystemManual,
   uploadManualFile,
 } from "@/actions/systems";
+import { searchSystemManualPdfs } from "@/actions/pdf-search";
+import {
+  streamPdfIndex,
+  type PdfOcrLiveProgress,
+} from "@/lib/pdf-index-stream-client";
+import type { DocumentPdfMatchItem } from "@/hooks/useDocuments";
+import PdfMatchCallout from "@/components/shared/PdfMatchCallout";
+import PdfOcrProgressOverlay, {
+  type PdfUploadPhase,
+} from "@/components/shared/PdfOcrProgressOverlay";
 import {
   BookOpen,
   ExternalLink,
@@ -97,6 +107,7 @@ function CategoryManualsTable({
   manuals,
   categoryId,
   canManage,
+  pdfMatches,
   onEdit,
   onDelete,
   onOpenPdf,
@@ -104,6 +115,7 @@ function CategoryManualsTable({
   manuals: SystemManual[];
   categoryId: number;
   canManage: boolean;
+  pdfMatches: Record<number, DocumentPdfMatchItem>;
   onEdit: (sys: SystemManual, categoryId: number) => void;
   onDelete: (sys: SystemManual) => void;
   onOpenPdf: (url: string, title: string) => void;
@@ -144,7 +156,7 @@ function CategoryManualsTable({
                   <Laptop size={15} strokeWidth={1.75} />
                 )}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-white block truncate leading-snug">
                   {sys.title}
                 </span>
@@ -152,6 +164,9 @@ function CategoryManualsTable({
                   <span className="text-[11px] text-[#94a3b8] font-mono truncate block max-w-md mt-0.5">
                     {formatDisplayHost(sys.link_url)}
                   </span>
+                )}
+                {pdfMatches[sys.id] && (
+                  <PdfMatchCallout match={pdfMatches[sys.id]} />
                 )}
               </div>
             </div>
@@ -247,7 +262,7 @@ function CategoryManualsTable({
     }
 
     return cols;
-  }, [categoryId, canManage, onEdit, onDelete, onOpenPdf]);
+  }, [categoryId, canManage, pdfMatches, onEdit, onDelete, onOpenPdf]);
 
   const table = useLegacyTable({
     data: manuals,
@@ -341,6 +356,48 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
+  const [pdfMatchState, setPdfMatchState] = useState<{
+    query: string;
+    matches: Record<number, DocumentPdfMatchItem>;
+  }>({ query: "", matches: {} });
+  const [isPdfSearching, setIsPdfSearching] = useState(false);
+
+  const trimmedSearchQuery = searchQuery.trim();
+  const hasPdfSearchQuery = trimmedSearchQuery.length >= 2;
+
+  useEffect(() => {
+    if (!hasPdfSearchQuery) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      setIsPdfSearching(true);
+      try {
+        const res = await searchSystemManualPdfs(trimmedSearchQuery);
+        if (!cancelled) {
+          setPdfMatchState({ query: trimmedSearchQuery, matches: res });
+        }
+      } catch (err) {
+        console.error("Backoffice manual PDF search error:", err);
+      } finally {
+        if (!cancelled) {
+          setIsPdfSearching(false);
+        }
+      }
+    }, 280);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [hasPdfSearchQuery, trimmedSearchQuery]);
+
+  const activePdfMatches = useMemo<Record<number, DocumentPdfMatchItem>>(
+    () =>
+      hasPdfSearchQuery && pdfMatchState.query === trimmedSearchQuery
+        ? pdfMatchState.matches
+        : {},
+    [hasPdfSearchQuery, pdfMatchState, trimmedSearchQuery],
+  );
+  const effectivePdfSearching = hasPdfSearchQuery && isPdfSearching;
   const [selectedDeptFilter, setSelectedDeptFilter] = useState("ALL");
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<
     "ALL" | "MANUAL" | "LINK"
@@ -375,6 +432,10 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
 
   const [loading, setLoading] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [pdfUploadPhase, setPdfUploadPhase] = useState<PdfUploadPhase>("idle");
+  const [ocrLiveProgress, setOcrLiveProgress] =
+    useState<PdfOcrLiveProgress | null>(null);
+  const [activePdfFileName, setActivePdfFileName] = useState<string[]>([]);
 
   const canManage =
     session?.user?.role === "admin" ||
@@ -530,7 +591,8 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               cat.departments.name.toLowerCase().includes(q)) ||
             (cat.departments?.code &&
               cat.departments.code.toLowerCase().includes(q)) ||
-            (sys.link_url && sys.link_url.toLowerCase().includes(q))
+            (sys.link_url && sys.link_url.toLowerCase().includes(q)) ||
+            Boolean(activePdfMatches[sys.id])
           );
         });
 
@@ -544,7 +606,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
         };
       })
       .filter(Boolean) as SystemCategory[];
-  }, [categories, searchQuery, selectedDeptFilter, selectedTypeFilter]);
+  }, [categories, searchQuery, selectedDeptFilter, selectedTypeFilter, activePdfMatches]);
 
   const filteredItemsCount = useMemo(() => {
     return filteredCategories.reduce(
@@ -579,7 +641,17 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     e.preventDefault();
     if (!title.trim()) return;
 
+    const isUploadingPdf =
+      manualMode === "upload" &&
+      Boolean(selectedFile) &&
+      selectedFile!.name.toLowerCase().endsWith(".pdf");
+
     setLoading(true);
+    if (isUploadingPdf && selectedFile) {
+      setActivePdfFileName([selectedFile.name]);
+      setPdfUploadPhase("uploading");
+    }
+
     try {
       let finalManualUrl = manualFileUrl.trim();
 
@@ -592,15 +664,46 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
         setUploadingFile(false);
       }
 
-      await createSystemManual({
+      if (isUploadingPdf) setPdfUploadPhase("saving");
+
+      const created = await createSystemManual({
         title: title.trim(),
         category_id: Number(categoryId),
         link_url: linkUrl.trim() || undefined,
         manual_file_url: finalManualUrl || undefined,
+        skipBackgroundIndex: isUploadingPdf,
       });
 
+      let ocrSuffix = "";
+      if (isUploadingPdf && created?.id) {
+        setPdfUploadPhase("indexing");
+        setOcrLiveProgress(null);
+        try {
+          const idxRes = await streamPdfIndex({
+            targetType: "system_manual",
+            id: created.id,
+            onProgress: (p) => setOcrLiveProgress(p),
+          });
+          if (idxRes.totalPages > 0) {
+            const bgNote =
+              idxRes.backgroundRemainingOcrPages > 0
+                ? ` (อีก ${idxRes.backgroundRemainingOcrPages} หน้าทำต่อในพื้นหลัง)`
+                : "";
+            ocrSuffix =
+              idxRes.ocrPages > 0
+                ? ` • แตกข้อความ ${idxRes.totalPages} หน้า (OCR ไทย ${idxRes.ocrPages} หน้า)${bgNote}`
+                : ` • แตกข้อความ ${idxRes.totalPages} หน้าพร้อมค้นหาแล้ว${bgNote}`;
+          }
+        } catch {
+          ocrSuffix = " (บันทึกสำเร็จ — รอจัดทำดัชนี PDF ภายหลัง)";
+        }
+      }
+
       setCreateModalOpen(false);
-      sweetAlertToast("success", "เพิ่มระบบงานและคู่มือเรียบร้อยแล้ว");
+      sweetAlertToast(
+        "success",
+        `เพิ่มระบบงานและคู่มือเรียบร้อยแล้ว${ocrSuffix}`,
+      );
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการบันทึกระบบงาน";
@@ -608,6 +711,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     } finally {
       setLoading(false);
       setUploadingFile(false);
+      setPdfUploadPhase("idle");
+      setOcrLiveProgress(null);
+      setActivePdfFileName([]);
     }
   };
 
@@ -632,7 +738,17 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     e.preventDefault();
     if (!selectedSystemForEdit || !editTitle.trim()) return;
 
+    const isUploadingPdf =
+      editManualMode === "upload" &&
+      Boolean(editSelectedFile) &&
+      editSelectedFile!.name.toLowerCase().endsWith(".pdf");
+
     setLoading(true);
+    if (isUploadingPdf && editSelectedFile) {
+      setActivePdfFileName([editSelectedFile.name]);
+      setPdfUploadPhase("uploading");
+    }
+
     try {
       let finalManualUrl = editManualFileUrl.trim();
 
@@ -645,16 +761,47 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
         setUploadingFile(false);
       }
 
+      if (isUploadingPdf) setPdfUploadPhase("saving");
+
       await updateSystemManual(selectedSystemForEdit.id, {
         title: editTitle.trim(),
         category_id: Number(editCategoryId),
         link_url: editLinkUrl.trim() || undefined,
         manual_file_url: finalManualUrl || undefined,
+        skipBackgroundIndex: isUploadingPdf,
       });
+
+      let ocrSuffix = "";
+      if (isUploadingPdf) {
+        setPdfUploadPhase("indexing");
+        setOcrLiveProgress(null);
+        try {
+          const idxRes = await streamPdfIndex({
+            targetType: "system_manual",
+            id: selectedSystemForEdit.id,
+            onProgress: (p) => setOcrLiveProgress(p),
+          });
+          if (idxRes.totalPages > 0) {
+            const bgNote =
+              idxRes.backgroundRemainingOcrPages > 0
+                ? ` (อีก ${idxRes.backgroundRemainingOcrPages} หน้าทำต่อในพื้นหลัง)`
+                : "";
+            ocrSuffix =
+              idxRes.ocrPages > 0
+                ? ` • แตกข้อความ ${idxRes.totalPages} หน้า (OCR ไทย ${idxRes.ocrPages} หน้า)${bgNote}`
+                : ` • แตกข้อความ ${idxRes.totalPages} หน้าพร้อมค้นหาแล้ว${bgNote}`;
+          }
+        } catch {
+          ocrSuffix = " (บันทึกสำเร็จ — รอจัดทำดัชนี PDF ภายหลัง)";
+        }
+      }
 
       setEditModalOpen(false);
       setSelectedSystemForEdit(null);
-      sweetAlertToast("success", "แก้ไขข้อมูลระบบงานและคู่มือเรียบร้อยแล้ว");
+      sweetAlertToast(
+        "success",
+        `แก้ไขข้อมูลระบบงานและคู่มือเรียบร้อยแล้ว${ocrSuffix}`,
+      );
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "ไม่สามารถแก้ไขข้อมูลได้";
@@ -662,6 +809,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
     } finally {
       setLoading(false);
       setUploadingFile(false);
+      setPdfUploadPhase("idle");
+      setOcrLiveProgress(null);
+      setActivePdfFileName([]);
     }
   };
 
@@ -696,6 +846,13 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
 
   return (
     <div className="space-y-5">
+      <PdfOcrProgressOverlay
+        phase={pdfUploadPhase}
+        pdfCount={activePdfFileName.length}
+        pdfFileNames={activePdfFileName}
+        entityLabel="คู่มือ PDF"
+        liveProgress={ocrLiveProgress}
+      />
       {/* 1. Editorial Header & Unified Metric Strip (design.md v2.0) */}
       <div className="space-y-4">
         <BackofficePageHeader
@@ -781,12 +938,16 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
             />
             <input
               type="text"
-              placeholder="ค้นหาชื่อระบบงาน, หมวดหมู่, ส่วนงาน, หรือคู่มือ SOP..."
+              placeholder="ค้นหาชื่อระบบงาน, หมวดหมู่, คู่มือ SOP, หรือข้อความใน PDF / OCR..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-10 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
             />
-            {searchQuery && (
+            {effectivePdfSearching ? (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                <CircularProgress size={14} sx={{ color: "#0284c7" }} />
+              </span>
+            ) : searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
@@ -795,7 +956,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
               >
                 <X size={14} strokeWidth={1.75} />
               </button>
-            )}
+            ) : null}
           </div>
 
           {/* Controls: Department filter + Type filter + View Switcher */}
@@ -972,6 +1133,7 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                 manuals={cat.systems_manuals}
                 categoryId={cat.id}
                 canManage={canManage}
+                pdfMatches={activePdfMatches}
                 onEdit={handleOpenEditModal}
                 onDelete={handleDelete}
                 onOpenPdf={handleOpenPdfViewer}
@@ -1078,6 +1240,9 @@ export default function SystemsClient({ categories }: SystemsClientProps) {
                             </span>
                           )}
                         </div>
+                        {activePdfMatches[sys.id] && (
+                          <PdfMatchCallout match={activePdfMatches[sys.id]} />
+                        )}
                       </div>
 
                       {/* Card Footer: Action Group */}

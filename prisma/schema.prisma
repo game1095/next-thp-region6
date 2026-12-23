@@ -99,6 +99,8 @@ model documents {
   document_acknowledgements document_acknowledgements[]
   document_files            document_files[]
   document_links            document_links[]
+  pdf_index_jobs            pdf_index_jobs[]
+  pdf_search_chunks         pdf_search_chunks[]
   users                     users?                      @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   departments               departments?                @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   document_types            document_types?             @relation(fields: [doc_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -178,8 +180,10 @@ model systems_manuals {
   is_active         Boolean?           @default(true)
   created_by        Int?
   created_at        DateTime?          @default(now()) @db.Timestamp(6)
-  system_categories system_categories? @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  users             users?             @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  system_categories system_categories?  @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users             users?              @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pdf_index_jobs    pdf_index_jobs[]
+  pdf_search_chunks pdf_search_chunks[]
 }
 
 model users {
@@ -287,6 +291,57 @@ model executives {
   @@index([position_id, display_order], map: "idx_executives_position_order")
   @@index([is_active], map: "idx_executives_is_active")
   @@index([image_url], map: "idx_executives_image_url")
+}
+
+model pdf_index_jobs {
+  id                Int                 @id @default(autoincrement())
+  source_type       String              @db.VarChar(20)
+  source_id         Int
+  document_id       Int?
+  system_manual_id  Int?
+  file_url          String
+  file_name         String              @db.VarChar(255)
+  file_sha256       String?             @db.VarChar(64)
+  status            String              @default("pending") @db.VarChar(20)
+  extraction_method String?             @db.VarChar(20)
+  page_count        Int                 @default(0)
+  indexed_pages     Int                 @default(0)
+  ocr_pages         Int                 @default(0)
+  error_message     String?
+  indexed_at        DateTime?           @db.Timestamp(6)
+  updated_at        DateTime            @default(now()) @updatedAt @db.Timestamp(6)
+  documents         documents?          @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  systems_manuals   systems_manuals?    @relation(fields: [system_manual_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  pdf_search_chunks pdf_search_chunks[]
+
+  @@unique([source_type, source_id], map: "uq_pdf_index_jobs_source")
+  @@index([status], map: "idx_pdf_index_jobs_status")
+  @@index([document_id], map: "idx_pdf_index_jobs_doc_id")
+  @@index([system_manual_id], map: "idx_pdf_index_jobs_manual_id")
+}
+
+model pdf_search_chunks {
+  id               Int              @id @default(autoincrement())
+  job_id           Int
+  source_type      String           @db.VarChar(20)
+  source_id        Int
+  document_id      Int?
+  system_manual_id Int?
+  page_number      Int
+  chunk_index      Int              @default(0)
+  content          String
+  search_tokens    String
+  embedding        Float[]          @default([])
+  used_ocr         Boolean          @default(false)
+  created_at       DateTime         @default(now()) @db.Timestamp(6)
+  pdf_index_jobs   pdf_index_jobs   @relation(fields: [job_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  documents        documents?       @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  systems_manuals  systems_manuals? @relation(fields: [system_manual_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([job_id, page_number, chunk_index], map: "uq_pdf_search_chunks_page_chunk")
+  @@index([source_type, source_id], map: "idx_pdf_search_chunks_source")
+  @@index([document_id], map: "idx_pdf_search_chunks_doc_id")
+  @@index([system_manual_id], map: "idx_pdf_search_chunks_manual_id")
 }
 
 enum executive_branch {

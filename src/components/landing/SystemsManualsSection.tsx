@@ -17,15 +17,20 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileSearch,
   FileText,
   FolderOpen,
   LayoutGrid,
   List,
+  Loader2,
   RotateCcw,
+  ScanText,
   Search,
   Star,
   X,
 } from "lucide-react";
+import { searchSystemManualPdfs } from "@/actions/pdf-search";
+import type { DocumentPdfMatchItem } from "@/hooks/useDocuments";
 import {
   getTactileDeptStyle,
   UNIVERSAL_SEARCH_EVENT,
@@ -201,6 +206,36 @@ function shortenDepartmentName(name: string): string {
   return `${cleaned.slice(0, 18)}ฯ`;
 }
 
+function renderManualPdfSnippet(snippet: string, matchedTerms: string[]) {
+  if (!snippet || matchedTerms.length === 0) return snippet;
+  const escaped = matchedTerms
+    .filter((t) => t.trim().length > 0)
+    .sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (escaped.length === 0) return snippet;
+
+  const regex = new RegExp(`(${escaped.join("|")})`, "gi");
+  const parts = snippet.split(regex);
+  const highlighted = new Set<string>();
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1) {
+      const lower = part.toLowerCase();
+      if (!highlighted.has(lower)) {
+        highlighted.add(lower);
+        return (
+          <mark
+            key={idx}
+            className="rounded bg-[#FFD43B] px-1 font-bold text-[#18181B]"
+          >
+            {part}
+          </mark>
+        );
+      }
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 /**
  * Systems & Manuals Section — Airy Tactile Pop Toybox Launcher (landing.md V3.1)
  * - Single clean Tactile Section Shell (Sunshine top ribbon, generous whitespace)
@@ -244,6 +279,48 @@ export default function SystemsManualsSection({
     url: string;
     title: string;
   } | null>(null);
+  const [pdfMatchState, setPdfMatchState] = useState<{
+    query: string;
+    matches: Record<number, DocumentPdfMatchItem>;
+  }>({ query: "", matches: {} });
+  const [isPdfSearching, setIsPdfSearching] = useState(false);
+
+  const trimmedRawQuery = searchQuery.trim();
+  const hasPdfSearchQuery = trimmedRawQuery.length >= 2;
+
+  useEffect(() => {
+    if (!hasPdfSearchQuery) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      setIsPdfSearching(true);
+      try {
+        const res = await searchSystemManualPdfs(trimmedRawQuery);
+        if (!cancelled) {
+          setPdfMatchState({ query: trimmedRawQuery, matches: res });
+        }
+      } catch (err) {
+        console.error("System manual PDF search error:", err);
+      } finally {
+        if (!cancelled) {
+          setIsPdfSearching(false);
+        }
+      }
+    }, 280);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [hasPdfSearchQuery, trimmedRawQuery]);
+
+  const activePdfMatches = useMemo<Record<number, DocumentPdfMatchItem>>(
+    () =>
+      hasPdfSearchQuery && pdfMatchState.query === trimmedRawQuery
+        ? pdfMatchState.matches
+        : {},
+    [hasPdfSearchQuery, pdfMatchState, trimmedRawQuery]
+  );
+  const effectivePdfSearching = hasPdfSearchQuery && isPdfSearching;
 
   // Build department groups combining all active departments + system_categories
   const departmentGroups = useMemo<DepartmentGroup[]>(() => {
@@ -389,11 +466,12 @@ export default function SystemsManualsSection({
         const matchDept =
           item.departmentCode.toLowerCase().includes(q) ||
           item.departmentName.toLowerCase().includes(q);
-        if (!matchTitle && !matchCat && !matchDept) return false;
+        const matchPdf = Boolean(activePdfMatches[item.id]);
+        if (!matchTitle && !matchCat && !matchDept && !matchPdf) return false;
       }
       return true;
     },
-    [kindFilter]
+    [kindFilter, activePdfMatches]
   );
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
@@ -445,7 +523,8 @@ export default function SystemsManualsSection({
           const matchDept =
             item.departmentCode.toLowerCase().includes(trimmedQuery) ||
             item.departmentName.toLowerCase().includes(trimmedQuery);
-          return matchTitle || matchCat || matchDept;
+          const matchPdf = Boolean(activePdfMatches[item.id]);
+          return matchTitle || matchCat || matchDept || matchPdf;
         })
       : scopeSource;
 
@@ -459,7 +538,7 @@ export default function SystemsManualsSection({
       SYSTEM: scopedByCat.filter((i) => Boolean(i.link_url)).length,
       MANUAL: scopedByCat.filter((i) => Boolean(i.manual_file_url)).length,
     };
-  }, [activeCategoryId, activeGroup, allItems, trimmedQuery]);
+  }, [activeCategoryId, activeGroup, activePdfMatches, allItems, trimmedQuery]);
 
   const displayedItems = useMemo<EnrichedSystemItem[]>(() => {
     const source = activeGroup ? activeGroup.items : allItems;
@@ -1090,13 +1169,17 @@ export default function SystemsManualsSection({
                         }}
                         placeholder={
                           activeGroup
-                            ? `ค้นหาใน ${activeGroup.code} ${activeGroup.shortLabel}...`
-                            : "ค้นหาระบบงาน หรือคู่มือ..."
+                            ? `ค้นหาใน ${activeGroup.code} หรือข้อความใน PDF...`
+                            : "ค้นหาระบบงาน, คู่มือ, หรือข้อความใน PDF..."
                         }
                         aria-label="ค้นหาระบบงานหรือคู่มือ"
                         className="h-11 w-full rounded-2xl border-2 border-[#18181B] bg-white pr-9 pl-10 text-[13.5px] font-medium text-[#18181B] shadow-[3px_3px_0px_#18181B] placeholder:text-neutral-400 transition-colors focus:bg-[#FFD43B]/15 focus:outline-none focus:ring-4 focus:ring-[#FF3B30]/40"
                       />
-                      {searchQuery && (
+                      {effectivePdfSearching ? (
+                        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#18181B]">
+                          <Loader2 size={14} className="animate-spin" />
+                        </span>
+                      ) : searchQuery ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1108,7 +1191,7 @@ export default function SystemsManualsSection({
                         >
                           <X size={14} strokeWidth={2.4} />
                         </button>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* Tactile Segmented Controls */}
@@ -1342,6 +1425,62 @@ export default function SystemsManualsSection({
                                   >
                                     {item.title}
                                   </h4>
+                                  {activePdfMatches[item.id] && (() => {
+                                    const m = activePdfMatches[item.id];
+                                    const extraPages = (m.matchedPages || []).filter(
+                                      (p) => p !== m.pageNumber
+                                    );
+                                    const targetUrl = item.manual_file_url || m.fileUrl;
+                                    return (
+                                      <div className="mt-1.5 flex flex-col gap-1 rounded-xl border border-[#18181B]/15 bg-[#FEF08A]/55 px-2.5 py-1.5">
+                                        {m.snippet && (
+                                          <p className="line-clamp-1 text-[11.5px] leading-snug text-[#18181B]">
+                                            {renderManualPdfSnippet(m.snippet, m.matchedTerms)}
+                                          </p>
+                                        )}
+                                        <div className="flex flex-wrap items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPdfPreview({
+                                                url: `${targetUrl}#page=${m.pageNumber}`,
+                                                title: `${item.title} — หน้า ${m.pageNumber}`,
+                                              })
+                                            }
+                                            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#18181B] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FFD43B] transition-colors hover:bg-[#FF3B30] hover:text-white"
+                                          >
+                                            <FileSearch size={10} />
+                                            <span>หน้า {m.pageNumber}</span>
+                                          </button>
+                                          {extraPages.slice(0, 2).map((p) => (
+                                            <button
+                                              key={p}
+                                              type="button"
+                                              onClick={() =>
+                                                setPdfPreview({
+                                                  url: `${targetUrl}#page=${p}`,
+                                                  title: `${item.title} — หน้า ${p}`,
+                                                })
+                                              }
+                                              className="inline-flex cursor-pointer items-center rounded-md border border-[#18181B]/25 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
+                                            >
+                                              หน้า {p}
+                                            </button>
+                                          ))}
+                                          {extraPages.length > 2 && (
+                                            <span className="font-mono text-[10px] font-semibold text-neutral-600">
+                                              +{extraPages.length - 2} หน้า
+                                            </span>
+                                          )}
+                                          {m.usedOcr && (
+                                            <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-neutral-600">
+                                              · <ScanText size={10} /> OCR
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </div>
 
@@ -1566,6 +1705,63 @@ export default function SystemsManualsSection({
                                     ? `หมวดหมู่: ${item.categoryName}`
                                     : item.departmentName}
                                 </p>
+
+                                {activePdfMatches[item.id] && (() => {
+                                  const m = activePdfMatches[item.id];
+                                  const extraPages = (m.matchedPages || []).filter(
+                                    (p) => p !== m.pageNumber
+                                  );
+                                  const targetUrl = item.manual_file_url || m.fileUrl;
+                                  return (
+                                    <div className="mt-2.5 flex flex-col gap-1.5 rounded-xl border border-[#18181B]/15 bg-[#FEF08A]/55 px-2.5 py-2">
+                                      {m.snippet && (
+                                        <p className="line-clamp-1 text-[11.5px] leading-snug text-[#18181B]">
+                                          {renderManualPdfSnippet(m.snippet, m.matchedTerms)}
+                                        </p>
+                                      )}
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPdfPreview({
+                                              url: `${targetUrl}#page=${m.pageNumber}`,
+                                              title: `${item.title} — หน้า ${m.pageNumber}`,
+                                            })
+                                          }
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#18181B] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FFD43B] transition-colors hover:bg-[#FF3B30] hover:text-white"
+                                        >
+                                          <FileSearch size={10} />
+                                          <span>หน้า {m.pageNumber}</span>
+                                        </button>
+                                        {extraPages.slice(0, 2).map((p) => (
+                                          <button
+                                            key={p}
+                                            type="button"
+                                            onClick={() =>
+                                              setPdfPreview({
+                                                url: `${targetUrl}#page=${p}`,
+                                                title: `${item.title} — หน้า ${p}`,
+                                              })
+                                            }
+                                            className="inline-flex cursor-pointer items-center rounded-md border border-[#18181B]/25 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#18181B] transition-colors hover:bg-[#FFD43B]"
+                                          >
+                                            หน้า {p}
+                                          </button>
+                                        ))}
+                                        {extraPages.length > 2 && (
+                                          <span className="font-mono text-[10px] font-semibold text-neutral-600">
+                                            +{extraPages.length - 2} หน้า
+                                          </span>
+                                        )}
+                                        {m.usedOcr && (
+                                          <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-neutral-600">
+                                            · <ScanText size={10} /> OCR
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E4E4E7] pt-3.5">

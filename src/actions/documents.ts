@@ -20,6 +20,20 @@ import {
 } from '@/lib/storage';
 import { isSafeHttpUrl, sanitizeRichHtml } from '@/lib/sanitize';
 import { assertServerActionGuard } from '@/lib/action-guard';
+import {
+  deletePdfIndexForDocuments,
+  scheduleDocumentPdfIndexing,
+  syncDocumentPdfIndexesAfterFileUpdate,
+} from '@/lib/pdf-indexer';
+import {
+  getDepartmentSequenceFloor,
+  getDepartmentsSequenceFloors,
+  recordDepartmentSequenceHwm,
+} from '@/lib/doc-sequence-server';
+import {
+  findDocumentPdfMatches,
+  type DocumentPdfMatch,
+} from '@/lib/pdf-document-match';
 import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
 import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 import {
@@ -294,12 +308,26 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     where.response_type = responseType;
   }
 
+  let pdfMatchMap = new Map<number, DocumentPdfMatch>();
   if (keyword && keyword.trim() !== '') {
     const q = keyword.trim();
+    const isDirectDocNoLookup = /^ปข\.\s*6/i.test(q);
+    if (status !== 'trash' && q.length >= 2 && !isDirectDocNoLookup) {
+      const scopedDeptId =
+        typeof where.department_id === 'number' && where.department_id > 0
+          ? where.department_id
+          : null;
+      pdfMatchMap = await findDocumentPdfMatches(q, {
+        departmentId: scopedDeptId,
+        onlyPublished: where.is_published === true,
+      });
+    }
+    const pdfDocIds = Array.from(pdfMatchMap.keys());
     where.OR = [
       { doc_no: { contains: q, mode: 'insensitive' } },
       { title: { contains: q, mode: 'insensitive' } },
       { content: { contains: q, mode: 'insensitive' } },
+      ...(pdfDocIds.length > 0 ? [{ id: { in: pdfDocIds } }] : []),
     ];
   }
 
@@ -382,8 +410,13 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     }),
   ]);
 
+  const documentsWithPdfMatches = documents.map((doc) => ({
+    ...doc,
+    pdf_match: pdfMatchMap.get(doc.id) ?? null,
+  }));
+
   return {
-    documents,
+    documents: documentsWithPdfMatches,
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -517,6 +550,8 @@ export interface CreateDocumentInput {
   files?: { file_name: string; file_url: string; file_size_kb?: number }[];
   links?: { link_title?: string; link_url: string }[];
   target_local_pos?: number[];
+  /** Set true when the caller explicitly runs synchronous OCR indexing with UI progress. */
+  skipBackgroundIndex?: boolean;
 }
 
 function parseOptionalDateOnly(value?: string | null): Date | null {
@@ -792,26 +827,28 @@ export async function createDocument(input: CreateDocumentInput) {
       let autoAdjusted = false;
 
       if (isAutoDocNo || safeDocNo) {
-        const [department, activeNumberedDeptDocs] = await Promise.all([
-          tx.departments.findUnique({
-            where: { id: targetDeptId },
-            select: { id: true, code: true, is_active: true },
-          }),
-          tx.documents.findMany({
-            where: {
-              department_id: targetDeptId,
-              deleted_at: null,
-              doc_no: { not: null },
-            },
-            select: {
-              id: true,
-              doc_no: true,
-              title: true,
-              doc_date: true,
-              created_at: true,
-            },
-          }),
-        ]);
+        const [department, activeNumberedDeptDocs, sequenceFloor] =
+          await Promise.all([
+            tx.departments.findUnique({
+              where: { id: targetDeptId },
+              select: { id: true, code: true, is_active: true },
+            }),
+            tx.documents.findMany({
+              where: {
+                department_id: targetDeptId,
+                deleted_at: null,
+                doc_no: { not: null },
+              },
+              select: {
+                id: true,
+                doc_no: true,
+                title: true,
+                doc_date: true,
+                created_at: true,
+              },
+            }),
+            getDepartmentSequenceFloor(tx, targetDeptId, targetBeYear),
+          ]);
 
         if (!department || department.is_active === false) {
           throw new Error('ไม่พบข้อมูลส่วนงาน หรือส่วนงานถูกปิดใช้งาน');
@@ -821,6 +858,7 @@ export async function createDocument(input: CreateDocumentInput) {
           activeNumberedDeptDocs,
           department.code,
           targetBeYear,
+          sequenceFloor,
         );
 
         if (isAutoDocNo) {
@@ -831,7 +869,11 @@ export async function createDocument(input: CreateDocumentInput) {
               safeDocNo,
               activeNumberedDeptDocs,
             );
-            if (conflict) {
+            const isBehindMonotonicFloor =
+              parsedRequestedDocNo !== null &&
+              parsedRequestedDocNo.beYear === targetBeYear &&
+              parsedRequestedDocNo.sequence < deptSummary.nextSequence;
+            if (conflict || isBehindMonotonicFloor) {
               resolvedDocNo = deptSummary.nextDocNo;
               autoAdjusted = resolvedDocNo !== safeDocNo;
             }
@@ -899,6 +941,10 @@ export async function createDocument(input: CreateDocumentInput) {
         },
       });
 
+      if (resolvedDocNo) {
+        await recordDepartmentSequenceHwm(tx, targetDeptId, resolvedDocNo);
+      }
+
       return { created, resolvedDocNo, autoAdjusted };
     });
 
@@ -931,6 +977,10 @@ export async function createDocument(input: CreateDocumentInput) {
     },
   });
 
+  if (input.files && input.files.length > 0 && !input.skipBackgroundIndex) {
+    scheduleDocumentPdfIndexing(document.id);
+  }
+
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
@@ -962,6 +1012,7 @@ export interface UpdateDocumentInput {
   files?: { file_name: string; file_url: string; file_size_kb?: number }[];
   links?: { link_title?: string; link_url: string }[];
   target_local_pos?: number[];
+  skipBackgroundIndex?: boolean;
 }
 
 export async function updateDocument(input: UpdateDocumentInput) {
@@ -1157,6 +1208,8 @@ export async function updateDocument(input: UpdateDocumentInput) {
           `เลขที่เอกสาร "${effectiveDocNo}" ซ้ำกับเอกสารอื่นในส่วนงานนี้ (เรื่อง: "${shortTitle}") กรุณาตรวจสอบเลขที่เอกสารอีกครั้ง`,
         );
       }
+
+      await recordDepartmentSequenceHwm(tx, targetDeptId, effectiveDocNo);
     }
 
     await tx.documents.update({
@@ -1197,6 +1250,11 @@ export async function updateDocument(input: UpdateDocumentInput) {
           })),
         });
       }
+      const nextFiles = await tx.document_files.findMany({
+        where: { document_id: input.id },
+        select: { id: true, file_url: true, file_name: true },
+      });
+      await syncDocumentPdfIndexesAfterFileUpdate(tx, input.id, nextFiles);
     }
 
     if (input.links !== undefined) {
@@ -1273,6 +1331,10 @@ export async function updateDocument(input: UpdateDocumentInput) {
     },
   });
 
+  if (!input.skipBackgroundIndex) {
+    scheduleDocumentPdfIndexing(input.id);
+  }
+
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
@@ -1304,9 +1366,13 @@ export async function softDeleteDocument(id: number) {
     throw new Error('ท่านไม่มีสิทธิ์ลบเอกสารของส่วนงานอื่น');
   }
 
-  await prisma.documents.update({
-    where: { id },
-    data: { deleted_at: new Date() },
+  await prisma.$transaction(async (tx) => {
+    await recordDepartmentSequenceHwm(tx, doc.department_id, doc.doc_no);
+    await deletePdfIndexForDocuments(tx, [id]);
+    await tx.documents.update({
+      where: { id },
+      data: { deleted_at: new Date() },
+    });
   });
 
   // Audit Log
@@ -1494,7 +1560,7 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
 
   const targetDocs = await prisma.documents.findMany({
     where: scopeWhere,
-    select: { id: true, title: true, doc_no: true },
+    select: { id: true, title: true, doc_no: true, department_id: true },
   });
 
   if (targetDocs.length === 0) {
@@ -1503,12 +1569,18 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
 
   const allowedIds = targetDocs.map((d) => d.id);
 
-  await prisma.documents.updateMany({
-    where: { id: { in: allowedIds } },
-    data: {
-      deleted_at: new Date(),
-      updated_at: new Date(),
-    },
+  await prisma.$transaction(async (tx) => {
+    for (const d of targetDocs) {
+      await recordDepartmentSequenceHwm(tx, d.department_id, d.doc_no);
+    }
+    await deletePdfIndexForDocuments(tx, allowedIds);
+    await tx.documents.updateMany({
+      where: { id: { in: allowedIds } },
+      data: {
+        deleted_at: new Date(),
+        updated_at: new Date(),
+      },
+    });
   });
 
   await logAudit({
@@ -1624,6 +1696,9 @@ export async function restoreDocument(id: number) {
     },
   });
 
+  // Re-index PDF attachments automatically when restored from Trash
+  scheduleDocumentPdfIndexing(id);
+
   revalidatePath('/');
   revalidatePath('/dashboard');
   revalidatePath('/documents');
@@ -1671,9 +1746,19 @@ export async function hardDeleteDocument(id: number) {
       .filter((u): u is string => Boolean(u)),
   ];
 
-  // Permanent Delete (Hard Delete from DB first so DB failure never orphans records)
-  await prisma.documents.delete({
-    where: { id },
+  // Permanent Delete (preserve sequence high-water-mark atomically so numbering never rolls back)
+  await prisma.$transaction(async (tx) => {
+    if (doc.department_id && doc.doc_no) {
+      const parsed = parseDepartmentDocNo(doc.doc_no);
+      if (parsed) {
+        await acquireDepartmentDocNoLock(tx, doc.department_id, parsed.beYear);
+      }
+      await recordDepartmentSequenceHwm(tx, doc.department_id, doc.doc_no);
+    }
+    await deletePdfIndexForDocuments(tx, [id]);
+    await tx.documents.delete({
+      where: { id },
+    });
   });
 
   // Clean up unreferenced physical files from private storage (and legacy public/uploads)
@@ -2191,6 +2276,7 @@ export interface PublicDocumentItem {
     id: number;
     full_name: string;
   } | null;
+  pdf_match?: DocumentPdfMatch | null;
 }
 
 export interface PublicDocumentsQueryResult {
@@ -2350,13 +2436,29 @@ export async function getPublicDocuments(
       andConditions.push({ priority });
     }
 
+    let pdfMatchMap = new Map<number, DocumentPdfMatch>();
     if (keyword && keyword.trim() !== '') {
       const q = keyword.trim();
+      const isDirectDocNoLookup = /^ปข\.\s*6/i.test(q);
+      if (q.length >= 2 && !isDirectDocNoLookup) {
+        const singleDeptId =
+          validDeptIds.length === 1
+            ? validDeptIds[0]
+            : departmentId && departmentId > 0
+              ? departmentId
+              : null;
+        pdfMatchMap = await findDocumentPdfMatches(q, {
+          departmentId: singleDeptId,
+          onlyPublished: true,
+        });
+      }
+      const pdfDocIds = Array.from(pdfMatchMap.keys());
       andConditions.push({
         OR: [
           { doc_no: { contains: q, mode: 'insensitive' } },
           { title: { contains: q, mode: 'insensitive' } },
           { content: { contains: q, mode: 'insensitive' } },
+          ...(pdfDocIds.length > 0 ? [{ id: { in: pdfDocIds } }] : []),
         ],
       });
     }
@@ -2460,6 +2562,7 @@ export async function getPublicDocuments(
       document_files: doc.document_files,
       document_links: doc.document_links,
       users: doc.users,
+      pdf_match: pdfMatchMap.get(doc.id) ?? null,
     }));
 
     return {
@@ -2945,7 +3048,7 @@ export async function getNextDepartmentDocNo(
       ? beYear
       : getCurrentBangkokBeYear();
 
-  const [department, deptDocs] = await Promise.all([
+  const [department, deptDocs, sequenceFloor] = await Promise.all([
     prisma.departments.findUnique({
       where: { id: targetDeptId },
       select: { id: true, code: true, name: true, is_active: true },
@@ -2964,6 +3067,7 @@ export async function getNextDepartmentDocNo(
         created_at: true,
       },
     }),
+    getDepartmentSequenceFloor(prisma, targetDeptId, targetBeYear),
   ]);
 
   if (!department || department.is_active === false) {
@@ -2974,6 +3078,7 @@ export async function getNextDepartmentDocNo(
     deptDocs,
     department.code,
     targetBeYear,
+    sequenceFloor,
   );
 
   return {
@@ -3130,6 +3235,12 @@ export async function getDocumentRegistry(
 
   const availableYears = Array.from(yearSet).sort((a, b) => b - a);
 
+  const sequenceFloorsByDept = await getDepartmentsSequenceFloors(
+    prisma,
+    activeDepartments.map((d) => d.id),
+    summaryBeYear,
+  );
+
   // 2. Build per-department latest & next document number summaries (reusing pre-parsed metadata)
   const departmentSummaries: RegistryDepartmentSummaryItem[] =
     activeDepartments.map((dept) => {
@@ -3138,6 +3249,7 @@ export async function getDocumentRegistry(
         deptRows,
         dept.code,
         summaryBeYear,
+        sequenceFloorsByDept.get(dept.id) ?? 0,
       );
       return {
         departmentId: dept.id,

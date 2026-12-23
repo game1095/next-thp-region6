@@ -91,8 +91,7 @@ export default function ManagementHeader({
     if (path.startsWith("/admin/popups")) return "ป๊อปอัปต้อนรับหน้าแรก";
     if (path.startsWith("/admin/executives")) return "ทำเนียบผู้บริหาร ปข.6";
     if (path.startsWith("/admin/logs")) return "ประวัติการใช้งาน";
-    if (path.startsWith("/admin/architecture"))
-      return "โครงสร้างฐานข้อมูล & คู่มือติดตั้ง";
+    if (path.startsWith("/admin/search-index")) return "ดัชนีค้นหาไฟล์ PDF";
     if (path.startsWith("/admin")) return "ผู้ดูแลระบบ";
     return "ระบบบริหารจัดการ";
   };

@@ -9,6 +9,7 @@ import {
 } from '@/actions/admin';
 import { getWelcomePopupsAdmin } from '@/actions/welcome-popup';
 import { getExecutivesAdmin } from '@/actions/executives';
+import { getPdfIndexDashboardAdmin } from '@/actions/pdf-search';
 import { getUploadPolicies } from '@/lib/upload-policy-server';
 import AdminClient, { type AdminSection } from '../AdminClient';
 
@@ -23,7 +24,7 @@ const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   uploads: 'uploads',
   popups: 'popups',
   logs: 'logs',
-  architecture: 'architecture',
+  'search-index': 'search_index',
 };
 
 const DEPARTMENT_ALLOWED_SECTIONS = new Set<AdminSection>([
@@ -188,77 +189,14 @@ export default async function AdminSectionPage({
     return <AdminClient section="logs" auditLogs={auditLogs as any} />;
   }
 
-  if (activeSection === 'architecture') {
-    let tableCounts: Record<string, number> = {};
-    try {
-      const [
-        departments,
-        local_pos,
-        users,
-        document_types,
-        documents,
-        document_files,
-        document_links,
-        document_acknowledgements,
-        news,
-        news_images,
-        system_categories,
-        systems_manuals,
-        system_configs,
-        audit_logs,
-        welcome_popups,
-        welcome_popup_images,
-        office_contacts,
-        executive_positions,
-        executives,
-      ] = await Promise.all([
-        prisma.departments.count(),
-        prisma.local_pos.count(),
-        prisma.users.count(),
-        prisma.document_types.count(),
-        prisma.documents.count(),
-        prisma.document_files.count(),
-        prisma.document_links.count(),
-        prisma.document_acknowledgements.count(),
-        prisma.news.count(),
-        prisma.news_images.count(),
-        prisma.system_categories.count(),
-        prisma.systems_manuals.count(),
-        prisma.system_configs.count(),
-        prisma.audit_logs.count(),
-        prisma.welcome_popups.count(),
-        prisma.welcome_popup_images.count(),
-        prisma.office_contacts.count(),
-        prisma.executive_positions.count(),
-        prisma.executives.count(),
-      ]);
-
-      tableCounts = {
-        departments,
-        local_pos,
-        users,
-        document_types,
-        documents,
-        document_files,
-        document_links,
-        document_acknowledgements,
-        news,
-        news_images,
-        system_categories,
-        systems_manuals,
-        system_configs,
-        audit_logs,
-        welcome_popups,
-        welcome_popup_images,
-        office_contacts,
-        executive_positions,
-        executives,
-      };
-    } catch (err) {
-      console.error('[admin/architecture] Failed to fetch live table counts:', err);
-    }
-
-    return <AdminClient section="architecture" tableCounts={tableCounts} />;
+  if (activeSection === 'search_index') {
+    const initialPdfIndexData = await getPdfIndexDashboardAdmin();
+    return (
+      <AdminClient
+        section="search_index"
+        initialPdfIndexData={initialPdfIndexData}
+      />
+    );
   }
 
   redirect('/admin/users');

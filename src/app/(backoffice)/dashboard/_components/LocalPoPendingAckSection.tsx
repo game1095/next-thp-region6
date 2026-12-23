@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { doc_priority, doc_response_type } from "@prisma/client";
 import { motion } from "framer-motion";
 import CircularProgress from "@/components/ui/Spinner";
+import { searchLocalPoPendingPdfMatches } from "@/actions/dashboard";
+import type { DocumentPdfMatchItem } from "@/hooks/useDocuments";
+import PdfMatchCallout from "@/components/shared/PdfMatchCallout";
 import {
   Clock3,
   CheckCircle2,
@@ -121,6 +124,52 @@ export default function LocalPoPendingAckSection({
     "all" | "acknowledge_only" | "file_response" | "urgent"
   >("all");
   const [expanded, setExpanded] = useState(false);
+  const [pdfMatchState, setPdfMatchState] = useState<{
+    query: string;
+    matches: Record<number, DocumentPdfMatchItem>;
+  }>({ query: "", matches: {} });
+  const [isPdfSearching, setIsPdfSearching] = useState(false);
+
+  const trimmedQuery = searchQuery.trim();
+  const hasPdfSearchQuery = trimmedQuery.length >= 2;
+
+  useEffect(() => {
+    if (!hasPdfSearchQuery) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      setIsPdfSearching(true);
+      try {
+        const res = await searchLocalPoPendingPdfMatches(trimmedQuery);
+        if (!cancelled) {
+          setPdfMatchState({ query: trimmedQuery, matches: res });
+        }
+      } catch (err) {
+        console.error("Pending PDF OCR search error:", err);
+      } finally {
+        if (!cancelled) {
+          setIsPdfSearching(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [hasPdfSearchQuery, trimmedQuery]);
+
+  const activePdfMatches = useMemo<Record<number, DocumentPdfMatchItem>>(
+    () =>
+      hasPdfSearchQuery && pdfMatchState.query === trimmedQuery
+        ? pdfMatchState.matches
+        : {},
+    [hasPdfSearchQuery, pdfMatchState, trimmedQuery],
+  );
+  const effectivePdfSearching = hasPdfSearchQuery && isPdfSearching;
 
   // Pre-compute due-date metadata once in O(N) instead of inside O(N log N) sort & row renders
   const dueMetaByDocId = useMemo(() => {
@@ -217,10 +266,11 @@ export default function LocalPoPendingAckSection({
         (doc.departments?.name &&
           doc.departments.name.toLowerCase().includes(q)) ||
         (doc.document_types?.name &&
-          doc.document_types.name.toLowerCase().includes(q))
+          doc.document_types.name.toLowerCase().includes(q)) ||
+        Boolean(activePdfMatches[doc.id])
       );
     });
-  }, [sortedDocs, effectiveFilter, searchQuery]);
+  }, [sortedDocs, effectiveFilter, searchQuery, activePdfMatches]);
 
   const hasMore = filteredDocs.length > INITIAL_VISIBLE_LIMIT;
   const visibleDocs = expanded
@@ -380,10 +430,14 @@ export default function LocalPoPendingAckSection({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาในรายการที่รอดำเนินการ..."
+                  placeholder="ค้นหาชื่อเรื่อง หรือข้อความใน PDF / OCR..."
                   className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
-                {searchQuery && (
+                {effectivePdfSearching ? (
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                    <CircularProgress size={12} sx={{ color: "#0284c7" }} />
+                  </span>
+                ) : searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
@@ -392,7 +446,7 @@ export default function LocalPoPendingAckSection({
                   >
                     <X size={13} strokeWidth={1.75} />
                   </button>
-                )}
+                ) : null}
               </div>
             )}
           </div>
@@ -506,6 +560,9 @@ export default function LocalPoPendingAckSection({
                           <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors line-clamp-1">
                             {doc.title}
                           </span>
+                          {activePdfMatches[doc.id] && (
+                            <PdfMatchCallout match={activePdfMatches[doc.id]} />
+                          )}
                           {(filesCount > 0 || linksCount > 0) && (
                             <div className="flex items-center gap-2.5 mt-0.5">
                               {filesCount > 0 && (
@@ -613,6 +670,12 @@ export default function LocalPoPendingAckSection({
                     <p className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 leading-snug line-clamp-2">
                       {doc.title}
                     </p>
+                    {activePdfMatches[doc.id] && (
+                      <PdfMatchCallout
+                        match={activePdfMatches[doc.id]}
+                        className="mt-1.5"
+                      />
+                    )}
                     {doc.due_date && (
                       <div className="pt-1">
                         <DueDateBadge
