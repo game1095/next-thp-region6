@@ -30,6 +30,7 @@ export default function ManagementLayout({
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   const canChangeOwnPassword =
+    session?.user?.role === "admin" ||
     session?.user?.role === "local_po_user" ||
     session?.user?.role === "department_user";
 

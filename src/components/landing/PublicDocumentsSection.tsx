@@ -641,13 +641,20 @@ export default function PublicDocumentsSection({
   });
   const [sorting, setSorting] = useState<SortingState>([]);
 
-  // Reader & PDF Preview modal states
+  // Reader & Multi-PDF Preview modal states
   const [selectedDoc, setSelectedDoc] = useState<PublicDocumentItem | null>(
     null,
   );
   const [pdfPreview, setPdfPreview] = useState<{
-    url: string;
-    title: string;
+    doc: PublicDocumentItem;
+    files: Array<{
+      id?: number;
+      file_name: string;
+      file_url: string;
+      file_size_kb?: number | null;
+    }>;
+    activeIndex: number;
+    initialPage?: number;
   } | null>(null);
 
   // Listen for Hero Universal Search events
@@ -813,11 +820,12 @@ export default function PublicDocumentsSection({
   }, []);
 
   const handleOpenFirstPdf = useCallback((doc: PublicDocumentItem) => {
-    const firstPdf = doc.document_files.find(isPdfFile);
-    if (firstPdf) {
+    const pdfFiles = doc.document_files.filter(isPdfFile);
+    if (pdfFiles.length > 0) {
       setPdfPreview({
-        url: firstPdf.file_url,
-        title: `${doc.doc_no ? `[${doc.doc_no}] ` : ""}${firstPdf.file_name}`,
+        doc,
+        files: pdfFiles,
+        activeIndex: 0,
       });
     } else {
       setSelectedDoc(doc);
@@ -829,10 +837,34 @@ export default function PublicDocumentsSection({
       const match = doc.pdf_match;
       if (!match) return;
       const page = targetPage ?? match.pageNumber;
-      setPdfPreview({
-        url: `${sanitizeHref(match.fileUrl)}#page=${page}`,
-        title: `${doc.doc_no ? `[${doc.doc_no}] ` : ""}${match.fileName} — หน้า ${page}`,
-      });
+      const pdfFiles = doc.document_files.filter(isPdfFile);
+      const matchedIdx = pdfFiles.findIndex(
+        (f) => f.file_url === match.fileUrl || f.file_name === match.fileName,
+      );
+      if (matchedIdx >= 0) {
+        setPdfPreview({
+          doc,
+          files: pdfFiles,
+          activeIndex: matchedIdx,
+          initialPage: page,
+        });
+      } else {
+        const mergedFiles = [
+          {
+            id: -1,
+            file_name: match.fileName,
+            file_url: match.fileUrl,
+            file_size_kb: null,
+          },
+          ...pdfFiles,
+        ];
+        setPdfPreview({
+          doc,
+          files: mergedFiles,
+          activeIndex: 0,
+          initialPage: page,
+        });
+      }
     },
     [],
   );
@@ -2428,12 +2460,26 @@ export default function PublicDocumentsSection({
                                 {pdf && (
                                   <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
+                                      const pdfFiles =
+                                        selectedDoc.document_files.filter(
+                                          isPdfFile,
+                                        );
+                                      const idx = Math.max(
+                                        0,
+                                        pdfFiles.findIndex(
+                                          (f) => f.id === file.id,
+                                        ),
+                                      );
                                       setPdfPreview({
-                                        url: file.file_url,
-                                        title: file.file_name,
-                                      })
-                                    }
+                                        doc: selectedDoc,
+                                        files:
+                                          pdfFiles.length > 0
+                                            ? pdfFiles
+                                            : [file],
+                                        activeIndex: idx,
+                                      });
+                                    }}
                                     className="tactile-btn-xs inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF3B30] px-3 text-[12px] font-bold text-white"
                                   >
                                     <Eye size={13.5} strokeWidth={2.4} />
@@ -2498,67 +2544,199 @@ export default function PublicDocumentsSection({
           )}
         </AnimatePresence>
 
-        {/* In-App PDF Reader Modal */}
+        {/* Full-Screen In-App Multi-PDF Viewer Modal */}
         <AnimatePresence>
-          {pdfPreview && (
-            <motion.div
-              data-landing-overlay="true"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setPdfPreview(null)}
-              className="font-body-thai fixed inset-0 z-[110] flex flex-col bg-[#18181B]/85 p-4 backdrop-blur-xs sm:p-6"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 pb-3 text-white"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/25 bg-white">
-                    <TactileIcon
-                      name="pdf-doc"
-                      size={18}
-                      accentColor="#FF3B30"
-                    />
-                  </span>
-                  <span className="font-display-prompt truncate text-[14.5px] font-bold">
-                    {pdfPreview.title}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <a
-                    href={pdfPreview.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-white/25 bg-white/10 px-3 text-[12.5px] font-bold text-white transition-colors hover:bg-[#FFD43B] hover:text-[#18181B]"
-                  >
-                    <ExternalLink size={13.5} strokeWidth={2.4} />
-                    <span className="hidden sm:inline">เปิดในแท็บใหม่</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setPdfPreview(null)}
-                    aria-label="ปิดหน้าต่าง PDF"
-                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-2 border-white/25 bg-[#FF3B30] text-white transition-colors hover:bg-white hover:text-[#18181B]"
-                  >
-                    <X size={18} strokeWidth={2.6} />
-                  </button>
-                </div>
-              </div>
+          {pdfPreview &&
+            (() => {
+              const activeFile =
+                pdfPreview.files[pdfPreview.activeIndex] ||
+                pdfPreview.files[0];
+              if (!activeFile) return null;
+              const safeUrl = sanitizeHref(activeFile.file_url);
+              const viewerUrl =
+                pdfPreview.initialPage && pdfPreview.initialPage > 0
+                  ? `${safeUrl}#page=${pdfPreview.initialPage}`
+                  : safeUrl;
 
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="mx-auto w-full max-w-6xl flex-1 overflow-hidden rounded-3xl border-2 border-[#18181B] bg-white shadow-[8px_8px_0px_#FF3B30]"
-              >
-                <iframe
-                  src={pdfPreview.url}
-                  title={pdfPreview.title}
-                  className="h-full w-full border-0"
-                />
-              </div>
-            </motion.div>
-          )}
+              return (
+                <motion.div
+                  data-landing-overlay="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={() => setPdfPreview(null)}
+                  className="font-body-thai fixed inset-0 z-[110] flex bg-[#0f172a]/85"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative flex h-dvh w-screen flex-col overflow-hidden bg-white"
+                  >
+                    {/* Header */}
+                    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0f172a] px-4 py-3 text-white sm:px-5 sm:py-3.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-rose-500/25 bg-rose-500/15 text-rose-400">
+                          <FileText size={18} strokeWidth={1.75} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="shrink-0 rounded-[6px] bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                              {pdfPreview.doc.doc_no || "ไม่ระบุเลขที่"}
+                            </span>
+                            {pdfPreview.doc.departments && (
+                              <span className="shrink-0 rounded-[6px] border border-sky-800/60 bg-sky-950 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                                {pdfPreview.doc.departments.code}
+                              </span>
+                            )}
+                            <h3 className="truncate text-xs font-semibold text-white sm:text-sm">
+                              {pdfPreview.doc.title}
+                            </h3>
+                          </div>
+                          <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[11px] text-slate-400">
+                            <span className="truncate">
+                              {activeFile.file_name}
+                            </span>
+                            {activeFile.file_size_kb ? (
+                              <>
+                                <span>•</span>
+                                <span className="shrink-0">
+                                  {formatFileSize(activeFile.file_size_kb)}
+                                </span>
+                              </>
+                            ) : null}
+                            {pdfPreview.initialPage &&
+                            pdfPreview.initialPage > 0 ? (
+                              <>
+                                <span>•</span>
+                                <span className="shrink-0 text-sky-300">
+                                  หน้า {pdfPreview.initialPage}
+                                </span>
+                              </>
+                            ) : null}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Right Actions */}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <a
+                          href={viewerUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hidden items-center gap-1.5 rounded-[8px] bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 sm:inline-flex"
+                          title="เปิดไฟล์ในแท็บใหม่"
+                        >
+                          <ExternalLink size={14} strokeWidth={1.75} />
+                          <span>เปิดแท็บใหม่</span>
+                        </a>
+
+                        <a
+                          href={safeUrl}
+                          download={activeFile.file_name}
+                          className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#0284c7] px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-[#0369a1]"
+                          title="ดาวน์โหลดไฟล์ PDF"
+                        >
+                          <ArrowDownToLine size={14} strokeWidth={1.75} />
+                          <span className="hidden sm:inline">ดาวน์โหลด</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => setPdfPreview(null)}
+                          className="ml-1 cursor-pointer rounded-[8px] p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+                          title="ปิดหน้าต่าง (Esc)"
+                          aria-label="ปิดหน้าต่าง PDF"
+                        >
+                          <X size={18} strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Multi-PDF Tabs */}
+                    {pdfPreview.files.length > 1 && (
+                      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[#e2e8f0] bg-[#f1f5f9] px-4 py-2">
+                        <span className="mr-1 shrink-0 text-[11px] font-semibold text-[#64748b]">
+                          ไฟล์ PDF ({pdfPreview.files.length}):
+                        </span>
+                        {pdfPreview.files.map((f, idx) => (
+                          <button
+                            key={f.id ?? `${f.file_url}-${idx}`}
+                            type="button"
+                            onClick={() =>
+                              setPdfPreview((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      activeIndex: idx,
+                                      initialPage: undefined,
+                                    }
+                                  : null,
+                              )
+                            }
+                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 py-1 text-xs font-medium transition-colors ${
+                              pdfPreview.activeIndex === idx
+                                ? "border border-rose-200 bg-white font-semibold text-rose-600 shadow-2xs"
+                                : "text-[#64748b] hover:bg-slate-200"
+                            }`}
+                          >
+                            <FileText size={13} strokeWidth={1.75} />
+                            <span className="max-w-[200px] truncate">
+                              {f.file_name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* PDF Preview Iframe */}
+                    <div className="relative min-h-0 flex-1 bg-[#f1f5f9]">
+                      <iframe
+                        key={viewerUrl}
+                        src={viewerUrl}
+                        title={`PDF Preview - ${activeFile.file_name}`}
+                        className="h-full w-full border-0"
+                      />
+                    </div>
+
+                    {/* Footer */}
+                    <div className="flex shrink-0 items-center justify-between border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-xs text-[#64748b] sm:px-5">
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="inline-flex items-center gap-1.5 text-[11px]">
+                          <span className="h-2 w-2 rounded-full bg-[#10b981]" />
+                          <span>THP In-App PDF Viewer</span>
+                        </span>
+                        <span>•</span>
+                        <span className="truncate font-medium text-[#334155]">
+                          {activeFile.file_name}
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const docToOpen = pdfPreview.doc;
+                            setPdfPreview(null);
+                            setSelectedDoc(docToOpen);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-3 py-1 text-xs font-medium text-[#0284c7] transition-colors hover:bg-[#e0f2fe]/60"
+                        >
+                          <Eye size={13} strokeWidth={1.75} />
+                          <span>ดูรายละเอียดเอกสารเต็ม</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPdfPreview(null)}
+                          className="cursor-pointer rounded-[6px] bg-slate-200 px-3 py-1 text-xs font-medium text-[#334155] transition-colors hover:bg-slate-300"
+                        >
+                          ปิด
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })()}
         </AnimatePresence>
       </LandingModalPortal>
     </section>

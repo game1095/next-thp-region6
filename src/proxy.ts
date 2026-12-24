@@ -17,8 +17,43 @@ export async function proxy(request: NextRequest) {
 
   const isFileEndpoint =
     pathname.startsWith('/api/files/') || pathname.startsWith('/uploads/');
+  const isCredentialsLogin =
+    request.method === 'POST' &&
+    pathname === '/api/auth/callback/credentials';
   const isServerAction =
     request.method === 'POST' && request.headers.has('next-action');
+
+  // 0. Credential Login IP Rate-Limit & Anti-Spray Protection (intranet-safe ceiling)
+  if (isCredentialsLogin) {
+    if (isBlockedAutomationClient(userAgent)) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const validOrigin = isValidSameOriginRequest({
+      origin: request.headers.get('origin'),
+      referer: request.headers.get('referer'),
+      host,
+      secFetchSite: request.headers.get('sec-fetch-site'),
+      requireOriginOrReferer: true,
+    });
+    if (!validOrigin) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+
+    const rate = checkRateLimit(`ip:${ip}`, {
+      bucket: 'proxy-login-ip',
+      limit: 40, // Allows an entire branch behind NAT to sign in while stopping brute-force sprays
+      windowMs: 5 * 60_000,
+    });
+    if (!rate.allowed) {
+      return new NextResponse('Too Many Requests', {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      });
+    }
+
+    return NextResponse.next();
+  }
 
   // 1. Anti-Scraping & Direct API Call Protection on Server Actions
   if (isServerAction) {
@@ -158,6 +193,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/',
+    '/api/auth/callback/credentials',
     '/manuals/:path*',
     '/api/files/:path*',
     '/uploads/:path*',

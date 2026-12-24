@@ -219,7 +219,7 @@ export function useDocuments(
     queryFn: () => fetchDocumentsQuery(filters),
     initialData,
     placeholderData: keepPreviousData,
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 45,
     gcTime: 1000 * 60 * 5,
   });
 }

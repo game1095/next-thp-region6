@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -321,11 +321,63 @@ export default function DocumentTable({
     setActivePdfIndex(0);
   }, []);
 
-  // Close PDF modal on Escape key
+function highlightMatchedText(text: string, query: string): React.ReactNode {
+  const trimmed = query.trim();
+  if (!text || trimmed.length < 2) return text;
+  const terms = Array.from(
+    new Set(
+      [trimmed, ...trimmed.split(/\s+/).filter((t) => t.length >= 2)].sort(
+        (a, b) => b.length - a.length,
+      ),
+    ),
+  );
+  if (terms.length === 0) return text;
+  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const regex = new RegExp(`(${escaped.join("|")})`, "gi");
+  const parts = text.split(regex);
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark
+        key={idx}
+        className="rounded-[3px] bg-[#e0f2fe]/90 dark:bg-sky-900/55 px-0.5 font-semibold text-[#0369a1] dark:text-sky-200"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    ),
+  );
+}
+
+  // Close PDF modal on Escape key & press "/" outside inputs to jump straight to search
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && pdfModalDoc) {
         handleClosePdf();
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !pdfModalDoc
+      ) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -380,19 +432,23 @@ export default function DocumentTable({
     [],
   );
 
-  // Debounce search keyword (300ms)
+  // Adaptive debounce search keyword (200ms) + instant Enter flush helper
+  const flushKeywordNow = useCallback((nextKeyword: string) => {
+    setDebouncedKeyword((prev) => {
+      if (prev !== nextKeyword) {
+        setPagination((p) => ({ ...p, pageIndex: 0 }));
+        setRowSelection({});
+      }
+      return nextKeyword;
+    });
+  }, []);
+
   useEffect(() => {
     const handler = setTimeout(() => {
-      setDebouncedKeyword((prev) => {
-        if (prev !== keyword) {
-          setPagination((p) => ({ ...p, pageIndex: 0 }));
-          setRowSelection({});
-        }
-        return keyword;
-      });
-    }, 300);
+      flushKeywordNow(keyword);
+    }, 200);
     return () => clearTimeout(handler);
-  }, [keyword]);
+  }, [keyword, flushKeywordNow]);
 
   // Deterministic sorted multi-select filter slices for TanStack Query keys
   const effectiveSelectedDepts = showDepartmentFilter
@@ -928,11 +984,11 @@ export default function DocumentTable({
             <div className="flex flex-col gap-0.5 transition-transform duration-150 group-hover:translate-x-[2px]">
               {doc.doc_no && (
                 <span className="font-mono text-[11px] text-[#64748b] dark:text-slate-400">
-                  {doc.doc_no}
+                  {highlightMatchedText(doc.doc_no, debouncedKeyword)}
                 </span>
               )}
               <span className="font-medium text-[13.5px] text-[#0f172a] dark:text-slate-100 group-hover:text-[#0284c7] dark:group-hover:text-sky-400 transition-colors line-clamp-1">
-                {doc.title}
+                {highlightMatchedText(doc.title, debouncedKeyword)}
               </span>
               {doc.pdf_match && <PdfMatchCallout match={doc.pdf_match} />}
               {(doc.document_files.length > 0 ||
@@ -1289,6 +1345,7 @@ export default function DocumentTable({
     pagination.pageIndex,
     pagination.pageSize,
     userPoId,
+    debouncedKeyword,
     handleOpenResponseModal,
     handleSoftDelete,
     handleOpenPdf,
@@ -1466,11 +1523,27 @@ export default function DocumentTable({
                   className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none"
                 />
                 <input
+                  ref={searchInputRef}
                   type="text"
+                  enterKeyHint="search"
+                  autoComplete="off"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, รายละเอียด หรือข้อความในไฟล์ PDF..."
-                  className="w-full pl-10 pr-9 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      flushKeywordNow(keyword);
+                    } else if (e.key === "Escape") {
+                      if (keyword) {
+                        setKeyword("");
+                        flushKeywordNow("");
+                      } else {
+                        searchInputRef.current?.blur();
+                      }
+                    }
+                  }}
+                  placeholder="ค้นหาเลขที่บันทึก, ชื่อเรื่อง, ชื่อไฟล์แนบ, ส่วนงาน หรือข้อความใน PDF..."
+                  className="w-full pl-10 pr-10 py-2 text-[13.5px] bg-[#f8fafc] dark:bg-slate-800/80 focus:bg-white dark:focus:bg-slate-900 border border-[#e2e8f0] dark:border-slate-700 hover:border-[#cbd5e1] dark:hover:border-slate-600 rounded-[10px] text-[#0f172a] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#0284c7] transition-all"
                 />
                 {isFetching ? (
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
@@ -1481,16 +1554,22 @@ export default function DocumentTable({
                     type="button"
                     onClick={() => {
                       setKeyword("");
-                      setDebouncedKeyword("");
-                      setRowSelection({});
-                      setPagination((p) => ({ ...p, pageIndex: 0 }));
+                      flushKeywordNow("");
+                      searchInputRef.current?.focus();
                     }}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-[#94a3b8] hover:text-[#334155] hover:bg-slate-200/60 dark:hover:text-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                    title="ล้างคำค้นหา"
+                    title="ล้างคำค้นหา (ESC)"
                   >
                     <X size={14} strokeWidth={1.75} />
                   </button>
-                ) : null}
+                ) : (
+                  <kbd
+                    title="กด / เพื่อเริ่มค้นหาได้ทันที"
+                    className="pointer-events-none hidden sm:inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 rounded-[5px] border border-[#cbd5e1] dark:border-slate-600 bg-white dark:bg-slate-900 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#94a3b8]"
+                  >
+                    /
+                  </kbd>
+                )}
               </div>
 
               {/* Date Range Filter */}

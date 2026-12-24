@@ -13,6 +13,7 @@ import WelcomePopupsSection from "./_components/popups/WelcomePopupsSection";
 import ExecutivesSection from "./_components/executives/ExecutivesSection";
 import AuditLogsSection from "./_components/logs/AuditLogsSection";
 import SearchIndexSection from "./_components/search-index/SearchIndexSection";
+import NotificationsAdminSection from "./_components/notifications/NotificationsAdminSection";
 
 export type { AdminSection };
 
@@ -30,6 +31,7 @@ export default function AdminClient({
   deletedDocuments = [],
   deletedNews = [],
   initialPdfIndexData,
+  initialNotificationAdminData,
 }: AdminClientProps) {
   return (
     <motion.div
@@ -81,6 +83,10 @@ export default function AdminClient({
 
       {section === "search_index" && initialPdfIndexData && (
         <SearchIndexSection initialData={initialPdfIndexData} />
+      )}
+
+      {section === "notifications" && initialNotificationAdminData && (
+        <NotificationsAdminSection initialData={initialNotificationAdminData} />
       )}
     </motion.div>
   );

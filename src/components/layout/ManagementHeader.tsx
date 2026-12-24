@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useThemeMode } from "@/providers/AppThemeProvider";
 import OmniSearch from "@/components/shared/OmniSearch";
+import NotificationBell from "@/components/layout/NotificationBell";
 import {
   Menu,
   Search,
@@ -92,6 +93,8 @@ export default function ManagementHeader({
     if (path.startsWith("/admin/executives")) return "ทำเนียบผู้บริหาร ปข.6";
     if (path.startsWith("/admin/logs")) return "ประวัติการใช้งาน";
     if (path.startsWith("/admin/search-index")) return "ดัชนีค้นหาไฟล์ PDF";
+    if (path.startsWith("/admin/notifications"))
+      return "ศูนย์การแจ้งเตือน";
     if (path.startsWith("/admin")) return "ผู้ดูแลระบบ";
     return "ระบบบริหารจัดการ";
   };
@@ -183,6 +186,9 @@ export default function ManagementHeader({
               <Moon size={17} strokeWidth={1.75} className="text-slate-600" />
             )}
           </button>
+
+          {/* Real-Time Proactive Notification Center */}
+          <NotificationBell />
 
           {/* User profile dropdown */}
           {session?.user && (

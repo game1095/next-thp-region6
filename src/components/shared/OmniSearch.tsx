@@ -20,6 +20,7 @@ import {
   Award,
   History,
   FileSearch,
+  BellRing,
   Loader2,
   X,
   LayoutGrid,
@@ -445,6 +446,17 @@ export default function OmniSearch({
                         className="text-sky-600"
                       />
                       <span>ดัชนีค้นหาไฟล์ PDF</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => navigate("/admin/notifications")}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <BellRing
+                        size={16}
+                        strokeWidth={1.75}
+                        className="text-sky-600"
+                      />
+                      <span>ศูนย์การแจ้งเตือน Real-Time</span>
                     </Command.Item>
                   </Command.Group>
                 )}

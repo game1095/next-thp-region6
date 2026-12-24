@@ -2,6 +2,7 @@ import { user_role } from "@prisma/client";
 import type { UploadPolicyMap } from "@/lib/upload-policy";
 import type { ExecutiveItem } from "@/lib/executives";
 import type { PdfIndexDashboardData } from "@/actions/pdf-search";
+import type { NotificationAdminDashboardData } from "@/actions/notifications";
 
 export type AdminSection =
   | "users"
@@ -12,7 +13,8 @@ export type AdminSection =
   | "uploads"
   | "popups"
   | "logs"
-  | "search_index";
+  | "search_index"
+  | "notifications";
 
 export interface Department {
   id: number;
@@ -144,5 +146,6 @@ export interface AdminClientProps {
   deletedDocuments?: DeletedDocumentItem[];
   deletedNews?: DeletedNewsItem[];
   initialPdfIndexData?: PdfIndexDashboardData;
+  initialNotificationAdminData?: NotificationAdminDashboardData;
 }
 

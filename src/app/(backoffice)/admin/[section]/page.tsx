@@ -10,8 +10,15 @@ import {
 import { getWelcomePopupsAdmin } from '@/actions/welcome-popup';
 import { getExecutivesAdmin } from '@/actions/executives';
 import { getPdfIndexDashboardAdmin } from '@/actions/pdf-search';
+import { getNotificationAdminDataAction } from '@/actions/notifications';
 import { getUploadPolicies } from '@/lib/upload-policy-server';
 import AdminClient, { type AdminSection } from '../AdminClient';
+import type {
+  AuditLogItem,
+  DeletedDocumentItem,
+  DeletedNewsItem,
+  UserItem,
+} from '../_components/types';
 
 export const revalidate = 0;
 
@@ -25,6 +32,7 @@ const SECTION_SLUG_MAP: Record<string, AdminSection> = {
   popups: 'popups',
   logs: 'logs',
   'search-index': 'search_index',
+  notifications: 'notifications',
 };
 
 const DEPARTMENT_ALLOWED_SECTIONS = new Set<AdminSection>([
@@ -72,7 +80,7 @@ export default async function AdminSectionPage({
     return (
       <AdminClient
         section="users"
-        initialUsers={users as any}
+        initialUsers={users as unknown as UserItem[]}
         departments={departments}
         localPos={localPos}
       />
@@ -118,8 +126,8 @@ export default async function AdminSectionPage({
     return (
       <AdminClient
         section="trash"
-        deletedDocuments={deletedDocuments as any}
-        deletedNews={deletedNews as any}
+        deletedDocuments={deletedDocuments as unknown as DeletedDocumentItem[]}
+        deletedNews={deletedNews as unknown as DeletedNewsItem[]}
       />
     );
   }
@@ -186,7 +194,12 @@ export default async function AdminSectionPage({
   if (activeSection === 'logs') {
     const auditLogs = await getAuditLogsAdmin(200);
 
-    return <AdminClient section="logs" auditLogs={auditLogs as any} />;
+    return (
+      <AdminClient
+        section="logs"
+        auditLogs={auditLogs as unknown as AuditLogItem[]}
+      />
+    );
   }
 
   if (activeSection === 'search_index') {
@@ -195,6 +208,16 @@ export default async function AdminSectionPage({
       <AdminClient
         section="search_index"
         initialPdfIndexData={initialPdfIndexData}
+      />
+    );
+  }
+
+  if (activeSection === 'notifications') {
+    const initialNotificationAdminData = await getNotificationAdminDataAction();
+    return (
+      <AdminClient
+        section="notifications"
+        initialNotificationAdminData={initialNotificationAdminData}
       />
     );
   }

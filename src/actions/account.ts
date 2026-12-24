@@ -22,12 +22,13 @@ export type ChangeOwnPasswordResult =
     };
 
 const SELF_SERVICE_PASSWORD_ROLES: ReadonlySet<user_role> = new Set([
+  user_role.admin,
   user_role.local_po_user,
   user_role.department_user,
 ]);
 
 /**
- * Allows an authenticated `local_po_user` or `department_user` to change their own password.
+ * Allows an authenticated `admin`, `local_po_user`, or `department_user` to change their own password.
  * Verifies current password, enforces minimum length, hashes with bcrypt, and logs to audit_logs.
  */
 export async function changeOwnPassword(

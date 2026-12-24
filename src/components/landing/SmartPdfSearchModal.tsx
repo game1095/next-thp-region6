@@ -57,7 +57,7 @@ function renderHighlightedSnippet(snippet: string, matchedTerms: string[]) {
       </mark>
     ) : (
       <React.Fragment key={idx}>{part}</React.Fragment>
-    )
+    ),
   );
 }
 
@@ -78,13 +78,13 @@ export default function SmartPdfSearchModal({
   const [hasSearched, setHasSearched] = useState(trimmedInitial.length >= 2);
   const [response, setResponse] = useState<SmartPdfSearchResponse | null>(null);
   const [activePreview, setActivePreview] = useState<SmartPdfSearchHit | null>(
-    null
+    null,
   );
 
   const runSearch = useCallback(
     async (
       q: string,
-      filter: "all" | "system_manual" | "document_file" = sourceFilter
+      filter: "all" | "system_manual" | "document_file" = sourceFilter,
     ) => {
       const trimmed = q.trim();
       if (trimmed.length < 2) {
@@ -113,7 +113,7 @@ export default function SmartPdfSearchModal({
         setLoading(false);
       }
     },
-    [sourceFilter]
+    [sourceFilter],
   );
 
   // Sync initial query when opened
@@ -184,7 +184,7 @@ export default function SmartPdfSearchModal({
   };
 
   const handleFilterChange = (
-    nextFilter: "all" | "system_manual" | "document_file"
+    nextFilter: "all" | "system_manual" | "document_file",
   ) => {
     setSourceFilter(nextFilter);
     if (query.trim().length >= 2) {
@@ -237,7 +237,11 @@ export default function SmartPdfSearchModal({
               <div className="flex items-center justify-between gap-3 border-b-2 border-[#18181B] bg-white px-4 py-3.5 sm:px-6">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="tactile-sticker inline-flex h-10 w-10 shrink-0 -rotate-3 items-center justify-center rounded-xl bg-[#FFD43B]">
-                    <FileSearch size={20} strokeWidth={2.3} className="text-[#18181B]" />
+                    <FileSearch
+                      size={20}
+                      strokeWidth={2.3}
+                      className="text-[#18181B]"
+                    />
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -249,7 +253,8 @@ export default function SmartPdfSearchModal({
                       </span>
                     </div>
                     <p className="truncate text-[12px] font-medium text-neutral-500">
-                      พิมพ์คำถามภาษาไทยธรรมดา เพื่อหาหน้าที่ตรงคำตอบในคู่มือ PDF และบันทึกข้อความได้ทันที
+                      พิมพ์คำถามภาษาไทยธรรมดา เพื่อหาหน้าที่ตรงคำตอบในคู่มือ PDF
+                      และบันทึกข้อความได้ทันที
                     </p>
                   </div>
                 </div>
@@ -427,7 +432,9 @@ export default function SmartPdfSearchModal({
                           ลองพิมพ์คำถามที่อยากรู้จากคู่มือหรือหนังสือเวียน
                         </h3>
                         <p className="mt-1 text-[13px] text-neutral-600">
-                          ระบบจะตัดคำภาษาไทยอัตโนมัติ ค้นหาลึกถึงเนื้อหาทุกหน้าในไฟล์ PDF (รวมหน้าสแกนผ่าน OCR) และพาเปิดตรงหน้าที่เกี่ยวข้องทันที
+                          ระบบจะตัดคำภาษาไทยอัตโนมัติ
+                          ค้นหาลึกถึงเนื้อหาทุกหน้าในไฟล์ PDF (รวมหน้าสแกนผ่าน
+                          OCR) และพาเปิดตรงหน้าที่เกี่ยวข้องทันที
                         </p>
                         <div className="mt-4 flex flex-wrap justify-center gap-2">
                           {EXAMPLE_QUERIES.map((example) => (
@@ -451,7 +458,8 @@ export default function SmartPdfSearchModal({
                           ยังไม่ได้เปิดใช้งานตารางดัชนี PDF ในฐานข้อมูล
                         </p>
                         <p className="mt-1 text-[13px] text-neutral-500">
-                          ผู้ดูแลระบบสามารถรัน `npx prisma db push` และกดจัดทำดัชนีได้ที่เมนู “ดัชนีค้นหา PDF & OCR”
+                          ผู้ดูแลระบบสามารถรัน `npx prisma db push`
+                          และกดจัดทำดัชนีได้ที่เมนู “ดัชนีค้นหา PDF & OCR”
                         </p>
                       </div>
                     ) : response && response.totalIndexedPdfs === 0 ? (
@@ -460,7 +468,8 @@ export default function SmartPdfSearchModal({
                           ยังไม่มีไฟล์ PDF ที่จัดทำดัชนีในระบบ
                         </p>
                         <p className="mt-1 text-[13px] text-neutral-500">
-                          เมื่อผู้ดูแลระบบกด “จัดทำดัชนี PDF ทั้งหมด” หรืออัปโหลดไฟล์ PDF ใหม่ ระบบจะแตกข้อความให้อัตโนมัติ
+                          เมื่อผู้ดูแลระบบกด “จัดทำดัชนี PDF ทั้งหมด”
+                          หรืออัปโหลดไฟล์ PDF ใหม่ ระบบจะแตกข้อความให้อัตโนมัติ
                         </p>
                       </div>
                     ) : response && response.results.length === 0 ? (
@@ -469,7 +478,8 @@ export default function SmartPdfSearchModal({
                           ไม่พบเนื้อหาที่ตรงกับ “{query.trim()}”
                         </p>
                         <p className="mt-1 text-[13px] text-neutral-500">
-                          ลองใช้คำสั้นลง หรือสลับตัวกรองเป็น “ทั้งหมด” (ดัชนีปัจจุบันมี {response.totalIndexedPdfs} ไฟล์ PDF)
+                          ลองใช้คำสั้นลง หรือสลับตัวกรองเป็น “ทั้งหมด”
+                          (ดัชนีปัจจุบันมี {response.totalIndexedPdfs} ไฟล์ PDF)
                         </p>
                       </div>
                     ) : (
@@ -486,17 +496,11 @@ export default function SmartPdfSearchModal({
                             </span>{" "}
                             ไฟล์ PDF)
                           </span>
-                          <span className="font-mono text-[10.5px]">
-                            Engine:{" "}
-                            {response?.searchEngine === "hybrid-pgvector"
-                              ? "PostgreSQL FTS + pgvector"
-                              : "PostgreSQL FTS + Thai Hybrid"}
-                          </span>
                         </div>
 
                         {response?.results.map((hit) => {
                           const deptStyle = getTactileDeptStyle(
-                            hit.departmentCode
+                            hit.departmentCode,
                           );
                           const isManual = hit.sourceType === "system_manual";
 
@@ -523,11 +527,19 @@ export default function SmartPdfSearchModal({
                                       }`}
                                     >
                                       {isManual ? (
-                                        <BookOpen size={11.5} strokeWidth={2.3} />
+                                        <BookOpen
+                                          size={11.5}
+                                          strokeWidth={2.3}
+                                        />
                                       ) : (
-                                        <FileText size={11.5} strokeWidth={2.3} />
+                                        <FileText
+                                          size={11.5}
+                                          strokeWidth={2.3}
+                                        />
                                       )}
-                                      {isManual ? "คู่มือ PDF" : "บันทึกข้อความ"}
+                                      {isManual
+                                        ? "คู่มือ PDF"
+                                        : "บันทึกข้อความ"}
                                     </span>
                                     <span className="rounded-md border border-[#18181B]/20 bg-[#FEF08A] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#18181B]">
                                       หน้า {hit.pageNumber}
@@ -552,7 +564,7 @@ export default function SmartPdfSearchModal({
                                   <p className="text-[13px] leading-relaxed text-neutral-700">
                                     {renderHighlightedSnippet(
                                       hit.snippet,
-                                      hit.matchedTerms
+                                      hit.matchedTerms,
                                     )}
                                   </p>
 

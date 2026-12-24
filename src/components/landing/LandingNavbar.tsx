@@ -7,8 +7,12 @@ import { signOut, useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowRight,
+  Bell,
+  CheckCircle2,
   ChevronDown,
+  Clock3,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,6 +22,11 @@ import { getOfficeContacts } from "@/actions/contacts";
 import { contactsQueryKey } from "@/hooks/useContacts";
 import { getPublicExecutives } from "@/actions/executives";
 import { executivesQueryKey } from "@/hooks/useExecutives";
+import { getMyNotificationsAction } from "@/actions/notifications";
+import type {
+  NotificationFeedPayload,
+  NotificationItem,
+} from "@/lib/notification-types";
 import { TactileIcon, type TactileIconName } from "./TactileIcon";
 import { getTactileDeptStyle } from "./tactileTheme";
 
@@ -126,7 +135,76 @@ export default function LandingNavbar() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [executiveModalOpen, setExecutiveModalOpen] = useState(false);
+  const [notifUnreadCount, setNotifUnreadCount] = useState(0);
+  const [notifItems, setNotifItems] = useState<NotificationItem[]>([]);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  // Live unread notification badge on Landing Navbar for authenticated staff
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let closed = false;
+    let es: EventSource | null = null;
+
+    const applyFeed = (feed: NotificationFeedPayload) => {
+      if (closed) return;
+      setNotifUnreadCount(feed.unreadCount || 0);
+      setNotifItems((feed.items || []).filter((n) => !n.isRead).slice(0, 3));
+    };
+
+    try {
+      es = new EventSource("/api/notifications/stream");
+      es.addEventListener("init", (event) => {
+        try {
+          applyFeed(
+            JSON.parse((event as MessageEvent<string>).data) as NotificationFeedPayload
+          );
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      es.addEventListener("sync", (event) => {
+        try {
+          applyFeed(
+            JSON.parse((event as MessageEvent<string>).data) as NotificationFeedPayload
+          );
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      es.addEventListener("notification", (event) => {
+        if (closed) return;
+        try {
+          const incoming = JSON.parse(
+            (event as MessageEvent<string>).data
+          ) as NotificationItem;
+          if (!incoming.isRead) {
+            setNotifUnreadCount((c) => c + 1);
+            setNotifItems((prev) =>
+              prev.some((n) => n.id === incoming.id)
+                ? prev
+                : [incoming, ...prev].slice(0, 3)
+            );
+          }
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      es.onerror = () => {
+        es?.close();
+        es = null;
+      };
+    } catch {
+      void getMyNotificationsAction().then(applyFeed).catch(() => {});
+    }
+
+    return () => {
+      closed = true;
+      es?.close();
+    };
+  }, [isAuthenticated]);
+
+  const effectiveUnreadCount = isAuthenticated ? notifUnreadCount : 0;
+  const effectiveUnreadItems = isAuthenticated ? notifItems : [];
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -344,7 +422,7 @@ export default function LandingNavbar() {
                     aria-haspopup="menu"
                     aria-expanded={userMenuOpen}
                     aria-label={`บัญชีผู้ใช้ ${loggedInName}`}
-                    className={`tactile-btn-xs group inline-flex h-[42px] max-w-[175px] cursor-pointer items-center gap-2 rounded-xl py-1 pr-2.5 pl-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:max-w-[240px] sm:gap-2.5 sm:pr-3 ${
+                    className={`tactile-btn-xs group relative inline-flex h-[42px] max-w-[175px] cursor-pointer items-center gap-2 rounded-xl py-1 pr-2.5 pl-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3B30]/40 sm:max-w-[240px] sm:gap-2.5 sm:pr-3 ${
                       userMenuOpen
                         ? "bg-[#FFFDF8] ring-2 ring-[#FF3B30]/20"
                         : "bg-[#FAF8F5] hover:bg-[#FFFDF8]"
@@ -376,6 +454,16 @@ export default function LandingNavbar() {
                         userMenuOpen ? "rotate-180 text-[#18181B]" : ""
                       }`}
                     />
+                    {effectiveUnreadCount > 0 && (
+                      <span
+                        title={`มีการแจ้งเตือนใหม่ ${effectiveUnreadCount} รายการ`}
+                        className="absolute -top-2 -right-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#18181B] bg-[#FF3B30] px-1 font-mono text-[10px] font-extrabold leading-none text-white shadow-[1.5px_1.5px_0px_#18181B]"
+                      >
+                        {effectiveUnreadCount > 99
+                          ? "99+"
+                          : effectiveUnreadCount}
+                      </span>
+                    )}
                   </button>
 
                   <AnimatePresence>
@@ -426,6 +514,55 @@ export default function LandingNavbar() {
                             </div>
                           </div>
                         </div>
+
+                        {/* Unread Notifications Preview (when staff has unread alerts) */}
+                        {effectiveUnreadCount > 0 && (
+                          <div className="border-b border-[#E4E4E7] bg-[#FEF08A]/35 px-3 py-2.5">
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#18181B]">
+                                <Bell size={12.5} strokeWidth={2.4} className="text-[#FF3B30]" />
+                                <span>การแจ้งเตือนใหม่</span>
+                              </span>
+                              <span className="rounded-full border border-[#18181B] bg-[#FF3B30] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold leading-none text-white">
+                                {effectiveUnreadCount}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              {effectiveUnreadItems.map((item) => (
+                                <Link
+                                  key={item.id}
+                                  href={item.linkUrl || "/dashboard"}
+                                  role="menuitem"
+                                  onClick={() => setUserMenuOpen(false)}
+                                  className="flex items-start gap-2 rounded-lg border border-transparent bg-white/80 px-2 py-1.5 text-[11.5px] transition-colors hover:border-[#18181B] hover:bg-white"
+                                >
+                                  <span className="mt-0.5 shrink-0">
+                                    {item.type === "urgent_document" ||
+                                    item.type === "overdue" ? (
+                                      <AlertTriangle
+                                        size={12}
+                                        className="text-[#FF3B30]"
+                                      />
+                                    ) : item.type === "responses_completed" ? (
+                                      <CheckCircle2
+                                        size={12}
+                                        className="text-[#059669]"
+                                      />
+                                    ) : (
+                                      <Clock3
+                                        size={12}
+                                        className="text-[#D97706]"
+                                      />
+                                    )}
+                                  </span>
+                                  <span className="line-clamp-1 font-bold text-[#18181B]">
+                                    {item.title}
+                                  </span>
+                                </Link>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Quick Portal Actions */}
                         <div className="space-y-1.5 p-2.5">

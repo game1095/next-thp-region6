@@ -283,7 +283,7 @@ components:
     layout: "flex items-center justify-between px-5"
     leftMetadata:
       dotColor: "#22c55e"
-      label: "พื้นที่รับผิดชอบ 9 จังหวัดภาคเหนือตอนล่าง"
+      label: "พื้นที่รับผิดชอบ 8 จังหวัด"
     rightScrollAction:
       label: "เลื่อนสำรวจบริการ"
       icon: "ArrowDown"
@@ -321,6 +321,7 @@ Instead of adding noisy AI particles or heavy neon text effects on top of an alr
 ## Setup & Dependencies
 
 ### 1. Install Required Packages
+
 ```bash
 npm install lucide-react framer-motion
 npx shadcn@latest add @magicui/text-animate
@@ -330,6 +331,7 @@ npx shadcn@latest add @magicui/border-beam
 ```
 
 ### 2. Asset & Font Configuration
+
 - Place the attached headquarters image at **`public/images/hero.png`** (`/images/hero.png`).
 - Load **`IBM Plex Sans Thai`** (`400`, `500`, `600`, `700`) and **`Inter`** (`500`, `600`) in your root layout.
 
@@ -337,25 +339,27 @@ npx shadcn@latest add @magicui/border-beam
 
 ## Layer Choreography Stack
 
-| Z-Index | Layer Name | Visual & Motion Specification |
-|---|---|---|
-| **`z-0`** | `hero-artwork-layer` (`/images/hero.png`) | Framed at `object-position: center 58%`. Slow, dignified `24s` breathing scale (`1.02 → 1.055 → 1.02`) paired with subtle `±10px` damped cursor parallax. |
-| **`z-[1]`** | `hero-valley-readability-scrim` | Elliptical radial vignette (`52% × 38%` at `50% 22%`) that darkens *only* the empty sky behind the headline while leaving the left/right holograms and white building 100% luminous. |
-| **`z-[1]`** | `hero-courtyard-scrim` | Gentle bottom gradient (`72% → 100% Y`) so the bottom command dock reads effortlessly against the circuit-etched pavement. |
-| **`z-10`** | `hero-sky-valley-stage` | Positioned at `pt-[118px]`, `max-w-[780px]`. Houses the hairline eyebrow kicker, metallic-white `60px` headline (`blurInUp`), rotating subtitle (`@magicui/word-rotate`), and `120px` precision light rule. |
-| **`z-15`** | `hero-bottom-command-dock` | Floating `720px` dark-frosted capsule at `bottom: 28px` with `@magicui/border-beam`, regional status indicator, and scroll trigger. |
-| **`z-50`** | `floating-capsule-navbar` | Detached `960px` Liquid-Glass Pill at `top: 20px`. Morphs smoothly into a crisp white floating pill (`rgba(255,255,255,0.94)`) when `scrollY > 60px`. |
+| Z-Index     | Layer Name                                | Visual & Motion Specification                                                                                                                                                                               |
+| ----------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`z-0`**   | `hero-artwork-layer` (`/images/hero.png`) | Framed at `object-position: center 58%`. Slow, dignified `24s` breathing scale (`1.02 → 1.055 → 1.02`) paired with subtle `±10px` damped cursor parallax.                                                   |
+| **`z-[1]`** | `hero-valley-readability-scrim`           | Elliptical radial vignette (`52% × 38%` at `50% 22%`) that darkens _only_ the empty sky behind the headline while leaving the left/right holograms and white building 100% luminous.                        |
+| **`z-[1]`** | `hero-courtyard-scrim`                    | Gentle bottom gradient (`72% → 100% Y`) so the bottom command dock reads effortlessly against the circuit-etched pavement.                                                                                  |
+| **`z-10`**  | `hero-sky-valley-stage`                   | Positioned at `pt-[118px]`, `max-w-[780px]`. Houses the hairline eyebrow kicker, metallic-white `60px` headline (`blurInUp`), rotating subtitle (`@magicui/word-rotate`), and `120px` precision light rule. |
+| **`z-15`**  | `hero-bottom-command-dock`                | Floating `720px` dark-frosted capsule at `bottom: 28px` with `@magicui/border-beam`, regional status indicator, and scroll trigger.                                                                         |
+| **`z-50`**  | `floating-capsule-navbar`                 | Detached `960px` Liquid-Glass Pill at `top: 20px`. Morphs smoothly into a crisp white floating pill (`rgba(255,255,255,0.94)`) when `scrollY > 60px`.                                                       |
 
 ---
 
 ## Do's and Don'ts
 
 ### Do
+
 - Keep the central headline container constrained to `max-width: 780px` so the **top-left document holograms**, **Thai flag**, and **top-right envelope holograms** in `hero.png` remain completely unobstructed.
 - Maintain generous `line-height: 1.24` on `hero-editorial-display` so Thai upper vowels and tone marks (`ิ ี ึ ื ่ ้ ๊ ๋`) render cleanly without clipping.
 - Keep `below-hero-white-canvas` completely empty (`#ffffff`, `min-height: 360px`) below the `2px` hairline divider so future sections can be built cleanly.
 
 ### Don't
+
 - **Don't** add artificial sparkles, floating confetti particles, or heavy neon outer glows over the artwork—the illustration already contains rich holographic lighting.
 - **Don't** stretch the navbar edge-to-edge; keep it as a floating **Liquid-Glass Capsule** so the twilight sky frames it on all sides.
 - **Don't** add any cards, directories, or footer content inside the reserved `#ffffff` space below the hero.
@@ -364,9 +368,9 @@ npx shadcn@latest add @magicui/border-beam
 
 ## Responsive Behavior
 
-| Breakpoint | Width | Key Adaptations |
-|---|---|---|
-| **Mobile** | `< 744px` | Hero height `82vh` (`min-h-[620px]`), `object-position: center 62%`; floating navbar adapts to `width: 92vw` with a clean mobile menu trigger; headline scales `60px → 32px`; bottom dock stacks into a compact pill (`เลื่อนสำรวจบริการ`); empty `#ffffff` canvas below holds `min-h-[280px]`. |
-| **Tablet** | `744px – 1128px` | `hero-editorial-display` at `46px`; `max-w-[640px]` sky valley stage; floating navbar at `90vw`; empty `#ffffff` canvas below holds `min-h-[320px]`. |
-| **Desktop** | `1128px – 1440px` | Full `60px` metallic-white display typography nested cleanly in the V-shaped sky corridor; `960px` Liquid-Glass floating navbar; `720px` bottom command dock; empty `#ffffff` canvas below holds `min-h-[360px]`. |
-| **Wide** | `> 1440px` | `hero.png` spans `100vw` (`max-h-[960px]`); floating navbar and bottom dock remain centered at `960px` and `720px` for optimal visual proportion. |
+| Breakpoint  | Width             | Key Adaptations                                                                                                                                                                                                                                                                                 |
+| ----------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mobile**  | `< 744px`         | Hero height `82vh` (`min-h-[620px]`), `object-position: center 62%`; floating navbar adapts to `width: 92vw` with a clean mobile menu trigger; headline scales `60px → 32px`; bottom dock stacks into a compact pill (`เลื่อนสำรวจบริการ`); empty `#ffffff` canvas below holds `min-h-[280px]`. |
+| **Tablet**  | `744px – 1128px`  | `hero-editorial-display` at `46px`; `max-w-[640px]` sky valley stage; floating navbar at `90vw`; empty `#ffffff` canvas below holds `min-h-[320px]`.                                                                                                                                            |
+| **Desktop** | `1128px – 1440px` | Full `60px` metallic-white display typography nested cleanly in the V-shaped sky corridor; `960px` Liquid-Glass floating navbar; `720px` bottom command dock; empty `#ffffff` canvas below holds `min-h-[360px]`.                                                                               |
+| **Wide**    | `> 1440px`        | `hero.png` spans `100vw` (`max-h-[960px]`); floating navbar and bottom dock remain centered at `960px` and `720px` for optimal visual proportion.                                                                                                                                               |

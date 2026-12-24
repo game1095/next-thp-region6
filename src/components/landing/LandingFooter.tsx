@@ -78,7 +78,7 @@ export default function LandingFooter() {
                   สำนักงานไปรษณีย์เขต 6
                 </h2>
                 <p className="mt-1 text-[14px] font-medium text-neutral-400">
-                  บริษัท ไปรษณีย์ไทย จำกัด
+                  ฮ.ฮูก
                 </p>
               </div>
 

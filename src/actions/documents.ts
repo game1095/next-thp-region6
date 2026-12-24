@@ -34,6 +34,20 @@ import {
   findDocumentPdfMatches,
   type DocumentPdfMatch,
 } from '@/lib/pdf-document-match';
+import { getPdfSearchSettingsServer } from '@/lib/pdf-search-config-server';
+import {
+  buildDocumentKeywordSearch,
+  bumpDocumentSearchCacheVersion,
+  ensureDocumentSearchIndexes,
+  getCachedDocumentSearch,
+  runWithDocumentSearchSingleflight,
+  scoreDocumentRowRelevance,
+  setCachedDocumentSearch,
+} from '@/lib/document-search-helper';
+import {
+  notifyDocumentResponsesCompleted,
+  notifyUrgentDocumentPublished,
+} from '@/lib/notifications-server';
 import { getCategoryUploadPolicy } from '@/lib/upload-policy-server';
 import { formatAllowedExtensionsLabel, getPolicyBytes } from '@/lib/upload-policy';
 import {
@@ -308,63 +322,163 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
     where.response_type = responseType;
   }
 
-  let pdfMatchMap = new Map<number, DocumentPdfMatch>();
-  if (keyword && keyword.trim() !== '') {
-    const q = keyword.trim();
-    const isDirectDocNoLookup = /^ปข\.\s*6/i.test(q);
-    if (status !== 'trash' && q.length >= 2 && !isDirectDocNoLookup) {
-      const scopedDeptId =
-        typeof where.department_id === 'number' && where.department_id > 0
-          ? where.department_id
-          : null;
-      pdfMatchMap = await findDocumentPdfMatches(q, {
-        departmentId: scopedDeptId,
-        onlyPublished: where.is_published === true,
-      });
-    }
-    const pdfDocIds = Array.from(pdfMatchMap.keys());
-    where.OR = [
-      { doc_no: { contains: q, mode: 'insensitive' } },
-      { title: { contains: q, mode: 'insensitive' } },
-      { content: { contains: q, mode: 'insensitive' } },
-      ...(pdfDocIds.length > 0 ? [{ id: { in: pdfDocIds } }] : []),
-    ];
+  const normalizedKeyword = keyword?.trim() || '';
+  const normalizedStartDate = startDate?.trim() || '';
+  const normalizedEndDate = endDate?.trim() || '';
+
+  const rbacScopeKey =
+    session.user.role === user_role.admin
+      ? 'admin'
+      : session.user.role === user_role.department_user
+        ? `dept:${session.user.department_id ?? 0}`
+        : `po:${session.user.local_po_id ?? 0}`;
+
+  const cacheKey = [
+    'docs:v1',
+    rbacScopeKey,
+    status,
+    onlyPublished ? 'pub1' : 'pub0',
+    safePage,
+    safeLimit,
+    normalizedKeyword.toLowerCase(),
+    validDeptIds.join(',') || String(departmentId ?? ''),
+    validDeptCodes.join(',') || String(departmentCode ?? ''),
+    validDocTypeIds.join(',') || String(docTypeId ?? ''),
+    validPriorities.join(',') || String(priority ?? ''),
+    validResponseTypes.join(',') || String(responseType ?? ''),
+    validPublishStatuses.join(',') || String(publishStatus ?? ''),
+    normalizedStartDate,
+    normalizedEndDate,
+  ].join('|');
+
+  type GetDocumentsResult = {
+    documents: Array<
+      Prisma.documentsGetPayload<{
+        include: {
+          departments: true;
+          document_types: true;
+          document_files: true;
+          document_links: true;
+          users: {
+            select: {
+              id: true;
+              full_name: true;
+              username: true;
+            };
+          };
+          document_acknowledgements: {
+            select: {
+              id: true;
+              local_po_id: true;
+              is_acknowledged: true;
+              acknowledged_at: true;
+              response_file_name: true;
+              response_file_url: true;
+              response_file_size_kb: true;
+              response_note: true;
+              local_pos: {
+                select: {
+                  id: true;
+                  po_code: true;
+                  name: true;
+                  province: true;
+                  postcode: true;
+                };
+              };
+              users: {
+                select: {
+                  id: true;
+                  full_name: true;
+                };
+              };
+            };
+          };
+        };
+      }> & { pdf_match: DocumentPdfMatch | null }
+    >;
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+
+  const cachedResult = getCachedDocumentSearch<GetDocumentsResult>(cacheKey);
+  if (cachedResult) {
+    return cachedResult;
   }
 
-  if ((startDate && startDate.trim()) || (endDate && endDate.trim())) {
-    where.doc_date = {};
-    if (startDate && startDate.trim()) {
-      const s = new Date(`${startDate.trim()}T00:00:00.000Z`);
-      if (!isNaN(s.getTime())) {
-        where.doc_date.gte = s;
-      }
-    }
-    if (endDate && endDate.trim()) {
-      const e = new Date(`${endDate.trim()}T23:59:59.999Z`);
-      if (!isNaN(e.getTime())) {
-        where.doc_date.lte = e;
-      }
-    }
-    if (Object.keys(where.doc_date).length === 0) {
-      delete where.doc_date;
-    }
-  }
+  return runWithDocumentSearchSingleflight<GetDocumentsResult>(
+    cacheKey,
+    async () => {
+      // Ensure listing & pg_trgm indexes exist (idempotent, runs once per process)
+      const indexReadyPromise = ensureDocumentSearchIndexes();
 
-  const skip = (safePage - 1) * safeLimit;
-  const isLocalPoViewer = session.user.role === user_role.local_po_user;
+      let pdfMatchMap = new Map<number, DocumentPdfMatch>();
+      let builtSearch: ReturnType<typeof buildDocumentKeywordSearch> | null =
+        null;
 
-  const [total, documents] = await Promise.all([
-    prisma.documents.count({ where }),
-    prisma.documents.findMany({
-      where,
-      skip,
-      take: safeLimit,
-      orderBy: [
-        { is_pinned: 'desc' },
-        { doc_date: 'desc' },
-        { id: 'desc' },
-      ],
-      include: {
+      if (normalizedKeyword !== '') {
+        const isDirectDocNoLookup = /^ปข\.\s*6/i.test(normalizedKeyword);
+        const scopedDeptId =
+          typeof where.department_id === 'number' && where.department_id > 0
+            ? where.department_id
+            : null;
+
+        const [searchSettings, resolvedPdfMatches] = await Promise.all([
+          getPdfSearchSettingsServer().catch(() => null),
+          status !== 'trash' &&
+          normalizedKeyword.length >= 2 &&
+          !isDirectDocNoLookup
+            ? findDocumentPdfMatches(normalizedKeyword, {
+                departmentId: scopedDeptId,
+                onlyPublished: where.is_published === true,
+              })
+            : Promise.resolve(new Map<number, DocumentPdfMatch>()),
+        ]);
+
+        pdfMatchMap = resolvedPdfMatches;
+        builtSearch = buildDocumentKeywordSearch({
+          rawKeyword: normalizedKeyword,
+          synonymGroups: searchSettings?.synonymGroups,
+          pdfDocIds: Array.from(pdfMatchMap.keys()),
+        });
+
+        if (!where.AND) {
+          where.AND = [builtSearch.whereClause];
+        } else if (Array.isArray(where.AND)) {
+          where.AND.push(builtSearch.whereClause);
+        } else {
+          where.AND = [where.AND, builtSearch.whereClause];
+        }
+      }
+
+      if (normalizedStartDate || normalizedEndDate) {
+        where.doc_date = {};
+        if (normalizedStartDate) {
+          const s = new Date(`${normalizedStartDate}T00:00:00.000Z`);
+          if (!isNaN(s.getTime())) {
+            where.doc_date.gte = s;
+          }
+        }
+        if (normalizedEndDate) {
+          const e = new Date(`${normalizedEndDate}T23:59:59.999Z`);
+          if (!isNaN(e.getTime())) {
+            where.doc_date.lte = e;
+          }
+        }
+        if (Object.keys(where.doc_date).length === 0) {
+          delete where.doc_date;
+        }
+      }
+
+      await indexReadyPromise;
+
+      const skip = (safePage - 1) * safeLimit;
+      const isLocalPoViewer = session.user.role === user_role.local_po_user;
+
+      const includeShape = {
         departments: true,
         document_types: true,
         document_files: true,
@@ -406,24 +520,93 @@ export async function getDocuments(filter: GetDocumentsFilter = {}) {
             },
           },
         },
-      },
-    }),
-  ]);
+      } as const;
 
-  const documentsWithPdfMatches = documents.map((doc) => ({
-    ...doc,
-    pdf_match: pdfMatchMap.get(doc.id) ?? null,
-  }));
+      const orderBy = [
+        { is_pinned: 'desc' as const },
+        { doc_date: 'desc' as const },
+        { id: 'desc' as const },
+      ];
 
-  return {
-    documents: documentsWithPdfMatches,
-    pagination: {
-      page: safePage,
-      limit: safeLimit,
-      total,
-      totalPages: Math.ceil(total / safeLimit),
+      let total = 0;
+      let documents: Awaited<
+        ReturnType<typeof prisma.documents.findMany<{ include: typeof includeShape }>>
+      > = [];
+
+      // Fast path on page 1: fetch safeLimit + 1 rows; if <= safeLimit, skip COUNT(*) entirely!
+      if (safePage === 1) {
+        const probeRows = await prisma.documents.findMany({
+          where,
+          take: safeLimit + 1,
+          orderBy,
+          include: includeShape,
+        });
+
+        if (probeRows.length <= safeLimit) {
+          documents = probeRows;
+          total = probeRows.length;
+        } else {
+          documents = probeRows.slice(0, safeLimit);
+          total = await prisma.documents.count({ where });
+        }
+      } else {
+        const [counted, rows] = await Promise.all([
+          prisma.documents.count({ where }),
+          prisma.documents.findMany({
+            where,
+            skip,
+            take: safeLimit,
+            orderBy,
+            include: includeShape,
+          }),
+        ]);
+        total = counted;
+        documents = rows;
+      }
+
+      let documentsWithPdfMatches = documents.map((doc) => ({
+        ...doc,
+        pdf_match: pdfMatchMap.get(doc.id) ?? null,
+      }));
+
+      // Relevance boost when searching by keyword (exact docNo/title/filename rises to top)
+      if (builtSearch && documentsWithPdfMatches.length > 1) {
+        const searchMeta = builtSearch;
+        documentsWithPdfMatches = documentsWithPdfMatches
+          .map((doc, idx) => ({
+            doc,
+            idx,
+            rank: scoreDocumentRowRelevance({
+              docNo: doc.doc_no,
+              title: doc.title,
+              content: doc.content,
+              fileNames: doc.document_files.map((f) => f.file_name),
+              deptCode: doc.departments?.code ?? null,
+              isPinned: doc.is_pinned,
+              hasPdfMatch: Boolean(doc.pdf_match),
+              query: searchMeta.cleanQuery,
+              keywords: searchMeta.keywords,
+              synonyms: searchMeta.synonyms,
+            }),
+          }))
+          .sort((a, b) => (b.rank !== a.rank ? b.rank - a.rank : a.idx - b.idx))
+          .map((entry) => entry.doc);
+      }
+
+      const result = {
+        documents: documentsWithPdfMatches,
+        pagination: {
+          page: safePage,
+          limit: safeLimit,
+          total,
+          totalPages: Math.ceil(total / safeLimit),
+        },
+      } as GetDocumentsResult;
+
+      setCachedDocumentSearch(cacheKey, result);
+      return result;
     },
-  };
+  );
 }
 
 export async function getDocumentById(id: number) {
@@ -981,7 +1164,12 @@ export async function createDocument(input: CreateDocumentInput) {
     scheduleDocumentPdfIndexing(document.id);
   }
 
+  if (document.is_published) {
+    void notifyUrgentDocumentPublished(document.id);
+  }
+
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1335,7 +1523,12 @@ export async function updateDocument(input: UpdateDocumentInput) {
     scheduleDocumentPdfIndexing(input.id);
   }
 
+  if (input.is_published !== false) {
+    void notifyUrgentDocumentPublished(input.id);
+  }
+
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1385,6 +1578,7 @@ export async function softDeleteDocument(id: number) {
   });
 
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1522,7 +1716,14 @@ export async function bulkUpdateDocumentPublishStatus(
     },
   });
 
+  if (isPublished) {
+    for (const docId of allowedIds) {
+      void notifyUrgentDocumentPublished(docId);
+    }
+  }
+
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1594,6 +1795,7 @@ export async function bulkSoftDeleteDocuments(ids: number[]) {
   });
 
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1700,6 +1902,7 @@ export async function restoreDocument(id: number) {
   scheduleDocumentPdfIndexing(id);
 
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1780,6 +1983,7 @@ export async function hardDeleteDocument(id: number) {
   });
 
   revalidatePath('/');
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -1942,6 +2146,9 @@ export async function acknowledgeDocument(documentId: number, note?: string) {
     },
   });
 
+  void notifyDocumentResponsesCompleted(safeDocId);
+
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');
@@ -2195,6 +2402,9 @@ export async function submitDocumentResponse(formData: FormData) {
     },
   });
 
+  void notifyDocumentResponsesCompleted(documentId);
+
+  bumpDocumentSearchCacheVersion();
   revalidatePath('/dashboard');
   revalidatePath('/documents');
   revalidatePath('/documents/tracking');

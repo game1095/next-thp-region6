@@ -1,48 +1,39 @@
 import { cache } from 'react';
 import { NextAuthOptions, getServerSession } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import type { user_role } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { prisma } from '@/lib/prisma';
+import { logAudit } from '@/lib/audit';
+import {
+  checkUsernameLoginRateLimit,
+  clearUsernameLoginAttempts,
+  DUMMY_BCRYPT_HASH,
+  formatRateLimitErrorCode,
+  recordFailedUsernameLogin,
+  validateLoginCredentialLengths,
+} from '@/lib/login-guard';
 
-// Lightweight per-username login rate limiter (keyed by username rather than IP
-// so shared office NAT IPs on an intranet never lock out an entire branch).
-const LOGIN_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
-const LOGIN_MAX_ATTEMPTS = 10;
 const SESSION_REVALIDATE_MS = 60 * 1000; // Re-check active status & role every 60s
 const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60; // 12 hours (suitable for shared office PCs)
 
-interface LoginAttemptRecord {
-  count: number;
-  resetAt: number;
-}
-
-const loginAttempts = new Map<string, LoginAttemptRecord>();
-
-function isRateLimited(usernameKey: string): boolean {
-  const now = Date.now();
-  const rec = loginAttempts.get(usernameKey);
-  if (!rec) return false;
-  if (now > rec.resetAt) {
-    loginAttempts.delete(usernameKey);
-    return false;
+function extractIpFromNextAuthReq(
+  req?: { headers?: Record<string, string | string[] | undefined> }
+): string | null {
+  const hdrs = req?.headers;
+  if (!hdrs) return null;
+  const xff = hdrs['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
   }
-  return rec.count >= LOGIN_MAX_ATTEMPTS;
-}
-
-function recordFailedLogin(usernameKey: string): void {
-  const now = Date.now();
-  const rec = loginAttempts.get(usernameKey);
-  if (!rec || now > rec.resetAt) {
-    loginAttempts.set(usernameKey, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-  } else {
-    rec.count += 1;
+  if (Array.isArray(xff) && xff[0]) {
+    return xff[0].split(',')[0].trim();
   }
-  // Cap map size to prevent unbounded memory growth
-  if (loginAttempts.size > 5000) {
-    for (const [key, val] of loginAttempts.entries()) {
-      if (now > val.resetAt) loginAttempts.delete(key);
-    }
+  const realIp = hdrs['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
   }
+  return null;
 }
 
 export const authOptions: NextAuthOptions = {
@@ -63,20 +54,40 @@ export const authOptions: NextAuthOptions = {
         username: { label: 'Username', type: 'text' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
-        const rawUsername = credentials?.username?.trim();
-        const password = credentials?.password;
-        if (!rawUsername || !password) {
+      async authorize(credentials, req) {
+        const { valid, trimmedUsername, password } =
+          validateLoginCredentialLengths(
+            credentials?.username,
+            credentials?.password
+          );
+        if (!valid) {
           return null;
         }
 
-        const usernameKey = rawUsername.toLowerCase();
-        if (isRateLimited(usernameKey)) {
-          return null;
+        const usernameKey = trimmedUsername.toLowerCase();
+        const ipAddress = extractIpFromNextAuthReq(req);
+        const rateStatus = checkUsernameLoginRateLimit(usernameKey);
+
+        if (!rateStatus.allowed) {
+          void logAudit({
+            action: 'LOGIN_LOCKED',
+            tableName: 'users',
+            details: {
+              username: trimmedUsername,
+              retry_after_seconds: rateStatus.retryAfterSeconds,
+            },
+            ipAddress,
+          }).catch(() => {});
+          throw new Error(formatRateLimitErrorCode(rateStatus.retryAfterSeconds));
         }
 
-        const user = await prisma.users.findUnique({
-          where: { username: rawUsername },
+        const user = await prisma.users.findFirst({
+          where: {
+            username: {
+              equals: trimmedUsername,
+              mode: 'insensitive',
+            },
+          },
           include: {
             departments: true,
             local_pos: true,
@@ -84,7 +95,24 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (!user || !user.is_active) {
-          recordFailedLogin(usernameKey);
+          // Neutralize username enumeration via constant-time dummy bcrypt check
+          await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+          const nextRate = recordFailedUsernameLogin(usernameKey);
+          void logAudit({
+            userId: user?.id ?? null,
+            action: 'LOGIN_FAILED',
+            tableName: 'users',
+            recordId: user?.id ?? null,
+            details: {
+              username: trimmedUsername,
+              reason: !user ? 'not_found' : 'inactive',
+              remaining_attempts: nextRate.remainingAttempts,
+            },
+            ipAddress,
+          }).catch(() => {});
+          if (!nextRate.allowed) {
+            throw new Error(formatRateLimitErrorCode(nextRate.retryAfterSeconds));
+          }
           return null;
         }
 
@@ -94,11 +122,38 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!isPasswordValid) {
-          recordFailedLogin(usernameKey);
+          const nextRate = recordFailedUsernameLogin(usernameKey);
+          void logAudit({
+            userId: user.id,
+            action: 'LOGIN_FAILED',
+            tableName: 'users',
+            recordId: user.id,
+            details: {
+              username: user.username,
+              reason: 'invalid_password',
+              remaining_attempts: nextRate.remainingAttempts,
+            },
+            ipAddress,
+          }).catch(() => {});
+          if (!nextRate.allowed) {
+            throw new Error(formatRateLimitErrorCode(nextRate.retryAfterSeconds));
+          }
           return null;
         }
 
-        loginAttempts.delete(usernameKey);
+        clearUsernameLoginAttempts(usernameKey);
+
+        void logAudit({
+          userId: user.id,
+          action: 'LOGIN_SUCCESS',
+          tableName: 'users',
+          recordId: user.id,
+          details: {
+            username: user.username,
+            role: user.role,
+          },
+          ipAddress,
+        }).catch(() => {});
 
         return {
           id: user.id.toString(),
@@ -205,7 +260,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.username = token.username as string;
-        session.user.role = token.role as any;
+        session.user.role = (token.role ?? null) as user_role | null;
         session.user.department_id = token.department_id as number | null;
         session.user.local_po_id = token.local_po_id as number | null;
         session.user.theme_preference = token.theme_preference as string | null;

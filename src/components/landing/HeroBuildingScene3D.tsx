@@ -2,7 +2,6 @@
 
 import React, {
   Component,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -12,11 +11,10 @@ import React, {
 import Image from "next/image";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Edges, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Edges, OrbitControls } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { Loader2, Move, RotateCcw, Sun, Sunset } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
-import { TactileIcon } from "./TactileIcon";
 import {
   getLandingSectionPrefsServerSnapshot,
   getLandingSectionPrefsSnapshot,
@@ -38,8 +36,9 @@ interface EdgeTheme {
   lineWidth: number;
 }
 
-const DEFAULT_CAM_POS = new THREE.Vector3(0.25, 3.65, 16.4);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 2.75, -1.1);
+// Cinematic elevated 3/4 architectural hero angle — showcases full waving Thai flag + 3D louver depth
+const DEFAULT_CAM_POS = new THREE.Vector3(-4.6, 5.15, 19.2);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0.45, 3.05, -1.1);
 
 // ---------------------------------------------------------------------------
 // SSR-safe WebGL availability check ("checking" on SSR prevents flashing fallback image)
@@ -233,84 +232,72 @@ interface CloudClusterDef {
 
 const CLOUD_CLUSTERS: readonly CloudClusterDef[] = [
   {
-    baseX: -17,
-    y: 13.5,
-    z: -24,
-    scale: 1.32,
-    speed: 0.26,
+    baseX: -19,
+    y: 10.6,
+    z: -25,
+    scale: 1.18,
+    speed: 0.22,
     puffs: [
-      [0, 0, 0, 2.25],
-      [-2.0, -0.45, 0.2, 1.7],
-      [2.0, -0.35, -0.2, 1.8],
-      [0.65, 1.3, 0.1, 1.55],
-      [-1.05, 0.85, -0.1, 1.3],
+      [0, 0, 0, 2.1],
+      [-1.9, -0.4, 0.15, 1.55],
+      [1.95, -0.35, -0.15, 1.65],
+      [0.55, 1.15, 0.08, 1.4],
+      [-1.0, 0.78, -0.08, 1.2],
     ],
   },
   {
-    baseX: -4.2,
-    y: 16.3,
-    z: -27,
-    scale: 1.5,
-    speed: 0.2,
+    baseX: -4.5,
+    y: 12.2,
+    z: -29,
+    scale: 1.32,
+    speed: 0.17,
     puffs: [
-      [0, 0.2, 0, 2.45],
-      [-2.35, -0.5, 0.2, 1.75],
-      [2.25, -0.4, 0.1, 1.95],
-      [-0.65, 1.65, 0, 1.8],
-      [1.15, 1.2, -0.1, 1.45],
-      [-3.6, -0.95, 0.1, 1.25],
+      [0, 0.18, 0, 2.25],
+      [-2.15, -0.45, 0.15, 1.65],
+      [2.1, -0.38, 0.08, 1.8],
+      [-0.6, 1.45, 0, 1.6],
+      [1.1, 1.05, -0.08, 1.35],
+      [-3.35, -0.82, 0.08, 1.15],
     ],
   },
   {
     baseX: 11.5,
-    y: 12.2,
-    z: -22,
-    scale: 1.4,
-    speed: 0.3,
+    y: 10.4,
+    z: -24,
+    scale: 1.24,
+    speed: 0.24,
     puffs: [
-      [0, 0, 0, 2.4],
-      [-2.15, -0.4, 0.3, 1.85],
-      [2.4, -0.35, -0.1, 2.0],
-      [0.55, 1.35, 0.1, 1.65],
-      [3.8, -0.8, 0.1, 1.4],
-      [-3.7, -0.9, 0, 1.25],
+      [0, 0, 0, 2.2],
+      [-2.0, -0.38, 0.2, 1.7],
+      [2.2, -0.32, -0.08, 1.85],
+      [0.5, 1.2, 0.08, 1.5],
+      [3.5, -0.72, 0.08, 1.25],
+      [-3.4, -0.8, 0, 1.15],
     ],
   },
   {
-    baseX: 23,
-    y: 15.6,
-    z: -28,
-    scale: 1.22,
-    speed: 0.22,
-    puffs: [
-      [0, 0, 0, 2.15],
-      [-1.95, -0.4, 0.1, 1.6],
-      [1.95, -0.5, -0.1, 1.65],
-      [0.35, 1.15, 0, 1.4],
-    ],
-  },
-  {
-    baseX: -26,
-    y: 9.8,
-    z: -23,
+    baseX: 25,
+    y: 11.8,
+    z: -29,
     scale: 1.12,
-    speed: 0.32,
+    speed: 0.19,
     puffs: [
-      [0, 0, 0, 1.95],
-      [1.85, -0.45, 0.1, 1.45],
-      [-1.75, -0.5, -0.1, 1.4],
+      [0, 0, 0, 2.0],
+      [-1.8, -0.38, 0.08, 1.5],
+      [1.85, -0.45, -0.08, 1.55],
+      [0.32, 1.05, 0, 1.3],
     ],
   },
   {
-    baseX: 4.5,
-    y: 9.6,
+    baseX: -29,
+    y: 8.8,
     z: -25,
     scale: 1.02,
-    speed: 0.34,
+    speed: 0.26,
     puffs: [
       [0, 0, 0, 1.8],
-      [-1.65, -0.35, 0.1, 1.3],
-      [1.75, -0.4, 0, 1.4],
+      [1.7, -0.4, 0.08, 1.35],
+      [-1.65, -0.45, -0.08, 1.3],
     ],
   },
 ];
@@ -323,8 +310,8 @@ function SoftPostalClouds({
   reducedMotion: boolean;
 }) {
   const groupRefs = useRef<Array<THREE.Group | null>>([]);
-  const topColor = mode === "day" ? "#FFFDF8" : "#FFF1DC";
-  const shadowColor = mode === "day" ? "#D5EEFD" : "#FBC4A8";
+  const cloudColor = mode === "day" ? "#FFFDF8" : "#FFF1DC";
+  const cloudEmissive = mode === "day" ? "#E0F2FE" : "#FDE68A";
 
   useFrame((_, delta) => {
     if (reducedMotion) return;
@@ -332,8 +319,8 @@ function SoftPostalClouds({
       const grp = groupRefs.current[i];
       if (!grp) continue;
       grp.position.x += CLOUD_CLUSTERS[i].speed * delta;
-      if (grp.position.x > 34) {
-        grp.position.x = -34;
+      if (grp.position.x > 36) {
+        grp.position.x = -36;
       }
     }
   });
@@ -350,22 +337,327 @@ function SoftPostalClouds({
           scale={cloud.scale}
         >
           {cloud.puffs.map(([px, py, pz, radius], pIdx) => (
-            <group key={pIdx} position={[px, py, pz]}>
-              <mesh>
-                <sphereGeometry args={[radius, 18, 14]} />
-                <meshBasicMaterial color={topColor} />
-              </mesh>
-              <mesh
-                position={[0.06, -radius * 0.22, 0.1]}
-                scale={[0.96, 0.58, 0.92]}
-              >
-                <sphereGeometry args={[radius, 14, 12]} />
-                <meshBasicMaterial color={shadowColor} />
-              </mesh>
-            </group>
+            <mesh
+              key={pIdx}
+              position={[px, py, pz]}
+              scale={[1.08, 0.86, 0.92]}
+            >
+              <sphereGeometry args={[radius, 20, 16]} />
+              <meshStandardMaterial
+                color={cloudColor}
+                emissive={cloudEmissive}
+                emissiveIntensity={0.28}
+                roughness={0.95}
+                metalness={0}
+              />
+            </mesh>
           ))}
         </group>
       ))}
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2B. Distant Scenic Nakhon Sawan Pastel Hills + Gliding Airmail Paper Plane
+// ---------------------------------------------------------------------------
+function DistantHorizonHills({ mode }: { mode: LightingMode }) {
+  const farColor = mode === "day" ? "#BCEAD5" : "#D6B59C";
+  const midColor = mode === "day" ? "#98DFBA" : "#C9A389";
+
+  return (
+    <group>
+      {/* Soft rolling distant hills behind left & right horizon */}
+      <mesh position={[-24, -1.6, -24]} scale={[1.8, 0.42, 0.9]}>
+        <sphereGeometry args={[9.5, 24, 16]} />
+        <meshStandardMaterial color={farColor} roughness={0.96} />
+      </mesh>
+      <mesh position={[23, -1.5, -25]} scale={[1.9, 0.46, 0.9]}>
+        <sphereGeometry args={[10.5, 24, 16]} />
+        <meshStandardMaterial color={farColor} roughness={0.96} />
+      </mesh>
+      <mesh position={[0, -2.2, -30]} scale={[2.6, 0.36, 0.85]}>
+        <sphereGeometry args={[12, 24, 16]} />
+        <meshStandardMaterial color={farColor} roughness={0.96} />
+      </mesh>
+      <mesh position={[-17, -1.4, -17]} scale={[1.45, 0.34, 0.8]}>
+        <sphereGeometry args={[6.8, 20, 14]} />
+        <meshStandardMaterial color={midColor} roughness={0.94} />
+      </mesh>
+      <mesh position={[18.5, -1.3, -16.5]} scale={[1.5, 0.36, 0.8]}>
+        <sphereGeometry args={[7.2, 20, 14]} />
+        <meshStandardMaterial color={midColor} roughness={0.94} />
+      </mesh>
+    </group>
+  );
+}
+
+function FloatingAirmailPlane({ reducedMotion }: { reducedMotion: boolean }) {
+  const planeRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    const grp = planeRef.current;
+    if (!grp) return;
+    const t = reducedMotion ? 0.65 : clock.getElapsedTime() * 0.24;
+    const rx = 14.5;
+    const rz = 5.5;
+    const x = Math.cos(t) * rx;
+    const z = -7.5 + Math.sin(t) * rz;
+    const y = 7.45 + Math.sin(t * 2.0) * 0.45;
+    grp.position.set(x, y, z);
+
+    // Orient along tangent vector with gentle bank
+    const dx = -Math.sin(t) * rx;
+    const dz = Math.cos(t) * rz;
+    const heading = Math.atan2(dx, dz);
+    grp.rotation.set(0.06, heading, -0.22);
+  });
+
+  return (
+    <group ref={planeRef} position={[8, 7.6, -6]} scale={0.72}>
+      {/* Left wing */}
+      <mesh position={[-0.36, 0, 0]} rotation={[0, 0.22, 0.14]}>
+        <boxGeometry args={[0.72, 0.035, 1.05]} />
+        <meshStandardMaterial color="#FFFDF8" roughness={0.55} />
+      </mesh>
+      {/* Right wing */}
+      <mesh position={[0.36, 0, 0]} rotation={[0, -0.22, -0.14]}>
+        <boxGeometry args={[0.72, 0.035, 1.05]} />
+        <meshStandardMaterial color="#FFFDF8" roughness={0.55} />
+      </mesh>
+      {/* Central keel fold */}
+      <mesh position={[0, -0.12, 0.04]}>
+        <boxGeometry args={[0.045, 0.24, 1.15]} />
+        <meshStandardMaterial color="#E5DFD6" roughness={0.65} />
+      </mesh>
+      {/* Postal red & sky airmail wing stripes */}
+      <mesh position={[-0.45, 0.025, -0.14]} rotation={[0, 0.22, 0.14]}>
+        <boxGeometry args={[0.42, 0.015, 0.14]} />
+        <meshBasicMaterial color="#FF3B30" />
+      </mesh>
+      <mesh position={[0.45, 0.025, -0.14]} rotation={[0, -0.22, -0.14]}>
+        <boxGeometry args={[0.42, 0.015, 0.14]} />
+        <meshBasicMaterial color="#38BDF8" />
+      </mesh>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2C. Animated 3D Flying Hor Hook Owl Mascot (ฮ.ฮูก ไปรษณีย์เขต 6)
+// Matches HorHookMiniOwlSvg palette: Charcoal #27272A, Cream Belly #FAF8F5,
+// Glasses Eyes + Sky Pop #38BDF8 sparkle, Sunshine Beak #FFD43B, Postal Red Scarf #FF3B30
+// ---------------------------------------------------------------------------
+function FlyingHorHookOwl3D({ reducedMotion }: { reducedMotion: boolean }) {
+  const owlRef = useRef<THREE.Group>(null);
+  const leftWingRef = useRef<THREE.Group>(null);
+  const rightWingRef = useRef<THREE.Group>(null);
+  const scarfTailRef = useRef<THREE.Mesh>(null);
+  const prevPosRef = useRef(new THREE.Vector3(3.8, 6.25, 1.4));
+
+  useFrame(({ clock }) => {
+    const owl = owlRef.current;
+    if (!owl) return;
+
+    if (reducedMotion) {
+      owl.position.set(4.1, 6.2, 1.4);
+      owl.rotation.set(0.06, -0.55, 0);
+      if (leftWingRef.current) leftWingRef.current.rotation.z = 0.28;
+      if (rightWingRef.current) rightWingRef.current.rotation.z = -0.28;
+      return;
+    }
+
+    const elapsed = clock.getElapsedTime();
+    const orbit = elapsed * 0.42;
+
+    // Graceful figure-8 glide across the upper plaza sky (stays clearly inside 3/4 frame)
+    const x = 0.8 + Math.sin(orbit) * 6.4;
+    const z = 1.2 + Math.sin(orbit * 2) * 2.15;
+    const flapCycle = elapsed * 7.8;
+    const y = 6.25 + Math.cos(orbit * 2) * 0.42 + Math.sin(flapCycle) * 0.09;
+
+    const prev = prevPosRef.current;
+    const dx = x - prev.x;
+    const dz = z - prev.z;
+    if (dx * dx + dz * dz > 0.000001) {
+      const targetYaw = Math.atan2(dx, dz);
+      // Smoothly wrap-lerp heading
+      let diff = targetYaw - owl.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      owl.rotation.y += diff * 0.12;
+
+      // Subtle bank into turns + slight forward flight pitch
+      const bank = THREE.MathUtils.clamp(-diff * 0.55, -0.35, 0.35);
+      owl.rotation.z = THREE.MathUtils.lerp(owl.rotation.z, bank, 0.1);
+      owl.rotation.x = 0.18 + Math.sin(flapCycle) * 0.04;
+    }
+
+    owl.position.set(x, y, z);
+    prev.set(x, y, z);
+
+    // Expressive wingbeats
+    const wingAngle = Math.sin(flapCycle) * 0.56 + 0.12;
+    if (leftWingRef.current) {
+      leftWingRef.current.rotation.z = wingAngle;
+    }
+    if (rightWingRef.current) {
+      rightWingRef.current.rotation.z = -wingAngle;
+    }
+
+    // Fluttering red postal scarf tail
+    if (scarfTailRef.current) {
+      scarfTailRef.current.rotation.x = 0.45 + Math.sin(elapsed * 9.5) * 0.22;
+      scarfTailRef.current.rotation.y = Math.cos(elapsed * 6.2) * 0.18;
+    }
+  });
+
+  return (
+    <group ref={owlRef} position={[3.8, 6.25, 1.4]} scale={0.9}>
+      {/* Plump Charcoal Owl Body */}
+      <mesh castShadow scale={[0.96, 1.08, 0.92]}>
+        <sphereGeometry args={[0.56, 22, 18]} />
+        <meshStandardMaterial color="#27272A" roughness={0.68} metalness={0.05} />
+      </mesh>
+
+      {/* Warm Cream Belly Patch (#FAF8F5) */}
+      <mesh position={[0, -0.14, 0.34]} scale={[0.88, 0.92, 0.55]}>
+        <sphereGeometry args={[0.42, 18, 14]} />
+        <meshStandardMaterial color="#FAF8F5" roughness={0.82} />
+      </mesh>
+
+      {/* Iconic Pointed Ear Tufts (Left & Right) */}
+      <mesh position={[-0.32, 0.5, 0.04]} rotation={[0.08, 0, 0.42]} castShadow>
+        <coneGeometry args={[0.16, 0.34, 12]} />
+        <meshStandardMaterial color="#27272A" roughness={0.68} />
+      </mesh>
+      <mesh position={[0.32, 0.5, 0.04]} rotation={[0.08, 0, -0.42]} castShadow>
+        <coneGeometry args={[0.16, 0.34, 12]} />
+        <meshStandardMaterial color="#27272A" roughness={0.68} />
+      </mesh>
+
+      {/* Signature Round Glasses Eyes + Sky Pop (#38BDF8) Sparkle */}
+      {[-0.2, 0.2].map((ex, idx) => (
+        <group key={idx} position={[ex, 0.16, 0.43]}>
+          {/* Dark ink glasses rim */}
+          <mesh rotation={[0, 0, 0]}>
+            <torusGeometry args={[0.175, 0.032, 10, 22]} />
+            <meshStandardMaterial color="#18181B" roughness={0.45} />
+          </mesh>
+          {/* Crisp white sclera */}
+          <mesh scale={[1, 1, 0.45]}>
+            <sphereGeometry args={[0.165, 16, 14]} />
+            <meshStandardMaterial color="#FFFFFF" roughness={0.35} />
+          </mesh>
+          {/* Charcoal pupil */}
+          <mesh position={[0, 0, 0.072]} scale={[1, 1, 0.45]}>
+            <sphereGeometry args={[0.082, 14, 12]} />
+            <meshStandardMaterial color="#18181B" roughness={0.2} />
+          </mesh>
+          {/* Sky Pop #38BDF8 catchlight sparkle */}
+          <mesh position={[0.032, 0.034, 0.105]}>
+            <sphereGeometry args={[0.028, 10, 8]} />
+            <meshBasicMaterial color="#38BDF8" />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Glasses Bridge */}
+      <mesh position={[0, 0.16, 0.47]}>
+        <boxGeometry args={[0.09, 0.035, 0.035]} />
+        <meshStandardMaterial color="#18181B" roughness={0.45} />
+      </mesh>
+
+      {/* Golden-Sunshine Diamond Beak (#FFD43B) */}
+      <mesh position={[0, 0.01, 0.54]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.095, 0.2, 4]} />
+        <meshStandardMaterial color="#FFD43B" roughness={0.42} />
+      </mesh>
+
+      {/* Iconic Postal Red Scarf (#FF3B30) + Fluttering Scarf Tail */}
+      <mesh position={[0, -0.08, 0.03]} rotation={[Math.PI / 2 + 0.08, 0, 0]}>
+        <torusGeometry args={[0.45, 0.085, 10, 24]} />
+        <meshStandardMaterial color="#FF3B30" roughness={0.55} />
+      </mesh>
+      <mesh
+        ref={scarfTailRef}
+        position={[0.16, -0.14, -0.5]}
+        rotation={[0.45, 0.12, -0.1]}
+        castShadow
+      >
+        <boxGeometry args={[0.14, 0.045, 0.48]} />
+        <meshStandardMaterial color="#FF3B30" roughness={0.55} />
+      </mesh>
+
+      {/* Articulated Left Wing */}
+      <group ref={leftWingRef} position={[-0.48, 0.02, -0.04]}>
+        <mesh
+          position={[-0.38, 0, -0.02]}
+          rotation={[0, 0.12, 0]}
+          scale={[1.45, 0.24, 0.85]}
+          castShadow
+        >
+          <sphereGeometry args={[0.34, 16, 12]} />
+          <meshStandardMaterial color="#27272A" roughness={0.68} />
+        </mesh>
+        <mesh
+          position={[-0.68, -0.01, -0.08]}
+          rotation={[0, 0.24, 0]}
+          scale={[1.0, 0.18, 0.62]}
+        >
+          <sphereGeometry args={[0.24, 12, 10]} />
+          <meshStandardMaterial color="#3F3F46" roughness={0.72} />
+        </mesh>
+      </group>
+
+      {/* Articulated Right Wing */}
+      <group ref={rightWingRef} position={[0.48, 0.02, -0.04]}>
+        <mesh
+          position={[0.38, 0, -0.02]}
+          rotation={[0, -0.12, 0]}
+          scale={[1.45, 0.24, 0.85]}
+          castShadow
+        >
+          <sphereGeometry args={[0.34, 16, 12]} />
+          <meshStandardMaterial color="#27272A" roughness={0.68} />
+        </mesh>
+        <mesh
+          position={[0.68, -0.01, -0.08]}
+          rotation={[0, -0.24, 0]}
+          scale={[1.0, 0.18, 0.62]}
+        >
+          <sphereGeometry args={[0.24, 12, 10]} />
+          <meshStandardMaterial color="#3F3F46" roughness={0.72} />
+        </mesh>
+      </group>
+
+      {/* Tail Feathers */}
+      <mesh position={[0, -0.34, -0.46]} rotation={[-0.4, 0, 0]} scale={[1.0, 0.24, 1.15]}>
+        <sphereGeometry args={[0.24, 12, 10]} />
+        <meshStandardMaterial color="#18181B" roughness={0.72} />
+      </mesh>
+
+      {/* Little Tucked Sunshine Feet + Miniature Airmail Letter Carried Underneath */}
+      {[-0.14, 0.14].map((fx, i) => (
+        <mesh key={i} position={[fx, -0.56, 0.06]} scale={[0.9, 0.6, 1.3]}>
+          <sphereGeometry args={[0.075, 10, 8]} />
+          <meshStandardMaterial color="#FFD43B" roughness={0.5} />
+        </mesh>
+      ))}
+      <group position={[0, -0.64, 0.12]} rotation={[0.15, 0, 0.04]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.46, 0.05, 0.32]} />
+          <meshStandardMaterial color="#FFFDF8" roughness={0.7} />
+        </mesh>
+        <mesh position={[0, 0.03, 0.09]}>
+          <boxGeometry args={[0.42, 0.012, 0.05]} />
+          <meshBasicMaterial color="#FF3B30" />
+        </mesh>
+        <mesh position={[0, 0.03, -0.09]}>
+          <boxGeometry args={[0.42, 0.012, 0.05]} />
+          <meshBasicMaterial color="#38BDF8" />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -431,13 +723,13 @@ function WavingThaiFlag({
     <mesh
       ref={meshRef}
       geometry={geometry}
-      position={[-0.04, 8.35, 0]}
-      rotation={[0, -0.34, 0]}
+      position={[-0.04, 6.45, 0]}
+      rotation={[0, -0.42, 0]}
       castShadow
     >
       <meshStandardMaterial
         map={flagTexture}
-        roughness={0.68}
+        roughness={0.62}
         metalness={0.02}
         side={THREE.DoubleSide}
       />
@@ -484,88 +776,144 @@ function TactileToyCar({
   car: CarDef;
   edgeTheme: EdgeTheme;
 }) {
-  const cabinHeight = car.isPostalVan ? 0.68 : car.isSuv ? 0.54 : 0.44;
+  const cabinHeight = car.isPostalVan ? 0.68 : car.isSuv ? 0.52 : 0.42;
   const cabinLength = car.isPostalVan
-    ? 2.25
+    ? 2.24
     : car.isPickup
       ? 1.12
       : car.isSuv
-        ? 1.85
-        : 1.45;
-  const cabinZ = car.isPostalVan ? -0.15 : car.isPickup ? 0.35 : -0.1;
+        ? 1.82
+        : 1.42;
+  const cabinZ = car.isPostalVan ? -0.14 : car.isPickup ? 0.34 : -0.1;
 
   return (
     <group position={car.position} rotation={[0, car.rotationY, 0]}>
-      {/* Main lower body */}
-      <mesh position={[0, 0.44, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.28, 0.46, 2.82]} />
-        <meshStandardMaterial color={car.color} roughness={0.62} metalness={0.05} />
+      {/* Lower chassis bumper lip */}
+      <mesh position={[0, 0.24, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.32, 0.12, 2.88]} />
+        <meshStandardMaterial color="#27272A" roughness={0.78} />
+      </mesh>
+
+      {/* Main sculpted body */}
+      <mesh position={[0, 0.47, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.28, 0.42, 2.8]} />
+        <meshStandardMaterial
+          color={car.color}
+          roughness={0.44}
+          metalness={0.12}
+        />
         <TactileEdges edgeTheme={edgeTheme} />
       </mesh>
 
       {/* Cabin / roof */}
-      <mesh position={[0, 0.67 + cabinHeight / 2, cabinZ]} castShadow>
-        <boxGeometry args={[1.14, cabinHeight, cabinLength]} />
+      <mesh position={[0, 0.68 + cabinHeight / 2, cabinZ]} castShadow>
+        <boxGeometry args={[1.12, cabinHeight, cabinLength]} />
         <meshStandardMaterial
           color={car.isPostalVan ? "#FFFDF8" : car.color}
-          roughness={0.62}
-          metalness={0.05}
+          roughness={0.44}
+          metalness={0.12}
         />
         <TactileEdges edgeTheme={edgeTheme} />
       </mesh>
 
-      {/* Postal Van signature red roof cap */}
+      {/* Thailand Post Van signature red roof cap + blue/red side delivery stripe */}
       {car.isPostalVan && (
-        <mesh position={[0, 0.67 + cabinHeight + 0.05, cabinZ]}>
-          <boxGeometry args={[1.1, 0.1, cabinLength * 0.96]} />
-          <meshStandardMaterial color="#FF3B30" roughness={0.6} />
-        </mesh>
+        <>
+          <mesh position={[0, 0.68 + cabinHeight + 0.045, cabinZ]}>
+            <boxGeometry args={[1.08, 0.09, cabinLength * 0.96]} />
+            <meshStandardMaterial color="#FF3B30" roughness={0.48} />
+          </mesh>
+          <mesh position={[0, 0.92, -0.36]}>
+            <boxGeometry args={[1.14, 0.09, 1.38]} />
+            <meshBasicMaterial color="#2563EB" />
+          </mesh>
+          <mesh position={[0, 1.04, -0.36]}>
+            <boxGeometry args={[1.14, 0.07, 1.38]} />
+            <meshBasicMaterial color="#FF3B30" />
+          </mesh>
+        </>
       )}
 
-      {/* Dark tinted windshield & side windows band */}
+      {/* Glossy sky-tinted windshield & side windows band */}
       <mesh
         position={[
           0,
-          0.67 + cabinHeight * (car.isPostalVan ? 0.58 : 0.46),
-          car.isPostalVan ? 0.45 : cabinZ,
+          0.68 + cabinHeight * (car.isPostalVan ? 0.56 : 0.46),
+          car.isPostalVan ? 0.48 : cabinZ,
         ]}
       >
         <boxGeometry
           args={[
-            1.16,
-            cabinHeight * (car.isPostalVan ? 0.46 : 0.64),
-            car.isPostalVan ? 0.96 : cabinLength * 0.93,
+            1.14,
+            cabinHeight * (car.isPostalVan ? 0.44 : 0.62),
+            car.isPostalVan ? 0.92 : cabinLength * 0.93,
           ]}
         />
-        <meshStandardMaterial color="#25364A" roughness={0.28} metalness={0.18} />
+        <meshStandardMaterial
+          color="#1E3A5F"
+          emissive="#38BDF8"
+          emissiveIntensity={0.14}
+          roughness={0.16}
+          metalness={0.32}
+        />
       </mesh>
 
-      {/* Warm headlights */}
-      <mesh position={[-0.44, 0.46, 1.42]}>
-        <boxGeometry args={[0.24, 0.12, 0.04]} />
-        <meshBasicMaterial color="#FEF08A" />
+      {/* Compact side wing mirrors */}
+      {[-0.68, 0.68].map((mx, i) => (
+        <mesh key={i} position={[mx, 0.72, 0.45]}>
+          <boxGeometry args={[0.1, 0.08, 0.14]} />
+          <meshStandardMaterial color={car.color} roughness={0.45} />
+        </mesh>
+      ))}
+
+      {/* Front grille + bright warm headlights */}
+      <mesh position={[0, 0.43, 1.41]}>
+        <boxGeometry args={[0.5, 0.12, 0.04]} />
+        <meshStandardMaterial color="#27272A" roughness={0.5} metalness={0.4} />
       </mesh>
-      <mesh position={[0.44, 0.46, 1.42]}>
+      <mesh position={[-0.45, 0.47, 1.41]}>
         <boxGeometry args={[0.24, 0.12, 0.04]} />
-        <meshBasicMaterial color="#FEF08A" />
+        <meshBasicMaterial color="#FEF9C3" />
+      </mesh>
+      <mesh position={[0.45, 0.47, 1.41]}>
+        <boxGeometry args={[0.24, 0.12, 0.04]} />
+        <meshBasicMaterial color="#FEF9C3" />
       </mesh>
 
-      {/* 4 Wheels with crisp hubcaps */}
+      {/* Subtle red taillights */}
+      <mesh position={[-0.44, 0.47, -1.41]}>
+        <boxGeometry args={[0.22, 0.1, 0.04]} />
+        <meshBasicMaterial color="#EF4444" />
+      </mesh>
+      <mesh position={[0.44, 0.47, -1.41]}>
+        <boxGeometry args={[0.22, 0.1, 0.04]} />
+        <meshBasicMaterial color="#EF4444" />
+      </mesh>
+
+      {/* 4 Wheels with bright silver hubcaps */}
       {[
         [-0.62, 0.22, 0.85],
         [0.62, 0.22, 0.85],
         [-0.62, 0.22, -0.85],
         [0.62, 0.22, -0.85],
       ].map(([wx, wy, wz], idx) => (
-        <mesh
-          key={idx}
-          position={[wx, wy, wz]}
-          rotation={[0, 0, Math.PI / 2]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.22, 0.22, 0.18, 14]} />
-          <meshStandardMaterial color="#18181B" roughness={0.82} />
-        </mesh>
+        <group key={idx} position={[wx, wy, wz]}>
+          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.22, 0.22, 0.18, 16]} />
+            <meshStandardMaterial color="#18181B" roughness={0.82} />
+          </mesh>
+          <mesh
+            position={[wx > 0 ? 0.095 : -0.095, 0, 0]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[0.11, 0.11, 0.02, 12]} />
+            <meshStandardMaterial
+              color="#E2E8F0"
+              roughness={0.3}
+              metalness={0.55}
+            />
+          </mesh>
+        </group>
       ))}
     </group>
   );
@@ -847,16 +1195,51 @@ function Region6Building({
         <meshStandardMaterial color="#E5DDD0" roughness={0.84} />
       </mesh>
 
-      {/* Twin Ornamental Potted Plants */}
+      {/* Twin Ornamental Potted Plants with Sunny Blossoms */}
       {[-1.35, 1.35].map((px, i) => (
         <group key={i} position={[px, 0.24, 2.02]}>
           <mesh position={[0, 0.22, 0]} castShadow>
-            <cylinderGeometry args={[0.24, 0.17, 0.44, 12]} />
-            <meshStandardMaterial color="#FEF08A" roughness={0.72} />
+            <cylinderGeometry args={[0.25, 0.18, 0.44, 14]} />
+            <meshStandardMaterial color="#FEF08A" roughness={0.68} />
           </mesh>
-          <mesh position={[0, 0.62, 0]} castShadow>
-            <sphereGeometry args={[0.31, 12, 10]} />
-            <meshStandardMaterial color="#34D399" roughness={0.78} />
+          <mesh position={[0, 0.45, 0]}>
+            <cylinderGeometry args={[0.27, 0.25, 0.06, 14]} />
+            <meshStandardMaterial color="#FDE047" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0.66, 0]} castShadow>
+            <sphereGeometry args={[0.32, 14, 12]} />
+            <meshStandardMaterial color="#22C55E" roughness={0.76} />
+          </mesh>
+          <mesh position={[0.14, 0.84, 0.14]}>
+            <sphereGeometry args={[0.075, 10, 8]} />
+            <meshStandardMaterial color="#FB7185" roughness={0.65} />
+          </mesh>
+          <mesh position={[-0.14, 0.8, 0.16]}>
+            <sphereGeometry args={[0.07, 10, 8]} />
+            <meshStandardMaterial color="#FFD43B" roughness={0.65} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Sleek Warm Architectural Courtyard Lamp Posts */}
+      {[-2.35, 3.05].map((lx, i) => (
+        <group key={i} position={[lx, 0, 2.55]}>
+          <mesh position={[0, 0.1, 0]}>
+            <cylinderGeometry args={[0.12, 0.15, 0.2, 12]} />
+            <meshStandardMaterial color="#27272A" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 1.15, 0]} castShadow>
+            <cylinderGeometry args={[0.04, 0.055, 2.1, 10]} />
+            <meshStandardMaterial color="#27272A" roughness={0.55} metalness={0.35} />
+          </mesh>
+          <mesh position={[0, 2.26, 0]}>
+            <sphereGeometry args={[0.15, 14, 12]} />
+            <meshStandardMaterial
+              color="#FFFBEB"
+              emissive="#FEF08A"
+              emissiveIntensity={0.85}
+              roughness={0.2}
+            />
           </mesh>
         </group>
       ))}
@@ -926,25 +1309,25 @@ function ForegroundGrounds({
   return (
     <group>
       {/* --- LEFT-CENTER FLAGPOLE LAWN ISLAND --- */}
-      <group position={[-3.3, 0, 5.75]}>
+      <group position={[-4.45, 0, 4.35]}>
         {/* Warm cream concrete curb */}
         <mesh position={[0, 0.09, 0]} receiveShadow>
-          <cylinderGeometry args={[3.25, 3.35, 0.18, 32]} />
+          <cylinderGeometry args={[3.15, 3.25, 0.18, 36]} />
           <meshStandardMaterial color="#FFFDF8" roughness={0.82} />
         </mesh>
         {/* Fresh Mint-Spring grass pad */}
         <mesh position={[0, 0.15, 0]} receiveShadow>
-          <cylinderGeometry args={[3.05, 3.12, 0.12, 32]} />
+          <cylinderGeometry args={[2.95, 3.02, 0.12, 36]} />
           <meshStandardMaterial color="#4ADE80" roughness={0.85} />
         </mesh>
         {/* Rounded manicured hedges */}
         {[
-          [-2.3, 0.34, 0.8, 0.52],
-          [-1.55, 0.38, 1.55, 0.58],
-          [-0.4, 0.35, 1.95, 0.48],
-          [1.2, 0.36, 1.65, 0.52],
-          [2.15, 0.32, 0.9, 0.45],
-          [0.2, 0.35, -1.1, 0.45],
+          [-2.2, 0.34, 0.8, 0.5],
+          [-1.5, 0.38, 1.48, 0.55],
+          [-0.35, 0.35, 1.85, 0.46],
+          [1.15, 0.36, 1.55, 0.5],
+          [2.05, 0.32, 0.85, 0.44],
+          [0.25, 0.35, -1.05, 0.44],
         ].map(([bx, by, bz, r], i) => (
           <mesh
             key={i}
@@ -960,6 +1343,21 @@ function ForegroundGrounds({
           </mesh>
         ))}
 
+        {/* Cheerful Mini Garden Flower Accents */}
+        {[
+          [-1.1, 0.48, 1.45, "#FFD43B"],
+          [-0.95, 0.44, 1.62, "#FB7185"],
+          [1.25, 0.46, 1.4, "#FFD43B"],
+          [1.45, 0.42, 1.28, "#FFFDF8"],
+          [0.55, 0.32, 0.65, "#FB7185"],
+          [0.25, 0.32, 0.15, "#FFD43B"],
+        ].map(([fx, fy, fz, col], i) => (
+          <mesh key={i} position={[fx as number, fy as number, fz as number]}>
+            <sphereGeometry args={[0.1, 10, 8]} />
+            <meshStandardMaterial color={col as string} roughness={0.62} />
+          </mesh>
+        ))}
+
         {/* Decorative terracotta planter ring */}
         <mesh position={[0.45, 0.24, 0.35]} rotation={[-Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.48, 0.09, 10, 22]} />
@@ -967,7 +1365,7 @@ function ForegroundGrounds({
         </mesh>
 
         {/* Compact silver info board on left lawn edge */}
-        <group position={[-2.15, 0.2, -0.75]}>
+        <group position={[-2.05, 0.2, -0.7]}>
           <mesh position={[-0.35, 0.45, 0]}>
             <cylinderGeometry args={[0.03, 0.03, 0.9, 8]} />
             <meshStandardMaterial color="#71717A" roughness={0.6} />
@@ -983,29 +1381,29 @@ function ForegroundGrounds({
           </mesh>
         </group>
 
-        {/* Tall Metallic Silver Flagpole + Waving Thai Flag */}
-        <group position={[-0.95, 0.18, -0.35]}>
+        {/* Tall Metallic Silver Flagpole + Fully Framed Waving Thai Flag */}
+        <group position={[-0.75, 0.18, -0.25]}>
           {/* Stepped cream base */}
           <mesh position={[0, 0.16, 0]} castShadow>
             <cylinderGeometry args={[0.34, 0.42, 0.32, 16]} />
             <meshStandardMaterial color="#FFFDF8" roughness={0.78} />
           </mesh>
-          {/* Tapered metallic pole */}
-          <mesh position={[0, 4.9, 0]} castShadow>
-            <cylinderGeometry args={[0.045, 0.095, 9.6, 14]} />
+          {/* Tapered metallic pole (proportioned so full flag waves heroically inside frame) */}
+          <mesh position={[0, 3.8, 0]} castShadow>
+            <cylinderGeometry args={[0.042, 0.088, 7.4, 14]} />
             <meshStandardMaterial
               color="#E2E8F0"
-              roughness={0.32}
-              metalness={0.55}
+              roughness={0.28}
+              metalness={0.6}
             />
           </mesh>
           {/* Sunshine Gold finial orb */}
-          <mesh position={[0, 9.75, 0]}>
+          <mesh position={[0, 7.56, 0]}>
             <sphereGeometry args={[0.14, 14, 14]} />
             <meshStandardMaterial
               color="#FFD43B"
-              roughness={0.28}
-              metalness={0.5}
+              roughness={0.24}
+              metalness={0.55}
             />
           </mesh>
 
@@ -1199,8 +1597,8 @@ function InteractiveCameraRig({
       enableDamping
       dampingFactor={0.07}
       enablePan={false}
-      minDistance={10.5}
-      maxDistance={21.5}
+      minDistance={12}
+      maxDistance={26}
       minPolarAngle={0.34}
       maxPolarAngle={Math.PI / 2 - 0.05}
       minAzimuthAngle={-0.62}
@@ -1263,42 +1661,55 @@ function Region6DioramaWorld({
     [liteMode]
   );
 
-  const sunColor = mode === "day" ? "#FFFBEB" : "#FDBA74";
-  const sunIntensity = mode === "day" ? 1.85 : 1.55;
+  const sunColor = mode === "day" ? "#FFF8E7" : "#FDBA74";
+  const sunIntensity = mode === "day" ? 2.05 : 1.65;
   const sunPosition: [number, number, number] =
-    mode === "day" ? [-15, 22, 14] : [-20, 9.5, 11];
-  const hemiSky = mode === "day" ? "#E0F2FE" : "#FDE68A";
-  const hemiGround = mode === "day" ? "#F3EDE2" : "#7C6378";
-  const fogColor = mode === "day" ? "#E6F5FD" : "#FDE0B6";
+    mode === "day" ? [-16, 20, 16] : [-20, 9.5, 11];
+  const hemiSky = mode === "day" ? "#D8F0FE" : "#FDE68A";
+  const hemiGround = mode === "day" ? "#EFE8DB" : "#7C6378";
+  const fogColor = mode === "day" ? "#E4F4FD" : "#FDE0B6";
 
   return (
     <>
-      <fog attach="fog" args={[fogColor, 40, 88]} />
+      <fog attach="fog" args={[fogColor, 44, 92]} />
       <PostalSkyDome mode={mode} />
 
-      {/* Bright, creamy Spline-style studio daylight rig (zero harsh dark shadows) */}
-      <ambientLight intensity={mode === "day" ? 0.55 : 0.42} color="#FFFDF8" />
-      <hemisphereLight args={[hemiSky, hemiGround, mode === "day" ? 1.05 : 0.85]} />
+      {/* Warm Spline-style daylight studio rig with crisp diagonal architectural shadows */}
+      <ambientLight intensity={mode === "day" ? 0.5 : 0.42} color="#FFFDF8" />
+      <hemisphereLight args={[hemiSky, hemiGround, mode === "day" ? 1.0 : 0.85]} />
       <directionalLight
         position={sunPosition}
         intensity={sunIntensity}
         color={sunColor}
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-left={-18}
-        shadow-camera-right={18}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-20}
+        shadow-camera-right={20}
         shadow-camera-top={16}
         shadow-camera-bottom={-14}
         shadow-camera-near={2}
-        shadow-camera-far={55}
-        shadow-bias={-0.0005}
+        shadow-camera-far={60}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.025}
       />
-      {/* Soft pastel sky-pop / lilac rim bounce from right */}
+      {/* Cool sky bounce fill from right */}
       <directionalLight
-        position={[14, 10, 8]}
-        intensity={mode === "day" ? 0.52 : 0.42}
+        position={[16, 11, 10]}
+        intensity={mode === "day" ? 0.58 : 0.42}
         color={mode === "day" ? "#BAE6FD" : "#C084FC"}
+      />
+
+      {/* Soft grounded ambient occlusion shadows under cars, trees & pillars */}
+      <ContactShadows
+        position={[0, 0.015, 0.6]}
+        opacity={0.34}
+        scale={36}
+        blur={2.1}
+        far={6.5}
+        resolution={512}
+        color="#2A241E"
+        frames={1}
       />
 
       {/* Warm Cream Sunlit Courtyard Plaza */}
@@ -1306,16 +1717,19 @@ function Region6DioramaWorld({
         <planeGeometry args={[46, 36]} />
         <meshStandardMaterial
           map={textures.courtyardTexture}
-          roughness={0.88}
+          roughness={0.86}
           metalness={0}
         />
       </mesh>
 
-      {/* Distant warm-cream / mint horizon apron */}
+      {/* Distant warm-mint horizon apron */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0]}>
         <planeGeometry args={[160, 160]} />
-        <meshBasicMaterial color={mode === "day" ? "#DDF3E4" : "#E5C8B0"} />
+        <meshBasicMaterial color={mode === "day" ? "#D6F1E0" : "#E5C8B0"} />
       </mesh>
+
+      {/* Scenic Rolling Distant Hills */}
+      <DistantHorizonHills mode={mode} />
 
       {/* Main Thailand Post Region 6 Building */}
       <Region6Building
@@ -1355,8 +1769,10 @@ function Region6DioramaWorld({
         </mesh>
       </group>
 
-      {/* Soft Cream Clouds */}
+      {/* Clean Sculptural Opaque Clouds + Gliding Airmail Paper Plane + Flying Hor Hook Owl */}
       <SoftPostalClouds mode={mode} reducedMotion={reducedMotion} />
+      <FloatingAirmailPlane reducedMotion={reducedMotion} />
+      <FlyingHorHookOwl3D reducedMotion={reducedMotion} />
 
       {/* Camera & Orbit Controls */}
       <InteractiveCameraRig
@@ -1369,7 +1785,7 @@ function Region6DioramaWorld({
 }
 
 // ---------------------------------------------------------------------------
-// 10. Static Image Fallback
+// 10. Static Image Fallback (when WebGL is unavailable)
 // ---------------------------------------------------------------------------
 function StaticHeroPosterFallback() {
   return (
@@ -1378,13 +1794,9 @@ function StaticHeroPosterFallback() {
         src="/images/hero.webp"
         alt="อาคารสำนักงานไปรษณีย์เขต 6 นครสวรรค์"
         fill
-        sizes="(max-width: 1024px) 100vw, 50vw"
-        className="object-cover object-center"
+        sizes="(max-width: 768px) 100vw, 720px"
+        className="object-cover object-[center_72%]"
       />
-      <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-        <TactileIcon name="pin-hq" size={14} />
-        <span>Nakhon Sawan</span>
-      </div>
     </div>
   );
 }
@@ -1409,18 +1821,37 @@ export default function HeroBuildingScene3D() {
   );
 
   const prefersReducedMotion = Boolean(useReducedMotion());
-  const [lightingMode, setLightingMode] = useState<LightingMode>("day");
   const [resetCounter, setResetCounter] = useState(0);
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
+  const [isInView, setIsInView] = useState(true);
+  const [isTabVisible, setIsTabVisible] = useState(true);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const handleFirstInteract = useCallback(() => {
-    setHasInteracted(true);
-  }, []);
+  // Auto-pause WebGL loop when scrolled off-screen or tab is hidden (saves GPU & battery)
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
 
-  const handleResetView = useCallback(() => {
-    setResetCounter((c) => c + 1);
-    setHasInteracted(false);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(node);
+
+    const handleVisibility = () => {
+      setIsTabVisible(!document.hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   if (webglSupported === "unsupported") {
@@ -1434,27 +1865,33 @@ export default function HeroBuildingScene3D() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[#EFE9DE] to-[#F7F3EA]/90"
         />
-        <div className="relative z-10 inline-flex items-center gap-2 rounded-2xl border-2 border-[#18181B] bg-[#FFFDF8]/95 px-3.5 py-2 text-[12px] font-bold text-[#18181B] shadow-[3px_3px_0px_#18181B]">
-          <Loader2 size={14} className="animate-spin text-[#FF3B30]" />
+        <div className="relative z-10 inline-flex items-center gap-2 rounded-full border-2 border-[#18181B] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-[12px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
+          <Loader2 size={13.5} className="animate-spin text-[#FF3B30]" />
           <span>กำลังโหลดอาคาร 3 มิติ...</span>
         </div>
       </div>
     );
   }
 
+  const isRenderActive = isInView && isTabVisible;
+
   return (
     <WebGLErrorBoundary fallback={<StaticHeroPosterFallback />}>
       <div
+        ref={containerRef}
+        onDoubleClick={() => setResetCounter((c) => c + 1)}
+        title="ลากเพื่อหมุนดูอาคาร 3 มิติ (ดับเบิลคลิกเพื่อรีเซ็ตมุมกล้อง)"
         className="relative h-full w-full select-none bg-gradient-to-b from-[#38BDF8] via-[#93DDFA] to-[#F7F3EA]"
         aria-label="แบบจำลอง 3 มิติแบบโต้ตอบ อาคารสำนักงานไปรษณีย์เขต 6 นครสวรรค์"
       >
         <Canvas
+          frameloop={isRenderActive ? "always" : "demand"}
           shadows="percentage"
           dpr={[1, 2]}
           onCreated={() => setCanvasReady(true)}
           camera={{
             position: [DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z],
-            fov: 38,
+            fov: 34,
             near: 0.2,
             far: 160,
           }}
@@ -1469,81 +1906,13 @@ export default function HeroBuildingScene3D() {
           }`}
         >
           <Region6DioramaWorld
-            mode={lightingMode}
+            mode="day"
             liteMode={liteMode}
             resetCounter={resetCounter}
             reducedMotion={prefersReducedMotion}
-            onFirstInteract={handleFirstInteract}
+            onFirstInteract={() => {}}
           />
         </Canvas>
-
-        {/* Top-Left Interactive 3D Badge */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFFDF8]/95 px-2.5 py-1 font-mono text-[10.5px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-          <span className="h-2 w-2 rounded-full bg-[#34D399]" />
-          <span>3D VIEW</span>
-        </div>
-
-        {/* Bottom-Left Location Sticker + Interactive Drag Hint */}
-        <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#18181B] bg-[#FFFDF8] px-2.5 py-1 font-mono text-[11px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B]">
-            <TactileIcon name="pin-hq" size={14} />
-            <span>Nakhon Sawan</span>
-          </div>
-
-          {!hasInteracted && (
-            <div className="hidden items-center gap-1 rounded-xl border-2 border-[#18181B] bg-[#FEF08A]/95 px-2.5 py-1 text-[10.5px] font-bold text-[#18181B] shadow-[2px_2px_0px_#18181B] sm:inline-flex">
-              <Move size={11.5} strokeWidth={2.5} />
-              <span>ลากเพื่อหมุนมุมมอง</span>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom-Right Tactile Controls: Day/Sunset + Reset Camera */}
-        <div className="absolute right-2.5 bottom-2.5 z-10 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setLightingMode((prev) => (prev === "day" ? "sunset" : "day"))
-            }
-            title={
-              lightingMode === "day"
-                ? "สลับบรรยากาศยามเย็น (Golden Hour)"
-                : "สลับบรรยากาศฟ้าใส (Daylight)"
-            }
-            aria-label={
-              lightingMode === "day"
-                ? "สลับบรรยากาศยามเย็น"
-                : "สลับบรรยากาศฟ้าใส"
-            }
-            className="tactile-btn-xs inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl bg-[#FFFDF8] px-2.5 text-[11px] font-bold text-[#18181B] hover:bg-[#FFD43B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B30]"
-          >
-            {lightingMode === "day" ? (
-              <>
-                <Sun size={13.5} strokeWidth={2.4} className="text-[#D97706]" />
-                <span className="hidden sm:inline">กลางวัน</span>
-              </>
-            ) : (
-              <>
-                <Sunset
-                  size={13.5}
-                  strokeWidth={2.4}
-                  className="text-[#EA580C]"
-                />
-                <span className="hidden sm:inline">ยามเย็น</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleResetView}
-            title="รีเซ็ตมุมกล้องเริ่มต้น"
-            aria-label="รีเซ็ตมุมกล้องเริ่มต้น"
-            className="tactile-btn-xs inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-[#FFFDF8] text-[#18181B] hover:bg-[#38BDF8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B30]"
-          >
-            <RotateCcw size={13.5} strokeWidth={2.4} />
-          </button>
-        </div>
       </div>
     </WebGLErrorBoundary>
   );
